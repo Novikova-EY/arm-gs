@@ -44,6 +44,10 @@ def hydro_forecast_field_name(scenario: str, month: int) -> str:
     return f"hydro_gen_{scenario}_{month}"
 
 
+def hydro_power_field_name(scenario: str, month: int) -> str:
+    return f"hydro_power_{scenario}_{month}"
+
+
 def empty_hydro_forecast_by_scenario() -> dict[str, dict[int, Any]]:
     return {code: {m: None for m in HYDRO_MONTH_ORDER} for code, _ in HYDRO_SCENARIOS}
 
@@ -51,7 +55,11 @@ def empty_hydro_forecast_by_scenario() -> dict[str, dict[int, Any]]:
 def load_hydro_forecast_by_scenario(
     place_kind: str,
     place_id: int,
+    *,
+    value_field: str = "electricity_generation",
 ) -> dict[str, dict[int, Any]]:
+    if value_field not in {"available_power", "electricity_generation"}:
+        raise ValueError("Неизвестный показатель прогноза ГЭС")
     result = empty_hydro_forecast_by_scenario()
     q = ProspectivePlaceHydroEnergyForecast.query.filter(
         ProspectivePlaceHydroEnergyForecast.place_kind == place_kind,
@@ -63,7 +71,7 @@ def load_hydro_forecast_by_scenario(
             continue
         if row.month_number not in result[row.scenario]:
             continue
-        result[row.scenario][row.month_number] = row.electricity_generation
+        result[row.scenario][row.month_number] = getattr(row, value_field)
     return result
 
 
@@ -95,15 +103,25 @@ def build_hydro_forecast_view(
     rounding_digits: int = 1,
 ) -> dict[str, Any]:
     by_scenario = load_hydro_forecast_by_scenario(place_kind, place_id)
+    power_by_scenario = load_hydro_forecast_by_scenario(
+        place_kind, place_id, value_field="available_power"
+    )
     scenarios = []
     for code, title in HYDRO_SCENARIOS:
         months = by_scenario.get(code) or {m: None for m in HYDRO_MONTH_ORDER}
+        available_power = power_by_scenario.get(code) or {m: None for m in HYDRO_MONTH_ORDER}
         year_total = sum_months(months)
+        available_power_year_total = sum_months(available_power)
         scenarios.append(
             {
                 "code": code,
                 "title": title,
                 "months": months,
+                "available_power": available_power,
+                "available_power_year_total": available_power_year_total,
+                "available_power_year_total_display": format_hydro_gen_display(
+                    available_power_year_total, rounding_digits
+                ),
                 "year_total": year_total,
                 "year_total_display": format_hydro_gen_display(year_total, rounding_digits),
             }
@@ -205,50 +223,60 @@ def save_hydro_forecast_from_form(
 
     for scenario, title in HYDRO_SCENARIOS:
         for month in HYDRO_MONTH_ORDER:
-            field = hydro_forecast_field_name(scenario, month)
-            raw = form_data.get(field)
-            orig_raw = form_data.get(f"{field}_orig")
-            if not _field_changed(raw, orig_raw):
-                continue
-
-            new_val = to_decimal(raw)
             rec = by_key.get((scenario, month))
-            old_val = rec.electricity_generation if rec else None
-            month_label = HYDRO_MONTH_NAMES[month]
-
-            if new_val is None:
-                if rec is None or old_val is None:
-                    continue
-                rec.electricity_generation = None
-                db.session.add(rec)
-                changes.append(f"{title}, {month_label}: {_log_num(old_val)} → не указано")
-                continue
-
-            if rec is not None and old_val is not None and is_same_decimal(
-                to_decimal(old_val), new_val
+            for form_field, value_field, label in (
+                (hydro_power_field_name(scenario, month), "available_power", "Располагаемая мощность, МВт"),
+                (hydro_forecast_field_name(scenario, month), "electricity_generation", "Выработка электроэнергии, млн кВтч"),
             ):
-                continue
+                raw = form_data.get(form_field)
+                orig_raw = form_data.get(f"{form_field}_orig")
+                if not _field_changed(raw, orig_raw):
+                    continue
 
-            if rec is None:
-                rec = ProspectivePlaceHydroEnergyForecast(
-                    place_kind=place_kind,
-                    place_id=place_id,
-                    scenario=scenario,
-                    month_number=month,
-                    electricity_generation=new_val,
-                )
-                set_db_version_on_create(rec)
-                if version_id is not None:
-                    rec.database_version_id = version_id
-                db.session.add(rec)
-                by_key[(scenario, month)] = rec
-                changes.append(f"{title}, {month_label}: не указано → {_log_num(new_val)}")
-            else:
-                rec.electricity_generation = new_val
-                db.session.add(rec)
-                changes.append(
-                    f"{title}, {month_label}: {_log_num(old_val)} → {_log_num(new_val)}"
-                )
+                new_val = to_decimal(raw)
+                old_val = getattr(rec, value_field, None) if rec else None
+                month_label = HYDRO_MONTH_NAMES[month]
+
+                if new_val is None:
+                    if rec is None or old_val is None:
+                        continue
+                    setattr(rec, value_field, None)
+                    db.session.add(rec)
+                    changes.append(
+                        f"{title}, {label}, {month_label}: {_log_num(old_val)} → не указано"
+                    )
+                    continue
+
+                if rec is not None and old_val is not None and is_same_decimal(
+                    to_decimal(old_val), new_val
+                ):
+                    continue
+
+                if rec is None:
+                    values = {
+                        "place_kind": place_kind,
+                        "place_id": place_id,
+                        "scenario": scenario,
+                        "month_number": month,
+                        "available_power": None,
+                        "electricity_generation": None,
+                    }
+                    values[value_field] = new_val
+                    rec = ProspectivePlaceHydroEnergyForecast(**values)
+                    set_db_version_on_create(rec)
+                    if version_id is not None:
+                        rec.database_version_id = version_id
+                    db.session.add(rec)
+                    by_key[(scenario, month)] = rec
+                    changes.append(
+                        f"{title}, {label}, {month_label}: не указано → {_log_num(new_val)}"
+                    )
+                else:
+                    setattr(rec, value_field, new_val)
+                    db.session.add(rec)
+                    changes.append(
+                        f"{title}, {label}, {month_label}: {_log_num(old_val)} → {_log_num(new_val)}"
+                    )
 
     if not changes:
         return []

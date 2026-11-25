@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+import pytest
+
 from app.power_demand.services.demand_summary_services import (
     enrich_summary_rows_coeff_k_columns,
 )
@@ -80,10 +82,11 @@ def _res_row(
 @patch(
     "app.power_demand.services.demand_summary_services.enrich_far_east_fd_calculated_max_from_res_and_tites_eus",
 )
+@pytest.mark.parametrize("plan_year", [2026, 2031, 2032, 2043, 2050])
 def test_fo_coeff_plan_year_calculated_max_sums_res_combined_on_fo(
-    _far_east_mock, _south_mock, _ues_mock
+    _far_east_mock, _south_mock, _ues_mock, plan_year
 ) -> None:
-    years = [2025, 2026]
+    years = [2025, plan_year]
     rows = [
         _fo_row(pk="max_power", year_values=["1000", "1100"], show_entity_cell=True),
         _fo_row(
@@ -122,7 +125,7 @@ def test_fo_coeff_plan_year_calculated_max_sums_res_combined_on_fo(
         rows,
         years,
         rounding_digits=1,
-        year_is_plan={2025: False, 2026: True},
+        year_is_plan={2025: False, plan_year: True},
         coeff_base_year=2025,
     )
     calc = next(r for r in rows if r.get("parameter_key") == "calculated_max_power_mw")
@@ -133,8 +136,9 @@ def test_fo_coeff_plan_year_calculated_max_sums_res_combined_on_fo(
     "app.power_demand.services.demand_summary_services._summary_rows_include_ues_blocks",
     return_value=False,
 )
-def test_ez_coeff_plan_year_calculated_max_sums_res_combined_on_ez(_ues_mock) -> None:
-    years = [2025, 2026]
+@pytest.mark.parametrize("plan_year", [2026, 2031, 2032, 2043, 2050])
+def test_ez_coeff_plan_year_calculated_max_sums_res_combined_on_ez(_ues_mock, plan_year) -> None:
+    years = [2025, plan_year]
     rows = [
         _ez_row(pk="max_power", year_values=["800", "900"], show_entity_cell=True),
         _ez_row(
@@ -173,7 +177,7 @@ def test_ez_coeff_plan_year_calculated_max_sums_res_combined_on_ez(_ues_mock) ->
         rows,
         years,
         rounding_digits=1,
-        year_is_plan={2025: False, 2026: True},
+        year_is_plan={2025: False, plan_year: True},
         coeff_base_year=2025,
     )
     calc = next(r for r in rows if r.get("parameter_key") == "calculated_max_power_mw")
@@ -194,12 +198,13 @@ def _rep5(v: str) -> list[str]:
 @patch(
     "app.power_demand.services.demand_summary_services.enrich_far_east_fd_calculated_max_from_res_and_tites_eus",
 )
+@pytest.mark.parametrize("plan_year", [2026, 2031, 2032, 2043, 2050])
 def test_fo_coeff_plan_year_calculated_max_from_gs5_when_res_combined_empty(
-    _far_east_mock, _south_mock, _ues_mock
+    _far_east_mock, _south_mock, _ues_mock, plan_year
 ) -> None:
     """Плановый combined_on_fo пуст: k = СиПР (5 лет), МВт = k×max, сумма → расчетный max ФО."""
-    years = [2021, 2022, 2023, 2024, 2025, 2026]
-    plan = {y: y == 2026 for y in years}
+    years = [2021, 2022, 2023, 2024, 2025, plan_year]
+    plan = {y: y == plan_year for y in years}
     rows = [
         _fo_row(
             pk="max_power",
@@ -261,11 +266,12 @@ def test_fo_coeff_plan_year_calculated_max_from_gs5_when_res_combined_empty(
     "app.power_demand.services.demand_summary_services._summary_rows_include_ues_blocks",
     return_value=False,
 )
+@pytest.mark.parametrize("plan_year", [2026, 2031, 2032, 2043, 2050])
 def test_ez_coeff_plan_year_calculated_max_from_gs5_when_res_combined_empty(
-    _ues_mock,
+    _ues_mock, plan_year,
 ) -> None:
-    years = [2021, 2022, 2023, 2024, 2025, 2026]
-    plan = {y: y == 2026 for y in years}
+    years = [2021, 2022, 2023, 2024, 2025, plan_year]
+    plan = {y: y == plan_year for y in years}
     rows = [
         _ez_row(
             pk="max_power",

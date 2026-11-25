@@ -1,0 +1,37 @@
+<div class="table-responsive lcoe-parameters-scroll lcoe-modernization-parameters-scroll">
+    <table id="lcoe-modernization-calculation-parameters-table" class="table table-hover table-striped table-bordered align-middle">
+        <thead class="table-success">
+            <tr class="text-center align-middle">
+                <th scope="col" class="lcoe-parameter-indicator">Показатель</th>
+                <th scope="col" class="lcoe-parameter-unit">Ед. изм.</th>
+                {% for column in parameters.columns %}
+                <th scope="col" class="lcoe-parameter-value-heading">{{ column.label }}</th>
+                {% endfor %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in parameters.rows %}
+            {% if row.type == 'section' %}
+            <tr class="lcoe-parameter-section"><th colspan="{{ 2 + parameters.columns|length }}">{{ row.indicator }}</th></tr>
+            {% else %}
+            <tr data-source-row="{{ row.key }}">
+                <td class="lcoe-parameter-indicator-cell">{{ row.indicator }}</td>
+                <td class="lcoe-parameter-unit-cell">{{ row.unit }}</td>
+                {% for column in parameters.columns %}
+                <td class="lcoe-parameter-editable-cell">
+                    <input class="form-control lcoe-parameter-input"
+                           type="text"
+                           aria-label="{{ row.indicator or row.unit }} – {{ column.label }}"
+                           data-source-row="{{ row.key }}"
+                           data-source-column="{{ column.key }}"
+                           data-initial="{{ row['display_values'][column.key] }}"
+                           value="{{ row['display_values'][column.key] }}"
+                           maxlength="2000">
+                </td>
+                {% endfor %}
+            </tr>
+            {% endif %}
+            {% endfor %}
+        </tbody>
+    </table>
+</div>

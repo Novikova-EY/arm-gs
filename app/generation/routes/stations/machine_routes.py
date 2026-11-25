@@ -275,7 +275,40 @@ def machine_details(station_id, machine_id):
         
         # Загружаем журнал изменений, если агрегат существует
         machine_obj = result.get('machine')
+        module_main_fuel_by_year = {}
+        module_extra_fuel_by_year = {}
+        module_tes_type_by_year = {}
         if machine_obj:
+            machine_fuel_param = getattr(machine_obj, "machine_fuel_param", None)
+            equipment_group_id = getattr(machine_fuel_param, "equipment_group_id", None)
+            if equipment_group_id is not None:
+                try:
+                    from app.common.services.database_version_filter import (
+                        get_current_db_version_id,
+                    )
+                    from app.generation.services.station_services.station_fuel_services import (
+                        get_equipment_group_fuels_by_year,
+                        get_equipment_group_tes_type_by_year,
+                    )
+
+                    version_id = getattr(machine_obj, "database_version_id", None)
+                    if version_id is None:
+                        version_id = get_current_db_version_id()
+                    equipment_group_ids = {equipment_group_id}
+                    module_tes_type_by_year = get_equipment_group_tes_type_by_year(
+                        equipment_group_ids, start_year, end_year, version_id
+                    )
+                    (
+                        module_main_fuel_by_year,
+                        module_extra_fuel_by_year,
+                    ) = get_equipment_group_fuels_by_year(
+                        equipment_group_ids, start_year, end_year, version_id
+                    )
+                except Exception:
+                    current_app.logger.exception(
+                        "Не удалось определить топливо по модулю «Топливо» для machine_id=%s",
+                        machine_obj.id,
+                    )
             logs_start = time.perf_counter()
             machine_logs = _format_logs_for_display(
                 _query_machine_logs_fast(
@@ -303,10 +336,14 @@ def machine_details(station_id, machine_id):
             pgu_machines=result['pgu_machines'],
             station=result['station'],
             machine=result['machine'],
+            station_total_power_fields_by_year=result.get('station_total_power_fields_by_year', {}),
             start_year=start_year,
             end_year=end_year,
             rounding_digits=rounding_digits,
             year_features=result['year_features'],
+            module_main_fuel_by_year=module_main_fuel_by_year,
+            module_extra_fuel_by_year=module_extra_fuel_by_year,
+            module_tes_type_by_year=module_tes_type_by_year,
             version_year_start=result.get('version_year_start'),
             version_year_end=result.get('version_year_end'),
             filter_year_list=get_filter_year_list(),

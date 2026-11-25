@@ -13,7 +13,7 @@ def test_build_equipment_group_param_row_type_and_power():
         station_external_code="st-1",
         name="КЭС-1",
         group_type="КЭС",
-        technology_type="паросиловая",
+        station_type="ТЭС",
         technology_availability="действующая",
         numb=1120,
         year=2032,
@@ -22,7 +22,7 @@ def test_build_equipment_group_param_row_type_and_power():
     assert row[svc.KEY_GROUP_CODE] == "eg-1"
     assert row[svc.KEY_STATION_CODE] == "st-1"
     assert row[svc.KEY_GROUP_TYPE] == "КЭС"
-    assert row[svc.KEY_TECHNOLOGY_TYPE] == "паросиловая"
+    assert row[svc.KEY_STATION_TYPE] == "ТЭС"
     assert row[svc.KEY_TECHNOLOGY_AVAILABILITY] == "действующая"
     assert row[svc.KEY_GROUP_NUMB] == 1120
     assert row[svc.KEY_YEAR] == 2032
@@ -33,7 +33,7 @@ def test_build_equipment_group_param_row_type_and_power():
 def test_build_equipment_group_params_rows_group_times_year():
     group_type = SimpleNamespace(
         name="КЭС",
-        technology_type=SimpleNamespace(name="паросиловая"),
+        station_type=SimpleNamespace(name="ТЭС"),
         technology_availability=SimpleNamespace(name="действующая"),
     )
     group = SimpleNamespace(

@@ -18,9 +18,12 @@ from app.generation.models.machine.machine_model import Machine
 from app.generation.models.machine.machine_power_model import MachinePower
 from app.generation.models.machine.machine_fuel_model import MachineFuel
 from app.generation.models.machine.machine_tes_type_model import MachineTesType
+from app.fuel.models.fue_machine_fuel_param_model import MachineFuelParam
 from app.generation.models.pgu_machine.pgu_machine_model import PGUMachine
 from app.refdata.models.fuels.fuel_model import Fuel
 from app.refdata.models.fuels.fuel_type_model import FuelType
+from app.refdata.models.energy_systems.energy_unit_model import EnergyUnit
+from app.refdata.models.energy_systems.energy_zone_model import EnergyZone
 from app.refdata.models.energy_systems.regional_energy_system_model import RegionalEnergySystem
 from app.refdata.models.energy_systems.union_energy_system_model import UnionEnergySystem
 from app.refdata.models.energy_systems.energy_system_type_model import EnergySystemType
@@ -39,6 +42,69 @@ from app.common.services.get_services.years.years_get_services import (
     get_filter_start_year,
     get_filter_end_year,
 )
+
+VED_TES_TYPE_NAMES = ("ТЭЦ", "КЭС")
+
+
+def build_machine_ved_type_filter(machine_cls, selected_types=None, mismatch_only=False):
+    """Фильтр по типу ТЭС агрегата за прошлый год, привязанного к группе оборудования."""
+    year = get_current_year() - 1
+    version_id = get_current_db_version_id()
+    tes_version = (
+        MachineTesType.database_version_id == version_id
+        if version_id is not None
+        else MachineTesType.database_version_id.is_(None)
+    )
+    fuel_version = (
+        MachineFuelParam.database_version_id == version_id
+        if version_id is not None
+        else MachineFuelParam.database_version_id.is_(None)
+    )
+    belongs_to_equipment_group = machine_cls.machine_fuel_param.has(
+        and_(
+            MachineFuelParam.equipment_group_id.isnot(None),
+            fuel_version,
+        )
+    )
+
+    def has_tes_type(name, year_number=None):
+        criteria = [
+            tes_version,
+            MachineTesType.tes_type.has(
+                func.upper(func.trim(TesType.name)) == name
+            ),
+        ]
+        if year_number is not None:
+            criteria.append(MachineTesType.year_number == year_number)
+        return machine_cls.machine_tes_types.any(and_(*criteria))
+
+    ved_tec = and_(belongs_to_equipment_group, has_tes_type("ТЭЦ", year))
+    ved_kes = and_(belongs_to_equipment_group, has_tes_type("КЭС", year))
+    has_ved_type = or_(ved_tec, ved_kes)
+    mismatched = or_(
+        and_(ved_tec, has_tes_type("КЭС")),
+        and_(ved_kes, has_tes_type("ТЭЦ")),
+    )
+
+    selected = {str(value).strip().upper() for value in (selected_types or [])}
+    selected.discard("")
+    selected_categories = selected.intersection(VED_TES_TYPE_NAMES)
+    parts = [
+        and_(belongs_to_equipment_group, has_tes_type(name, year))
+        for name in selected_categories
+    ]
+    if any(value is None or str(value).strip() == "" for value in (selected_types or [])):
+        parts.append(~has_ved_type)
+
+    conditions = []
+    if parts:
+        conditions.append(or_(*parts))
+    if mismatch_only:
+        conditions.append(mismatched)
+    if not conditions:
+        return None
+    return and_(*conditions)
+
 
 def build_machine_note_search_condition(machine_cls, pgu_cls, note_filter_value):
     """
@@ -484,6 +550,7 @@ def extract_filters_from_args(args):
         "energy_system_type_filter": args.getlist("energy_system_type_filter", type=int),
         "union_energy_system_filter": args.getlist("union_energy_system_filter", type=int),
         "regional_energy_system_filter": args.getlist("regional_energy_system_filter", type=int),
+        "energy_zone_number_filter": _args_getlist_raw(args, "energy_zone_number_filter"),
         "energy_unit_filter": args.getlist("energy_unit_filter", type=int),
         "federal_district_filter": args.getlist("federal_district_filter", type=int),
         "regional_district_filter": args.getlist("regional_district_filter", type=int),
@@ -499,6 +566,8 @@ def extract_filters_from_args(args):
         "station_sign_filter": args.getlist("station_sign_filter"),
         "fuel_type_filter": _fuel_type_filter,
         "tes_type_filter": args.getlist("tes_type_filter", type=int),
+        "ved_type_filter": args.getlist("ved_type_filter"),
+        "ved_tes_mismatch": args.get("ved_tes_mismatch", "0") == "1",
         "tes_machine_type_filter": args.getlist("tes_machine_type_filter", type=int),
         "pgu_tes_machine_type_filter": args.getlist("pgu_tes_machine_type_filter", type=int),
         "date_commission_filter": _parse_year_filter(args.getlist("date_commission_filter")),
@@ -611,11 +680,30 @@ def build_date_exploitation_filter(machine_cls, filters):
     return or_(*conds) if conds else None
 
 
-def build_date_decompressing_filter(machine_cls, filters):
-    """Фильтр «Вывод из экспл.»: date_decompressing_fact (год) или date_decompressing_expected.
+def _build_fact_display_year_regex(years):
+    """Строит шаблоны фактических дат с учетом отображаемого года."""
+    patterns = []
+    for year in years:
+        following_year = year + 1
+        patterns.extend(
+            (
+                rf"01\.01\.{following_year}(?!\d)",
+                rf"01-01-{following_year}(?!\d)",
+                rf"{following_year}-01-01(?!\d)",
+                rf"(?:^\s*|[;,]\s*){following_year}(?=\s*(?:[;,]|$))",
+                rf"(?!01\.01\.)\d{{2}}\.\d{{2}}\.{year}(?!\d)",
+                rf"(?!01-01-)\d{{2}}-\d{{2}}-{year}(?!\d)",
+                rf"{year}-(?!01-01)\d{{2}}-\d{{2}}(?!\d)",
+            )
+        )
+    return "(" + "|".join(patterns) + ")"
 
-    Для фактической даты применяется то же правило, что в карточке/списке:
-    01.01.XX относится к году XX-1.
+
+def build_date_decompressing_filter(machine_cls, filters):
+    """Фильтр «Вывод из экспл.» с учетом отображаемого года фактической даты.
+
+    Дата 1 января и отдельный год в поддерживаемых форматах
+    относятся к предыдущему году.
     """
     vals = filters.get("date_decompressing_expected_filter")
     if not vals:
@@ -624,16 +712,21 @@ def build_date_decompressing_filter(machine_cls, filters):
     include_null = None in vals
     conds = []
     if years_only:
-        # Как у модернизации: 01.01.(Y+1) → Y, иначе календарный год Y (не 01.01).
-        pats = []
-        for y in years_only:
-            pats.append(rf"01\.01\.{y + 1}\b")
-            pats.append(rf"(?<!01\.01\.){y}(?!\d)")
-        fact_regex = "(" + "|".join(pats) + ")"
+        fact_regex = _build_fact_display_year_regex(years_only)
         conds.append(
             or_(
-                machine_cls.date_decompressing_expected.in_(years_only),
-                machine_cls.date_decompressing_fact.op("~")(fact_regex),
+                and_(
+                    machine_cls.date_decompressing_expected.in_(years_only),
+                    machine_cls.date_decompressing_fact.is_(None),
+                    machine_cls.date_detatchment_fact.is_(None),
+                ),
+                or_(
+                    machine_cls.date_decompressing_fact.op("~")(fact_regex),
+                    and_(
+                        machine_cls.date_decompressing_fact.is_(None),
+                        machine_cls.date_detatchment_fact.op("~")(fact_regex),
+                    ),
+                ),
             )
         )
     if include_null:
@@ -641,13 +734,14 @@ def build_date_decompressing_filter(machine_cls, filters):
             and_(
                 machine_cls.date_decompressing_fact.is_(None),
                 machine_cls.date_decompressing_expected.is_(None),
+                machine_cls.date_detatchment_fact.is_(None),
             )
         )
     return or_(*conds) if conds else None
 
 
 def build_date_modernization_filter(machine_cls, filters):
-    """Фильтр «Модерн.»: ожидаемые годы модернизации (с/без изм. мощности), date_relabing_fact (правило 01.01.год → год-1)."""
+    """Фильтр «Модерн.» по ожидаемому году и фактам перемаркировки/обновления."""
     vals = filters.get("date_modernization_expected_filter")
     if not vals:
         return None
@@ -655,15 +749,13 @@ def build_date_modernization_filter(machine_cls, filters):
     include_null = None in vals
     conds = []
     if years_only:
-        pats = []
-        for y in years_only:
-            pats.append(rf"01\.01\.{y + 1}\b")
-            pats.append(rf"(?<!01\.01\.){y}(?!\d)")
+        fact_regex = _build_fact_display_year_regex(years_only)
         conds.append(
             or_(
                 machine_cls.date_modernization_power_change_expected.in_(years_only),
                 machine_cls.date_modernization_no_power_change_expected.in_(years_only),
-                machine_cls.date_relabing_fact.op("~")("(" + "|".join(pats) + ")"),
+                machine_cls.date_relabing_fact.op("~")(fact_regex),
+                machine_cls.date_update_fact.op("~")(fact_regex),
             )
         )
     if include_null:
@@ -672,6 +764,7 @@ def build_date_modernization_filter(machine_cls, filters):
                 machine_cls.date_modernization_power_change_expected.is_(None),
                 machine_cls.date_modernization_no_power_change_expected.is_(None),
                 machine_cls.date_relabing_fact.is_(None),
+                machine_cls.date_update_fact.is_(None),
             )
         )
     return or_(*conds) if conds else None
@@ -931,15 +1024,21 @@ def build_date_filters_for_pgu(pgu_cls, filters):
         include_null = None in vals
         parts = []
         if years_only:
-            pats = []
-            for y in years_only:
-                pats.append(rf"01\.01\.{y + 1}\b")
-                pats.append(rf"(?<!01\.01\.){y}(?!\d)")
-            fact_regex = "(" + "|".join(pats) + ")"
+            fact_regex = _build_fact_display_year_regex(years_only)
             parts.append(
                 or_(
-                    pgu_cls.date_decompressing_expected.in_(years_only),
-                    pgu_cls.date_decompressing_fact.op("~")(fact_regex),
+                    and_(
+                        pgu_cls.date_decompressing_expected.in_(years_only),
+                        pgu_cls.date_decompressing_fact.is_(None),
+                        pgu_cls.date_detatchment_fact.is_(None),
+                    ),
+                    or_(
+                        pgu_cls.date_decompressing_fact.op("~")(fact_regex),
+                        and_(
+                            pgu_cls.date_decompressing_fact.is_(None),
+                            pgu_cls.date_detatchment_fact.op("~")(fact_regex),
+                        ),
+                    ),
                 )
             )
         if include_null:
@@ -947,6 +1046,7 @@ def build_date_filters_for_pgu(pgu_cls, filters):
                 and_(
                     pgu_cls.date_decompressing_fact.is_(None),
                     pgu_cls.date_decompressing_expected.is_(None),
+                    pgu_cls.date_detatchment_fact.is_(None),
                 )
             )
         if parts:
@@ -957,15 +1057,13 @@ def build_date_filters_for_pgu(pgu_cls, filters):
         include_null = None in vals
         parts = []
         if years_only:
-            pats = []
-            for y in years_only:
-                pats.append(rf"01\.01\.{y + 1}\b")
-                pats.append(rf"(?<!01\.01\.){y}(?!\d)")
+            fact_regex = _build_fact_display_year_regex(years_only)
             parts.append(
                 or_(
                     pgu_cls.date_modernization_power_change_expected.in_(years_only),
                     pgu_cls.date_modernization_no_power_change_expected.in_(years_only),
-                    pgu_cls.date_relabing_fact.op("~")("(" + "|".join(pats) + ")"),
+                    pgu_cls.date_relabing_fact.op("~")(fact_regex),
+                    pgu_cls.date_update_fact.op("~")(fact_regex),
                 )
             )
         if include_null:
@@ -974,6 +1072,7 @@ def build_date_filters_for_pgu(pgu_cls, filters):
                     pgu_cls.date_modernization_power_change_expected.is_(None),
                     pgu_cls.date_modernization_no_power_change_expected.is_(None),
                     pgu_cls.date_relabing_fact.is_(None),
+                    pgu_cls.date_update_fact.is_(None),
                 )
             )
         if parts:
@@ -1029,19 +1128,31 @@ def get_pgu_date_cond_for_filter(pgu_cls, filters, filter_key):
         include_null = None in vals
         parts = []
         if years_only:
-            pats = []
-            for y in years_only:
-                pats.append(rf"01\.01\.{y + 1}\b")
-                pats.append(rf"(?<!01\.01\.){y}(?!\d)")
-            fact_regex = "(" + "|".join(pats) + ")"
+            fact_regex = _build_fact_display_year_regex(years_only)
             parts.append(
                 or_(
-                    pgu_cls.date_decompressing_expected.in_(years_only),
-                    pgu_cls.date_decompressing_fact.op("~")(fact_regex),
+                    and_(
+                        pgu_cls.date_decompressing_expected.in_(years_only),
+                        pgu_cls.date_decompressing_fact.is_(None),
+                        pgu_cls.date_detatchment_fact.is_(None),
+                    ),
+                    or_(
+                        pgu_cls.date_decompressing_fact.op("~")(fact_regex),
+                        and_(
+                            pgu_cls.date_decompressing_fact.is_(None),
+                            pgu_cls.date_detatchment_fact.op("~")(fact_regex),
+                        ),
+                    ),
                 )
             )
         if include_null:
-            parts.append(and_(pgu_cls.date_decompressing_fact.is_(None), pgu_cls.date_decompressing_expected.is_(None)))
+            parts.append(
+                and_(
+                    pgu_cls.date_decompressing_fact.is_(None),
+                    pgu_cls.date_decompressing_expected.is_(None),
+                    pgu_cls.date_detatchment_fact.is_(None),
+                )
+            )
         return or_(*parts) if parts else None
     if filter_key == "date_modernization_expected_filter":
         vals = filters.get("date_modernization_expected_filter")
@@ -1051,15 +1162,13 @@ def get_pgu_date_cond_for_filter(pgu_cls, filters, filter_key):
         include_null = None in vals
         parts = []
         if years_only:
-            pats = []
-            for y in years_only:
-                pats.append(rf"01\.01\.{y + 1}\b")
-                pats.append(rf"(?<!01\.01\.){y}(?!\d)")
+            fact_regex = _build_fact_display_year_regex(years_only)
             parts.append(
                 or_(
                     pgu_cls.date_modernization_power_change_expected.in_(years_only),
                     pgu_cls.date_modernization_no_power_change_expected.in_(years_only),
-                    pgu_cls.date_relabing_fact.op("~")("(" + "|".join(pats) + ")"),
+                    pgu_cls.date_relabing_fact.op("~")(fact_regex),
+                    pgu_cls.date_update_fact.op("~")(fact_regex),
                 )
             )
         if include_null:
@@ -1068,6 +1177,7 @@ def get_pgu_date_cond_for_filter(pgu_cls, filters, filter_key):
                     pgu_cls.date_modernization_power_change_expected.is_(None),
                     pgu_cls.date_modernization_no_power_change_expected.is_(None),
                     pgu_cls.date_relabing_fact.is_(None),
+                    pgu_cls.date_update_fact.is_(None),
                 )
             )
         return or_(*parts) if parts else None
@@ -1114,11 +1224,17 @@ def fetch_filtered_machines_with_rowspans(station_ids: list[int], filters: dict)
             )
         )
 
-    # Фильтрация по типу агрегата
-    if filters.get("tes_machine_type_filter"):
-        query = query.filter(
-            Machine.id_tes_machine_type.in_(filters["tes_machine_type_filter"])
-        )
+    from app.generation.services.station_services.pgu_filter_services import (
+        build_machine_type_filter,
+    )
+    machine_type_filter = build_machine_type_filter(
+        Machine,
+        PGUMachine,
+        filters.get("tes_machine_type_filter"),
+        filters.get("pgu_tes_machine_type_filter"),
+    )
+    if machine_type_filter is not None:
+        query = query.filter(machine_type_filter)
 
     # Фильтрация по виду топлива
     if filters.get("fuel_type_filter"):
@@ -1248,6 +1364,7 @@ def get_filtered_station_ids(
     date_commission_filter=None,
     date_exploitation_filter=None,
     external_code_filter=None,
+    energy_zone_number_filter=None,
 ):
 
     # 1) Начинаем с запроса Station
@@ -1336,7 +1453,37 @@ def get_filtered_station_ids(
             regional_energy_system_filter = [regional_energy_system_filter]
 
         query = query.filter(
-            Station.id_regional_energy_system.in_(regional_energy_system_filter)
+            or_(
+                Station.id_regional_energy_system.in_(regional_energy_system_filter),
+                and_(
+                    Station.id_regional_energy_system.is_(None),
+                    Station.regional_district.has(
+                        RegionalDistrict.regional_energy_systems.any(
+                            RegionalEnergySystem.id.in_(regional_energy_system_filter)
+                        )
+                    ),
+                ),
+            )
+        )
+
+    zone_numbers = energy_zone_number_filter or []
+    if isinstance(zone_numbers, str):
+        zone_numbers = [zone_numbers]
+    zone_numbers = [str(number).strip() for number in zone_numbers if str(number).strip()]
+    if zone_numbers:
+        from app.generation.services.station_services.station_access_services import (
+            station_is_not_tites_energy_system_clause,
+        )
+
+        query = query.filter(
+            and_(
+                Station.regional_district.has(
+                    RegionalDistrict.energy_zone.has(
+                        EnergyZone.number.in_(zone_numbers)
+                    )
+                ),
+                station_is_not_tites_energy_system_clause(Station),
+            )
         )
 
     # Фильтрация по ФО
@@ -1447,7 +1594,24 @@ def get_stations_all(
             regional_energy_system_filter = [regional_energy_system_filter]
 
         query = query.filter(
-            Station.id_regional_energy_system.in_(regional_energy_system_filter)
+            or_(
+                Station.id_regional_energy_system.in_(regional_energy_system_filter),
+                and_(
+                    Station.id_regional_energy_system.is_(None),
+                    or_(
+                        Station.energy_unit.has(
+                            EnergyUnit.id_regional_energy_system.in_(
+                                regional_energy_system_filter
+                            )
+                        ),
+                        Station.regional_district.has(
+                            RegionalDistrict.regional_energy_systems.any(
+                                RegionalEnergySystem.id.in_(regional_energy_system_filter)
+                            )
+                        ),
+                    ),
+                ),
+            )
         )
 
     # Фильтрация по федеральному округу
@@ -1495,6 +1659,7 @@ def has_any_filters(args):
         args.getlist('energy_system_type_filter'),
         args.getlist('union_energy_system_filter'),
         args.getlist('regional_energy_system_filter'),
+        _args_getlist_raw(args, 'energy_zone_number_filter'),
         args.getlist('federal_district_filter'),
         args.getlist('regional_district_filter'),
         # Фильтры по названиям
@@ -1510,6 +1675,8 @@ def has_any_filters(args):
         args.getlist('station_type_filter'),
         args.getlist('station_sign_filter'),
         args.getlist('tes_type_filter'),
+        args.getlist('ved_type_filter'),
+        args.get('ved_tes_mismatch') == '1',
         args.getlist('tes_machine_type_filter'),
         args.getlist('fuel_type_filter'),
         args.getlist('station_fuel_type_filter'),

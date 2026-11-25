@@ -718,6 +718,15 @@ def ee_balance_generation_value(slug: str):
         sheet = get_ee_balance_sheet("ural")
         if sheet is None:
             abort(404)
+    elif slug == SEVERO_ZAPAD_CENTER_SLUG:
+        sheet = get_ee_balance_sheet("severo-zapad")
+        if sheet is None:
+            abort(404)
+        sheet = dict(sheet)
+        sheet.update(
+            slug=SEVERO_ZAPAD_CENTER_SLUG,
+            sheet_name="ОЭС Северо-Запада (центр)",
+        )
     else:
         sheet = _require_sheet(slug)
     data = request.get_json(silent=True) or {}

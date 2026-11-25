@@ -14,7 +14,18 @@
         <h2 class="home-outline__section-title">Общая информация</h2>
         <div class="home-outline__tiles">
             {{ hub_tile(url_for('station_bp.station_list'), 'Электростанции Российской Федерации') }}
+        </div>
+        <div class="home-outline__tiles mt-3">
             {{ hub_tile(url_for('station_changes_bp.station_changes_list'), 'Изменения установленной мощности ЕГО') }}
+            {{ hub_tile(url_for('station_changes_bp.modernization_ego_list'), 'Модернизация ЕГО') }}
+        </div>
+    </section>
+
+    <section class="home-outline__section">
+        <h2 class="home-outline__section-title">Калькулятор LCOE</h2>
+        <div class="home-outline__tiles">
+            {{ hub_tile(url_for('generation_bp.lcoe_territorial_coefficients'), 'Территориальные коэффициенты') }}
+            {{ hub_tile(url_for('generation_bp.lcoe_calculation_parameters'), 'Исходные параметры для расчета LCOE') }}
         </div>
     </section>
 

@@ -4,12 +4,8 @@
   border-collapse: separate – иначе у sticky границы «ломаются».
 */
 
-.table:has(> thead.table-success),
-.table:has(> thead.table-light),
-.table:has(> thead.table-primary),
-.table:has(> thead > tr.table-success),
-.table:has(> thead > tr.table-light),
-.table:has(> thead > tr.table-primary) {
+.table:has(> thead.table-success, > thead.table-light, > thead.table-primary,
+    > thead > tr.table-success, > thead > tr.table-light, > thead > tr.table-primary) {
     border-collapse: separate !important;
     border-spacing: 0;
 }
@@ -72,23 +68,16 @@
     border-top-width: 1px !important;
 }
 
-/* tbody: та же схема границ, чтобы при separate не было двойных линий */
-.table:has(> thead.table-success) > tbody > tr > *,
-.table:has(> thead.table-light) > tbody > tr > *,
-.table:has(> thead.table-primary) > tbody > tr > *,
-.table:has(> thead > tr.table-success) > tbody > tr > *,
-.table:has(> thead > tr.table-light) > tbody > tr > *,
-.table:has(> thead > tr.table-primary) > tbody > tr > * {
+/* tbody: та же схема границ, чтобы при separate не было двойных линий.
+   Ищем цвет только в thead: :has() на table для каждой td замедляет большие сводки. */
+.table > thead:is(.table-success, .table-light, .table-primary,
+    :has(> tr.table-success, > tr.table-light, > tr.table-primary)) ~ tbody > tr > * {
     border-style: solid !important;
     border-color: var(--bs-table-border-color, var(--bs-border-color, #dee2e6)) !important;
     border-width: 0 1px 1px 0 !important;
 }
 
-.table:has(> thead.table-success) > tbody > tr > *:first-child,
-.table:has(> thead.table-light) > tbody > tr > *:first-child,
-.table:has(> thead.table-primary) > tbody > tr > *:first-child,
-.table:has(> thead > tr.table-success) > tbody > tr > *:first-child,
-.table:has(> thead > tr.table-light) > tbody > tr > *:first-child,
-.table:has(> thead > tr.table-primary) > tbody > tr > *:first-child {
+.table > thead:is(.table-success, .table-light, .table-primary,
+    :has(> tr.table-success, > tr.table-light, > tr.table-primary)) ~ tbody > tr > *:first-child {
     border-left-width: 1px !important;
 }

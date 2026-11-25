@@ -5,6 +5,7 @@ from app.generation.services.machine_services.machine_services import (
 )
 from app.logs.routes.log_routes import _parse_date_arg
 from datetime import date
+from pathlib import Path
 
 
 def test_keep_modernization_year_outside_narrow_display_range():
@@ -49,6 +50,22 @@ def test_do_not_protect_unrelated_fields():
         end_year=2031,
         is_new=False,
     )
+
+
+def test_machine_card_keeps_expected_years_when_filtered_powers_have_no_transition():
+    template = (
+        Path(__file__).resolve().parents[2]
+        / "app"
+        / "templates"
+        / "generation"
+        / "stations"
+        / "machine_details.html"
+    ).read_text(encoding="utf-8")
+
+    assert "if (dateExploitationExpectedField && explExpectedYear !== null)" in template
+    assert "if (dateModernizationExpectedField && selectedModernYear !== null)" in template
+    assert "if (safeDecompYear !== null)" in template
+    assert 'dateDecompressingExpectedField.value = "";' in template
 
 
 def test_parse_date_arg_valid_and_invalid():

@@ -15,7 +15,8 @@
             <td class="text-center fw-bold">Всего</td>
             <td class="text-center align-middle" colspan="4"></td>
             <td class="text-center align-middle">{{ event_label }}</td>
-            {% for year in range(start_year, end_year + 1) %}
+            <td></td>
+            {% for year in display_years %}
                 {% if current_year_split is not none and year == current_year_split %}
                     <td class="power-column"></td>
                     <td class="power-column">
@@ -28,9 +29,9 @@
                 {% endif %}
             {% endfor %}
             <td class="power-column fw-bold">
-                {% if plan_years %}
+                {% if total_years %}
                     {% set ns_total = namespace(v=0) %}
-                    {% for y in plan_years %}
+                    {% for y in total_years %}
                         {% set val = event_data.get(y) %}
                         {% if val is not none %}
                             {% set ns_total.v = ns_total.v + val %}

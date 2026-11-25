@@ -5,7 +5,7 @@ import time
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from sqlalchemy.orm.attributes import flag_modified
-from flask import flash, request, render_template, redirect, url_for
+from flask import flash, jsonify, request, render_template, redirect, url_for
 from flask_login import current_user
 from app.logs.services.logging_service import log_to_db
 from app.common.services.tranzaction_services import (
@@ -37,6 +37,7 @@ from app.refdata.models.refdata_for_stations.technologies.equipment_group_model 
 from app.generation.forms.machine_forms import MachineFilterForm, EditMachineForm, PGUMachineFilterForm
 
 from app.generation.services.station_services.station_services import (
+    _build_machine_display_name,
     get_machine_by_id,
     get_station_by_id,
     clear_station_aggregation_cache,
@@ -55,6 +56,9 @@ from app.common.services.get_services.years.years_get_services import (
 )
 from app.generation.services.station_services.generation_year_filter_services import (
     get_filter_year_list,
+)
+from app.generation.services.station_services.groupped_services import (
+    sort_pgu_components_by_number,
 )
 from app.common.services.database_version_services import (
     get_current_version_year_range_from_name,
@@ -237,9 +241,12 @@ def _can_edit_machine_main_field(
     can_edit_dz_machine: bool,
     was_new: bool = False,
     fuel_can_create_machine: bool = False,
+    can_edit_generation_equipment_group: bool = False,
 ) -> bool:
-    if field_name in ("id_tes_machine_type", "id_equipment_group"):
+    if field_name == "id_tes_machine_type":
         return can_edit_fuel
+    if field_name == "id_equipment_group":
+        return can_edit_fuel or can_edit_generation_equipment_group
     if field_name in _DZ_MACHINE_MAIN_FIELDS:
         return _can_edit_machine_generation_fields(
             can_edit_generation,
@@ -286,46 +293,19 @@ def _sync_main_machine_name_from_year_names(
         return
 
     entries = list(getattr(advanced_form.machine_names, "entries", []) or [])
-    if not entries:
-        return
-
-    base_name = None
-    for entry in entries:
-        value = (entry.year_name.data or "").strip()
-        if not value:
-            continue
-        year_num = entry.year.data
-        label = year_features.get(year_num) if year_num is not None else None
-        if label and "план" in str(label).strip().lower():
-            continue
-        base_name = value
-        break
-
-    if not base_name:
-        for entry in entries:
-            value = (entry.year_name.data or "").strip()
-            if value:
-                base_name = value
-                break
-
-    if not base_name:
-        return
-
-    plan_name = None
-    for entry in entries:
-        value = (entry.year_name.data or "").strip()
-        if not value:
-            continue
-        year_num = entry.year.data
-        label = year_features.get(year_num) if year_num is not None else None
-        if not label or "план" not in str(label).strip().lower():
-            continue
-        if value.lower() == base_name.lower():
-            continue
-        plan_name = value
-        break
-
-    main_form.machine_name.data = f"{base_name} ({plan_name})" if plan_name else base_name
+    names_by_year = {
+        entry.year.data: (entry.year_name.data or "").strip()
+        for entry in entries
+        if entry.year.data is not None and (entry.year_name.data or "").strip()
+    }
+    display_name, _, _ = _build_machine_display_name(
+        names_by_year,
+        year_features,
+        version_year_start,
+        version_year_end,
+    )
+    if display_name:
+        main_form.machine_name.data = display_name
 
 
 def _render_machine_details_form_response(
@@ -498,7 +478,7 @@ def handle_machine_get(station_id, machine_id, start_year, end_year, rounding_di
     advanced_form = EditMachineForm(prefix="adv_")
     perf_mark("forms_init")
 
-    _fill_main_form_choices(main_form, machine)
+    _fill_main_form_choices(main_form, machine, station)
     _fill_fuel_equipment_group_choices(main_form, station.id, machine)
     # _fill_advanced_form_choices(advanced_form) - убрано, так как choices устанавливаются ниже
 
@@ -523,7 +503,7 @@ def handle_machine_get(station_id, machine_id, start_year, end_year, rounding_di
         if not choices_cache.is_empty_value(pgu_machines_form.id_parent_machine.data):
             pgu_machines_query = pgu_machines_query.filter_by(id_parent_machine=pgu_machines_form.id_parent_machine.data)
 
-        pgu_machines = pgu_machines_query.order_by(PGUMachine.machine_name).all()
+        pgu_machines = sort_pgu_components_by_number(pgu_machines_query.all())
     perf_mark("pgu_load")
 
     if main_form.id_condition_type.data is None:
@@ -605,38 +585,19 @@ def handle_machine_get(station_id, machine_id, start_year, end_year, rounding_di
             except (InvalidOperation, ValueError):
                 pass
     is_tes_or_ges = st_name in ("тэс", "гэс", "гаэс")
-    version_year_for_base = version_year_start if version_year_start is not None else version_year_end
-    if is_tes_or_ges and machine is not None and (version_year_for_base is not None or version_year_end is not None):
-        # Базовое имя: из MachineName за год начала диапазона (текущий/факт), иначе за конец, иначе Machine.machine_name
-        base_name = None
-        if version_year_for_base is not None:
-            mn_current = machine_names.get(version_year_for_base) if machine_names else None
-            if mn_current and mn_current.name:
-                base_name = mn_current.name.strip()
-        if not base_name and version_year_end is not None:
-            mn_current = machine_names.get(version_year_end) if machine_names else None
-            if mn_current and mn_current.name:
-                base_name = mn_current.name.strip()
-        if not base_name and machine.machine_name:
-            base_name = machine.machine_name.strip()
-
-        display_name = base_name
-
-        # Ищем отличающееся имя в плановом периоде (год с признаком "план" и другим названием)
-        if base_name and year_features:
-            # сортируем по возрастанию года
-            for y in sorted(machine_names.keys()):
-                label = year_features.get(y)
-                if not label or "план" not in str(label).strip().lower():
-                    continue
-                mn_plan = machine_names.get(y)
-                if not mn_plan or not mn_plan.name:
-                    continue
-                plan_name = mn_plan.name.strip()
-                if plan_name and plan_name.lower() != base_name.lower():
-                    display_name = f"{base_name} ({plan_name})"
-                    break
-
+    if is_tes_or_ges and machine is not None:
+        names_by_year = {
+            year: mn.name
+            for year, mn in machine_names.items()
+            if mn is not None and mn.name
+        }
+        display_name, _, _ = _build_machine_display_name(
+            names_by_year,
+            year_features,
+            version_year_start,
+            version_year_end,
+            machine=machine,
+        )
         if display_name:
             main_form.machine_name.data = display_name
 
@@ -660,6 +621,15 @@ def handle_machine_get(station_id, machine_id, start_year, end_year, rounding_di
         "advanced_form": advanced_form,
         "station": station,
         "machine": machine,
+        "station_total_power_fields_by_year": {
+            year: {
+                power_field
+                for power_field in ("p_ust", "p_ogr", "p_rasp")
+                if power_row is not None
+                and bool(getattr(power_row, f"station_total_{power_field}", False))
+            }
+            for year, power_row in machine_powers.items()
+        },
         "year_features": year_features,
         "pgu_machines_form": pgu_machines_form,
         "pgu_machines": pgu_machines,
@@ -1001,6 +971,8 @@ def persist_machine_details_from_validated_forms(
         'id_equipment_group',
     }
     
+    can_edit_generation_equipment_group = st_name == "гэс" and can_edit_generation_fields
+
     for fld, to_str in field_map.items():
         if not _can_edit_machine_main_field(
             fld,
@@ -1009,6 +981,7 @@ def persist_machine_details_from_validated_forms(
             can_edit_dz_machine=can_edit_dz_machine,
             was_new=was_new,
             fuel_can_create_machine=fuel_can_create_machine,
+            can_edit_generation_equipment_group=can_edit_generation_equipment_group,
         ):
             continue
         old_v = getattr(machine, fld) if not is_new else None
@@ -1474,6 +1447,8 @@ def persist_machine_details_from_validated_forms(
                 p_rasp = None
 
             for attr, val in (("p_ust", p_ust), ("p_ogr", p_ogr), ("p_rasp", p_rasp)):
+                if not is_new and bool(getattr(mp, f"station_total_{attr}", False)):
+                    continue
                 old_val = getattr(mp, attr)
                 
                 # Для нового агрегата всегда записываем значения
@@ -1616,38 +1591,25 @@ def persist_machine_details_from_validated_forms(
                     changes.append(f"Название по году {year_num}: {old_name or '–'} → {effective_name or '–'}")
                 related_entities_changed = True
 
-    # Для ТЭС/ГЭС/ГАЭС: поле "Название агрегата" (текущее + в скобках перспективное)
+    # Для ТЭС/ГЭС/ГАЭС: поле "Название агрегата" (текущее + все отличающиеся плановые имена)
     # проверяем с Machine.machine_name и при несовпадении сохраняем в Machine.machine_name.
     if is_tes_or_ges and can_edit_generation_fields:
         # Берем значение из формы (то, что отображалось пользователю)
         form_display_name = (main_form.machine_name.data or "").strip() or None
-        version_year_for_base = version_year_start if version_year_start is not None else version_year_end
-        if not form_display_name and (version_year_for_base is not None or version_year_end is not None):
-            # Fallback: пересчитываем из machine_names, если в форме пусто
-            base_name = None
-            if version_year_for_base is not None:
-                mn_current = names_map.get(version_year_for_base) if names_map else None
-                if mn_current and mn_current.name:
-                    base_name = mn_current.name.strip()
-            if not base_name and version_year_end is not None:
-                mn_current = names_map.get(version_year_end) if names_map else None
-                if mn_current and mn_current.name:
-                    base_name = mn_current.name.strip()
-            if not base_name and machine.machine_name:
-                base_name = machine.machine_name.strip()
-            form_display_name = base_name
-            if base_name and year_features:
-                for y in sorted(names_map.keys()):
-                    label = year_features.get(y)
-                    if not label or "план" not in str(label).strip().lower():
-                        continue
-                    mn_plan = names_map.get(y)
-                    if not mn_plan or not mn_plan.name:
-                        continue
-                    plan_name = mn_plan.name.strip()
-                    if plan_name and plan_name.lower() != base_name.lower():
-                        form_display_name = f"{base_name} ({plan_name})"
-                        break
+        if not form_display_name:
+            # Fallback: пересчитываем из названий по годам, если поле формы пусто.
+            names_by_year = {
+                year: mn.name
+                for year, mn in (names_map or {}).items()
+                if mn is not None and mn.name
+            }
+            form_display_name, _, _ = _build_machine_display_name(
+                names_by_year,
+                year_features,
+                version_year_start,
+                version_year_end,
+                machine=machine,
+            )
 
         if form_display_name and form_display_name != (machine.machine_name or None):
             changes.append(
@@ -1746,6 +1708,51 @@ def handle_machine_post(station_id, machine_id, form_data, user, start_year, end
     from werkzeug.datastructures import MultiDict
 
     normalized = MultiDict(form_data)
+    is_general_info_save = (
+        request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        and normalized.get("save_general_info") == "1"
+    )
+    if is_general_info_save:
+        normalized = MultiDict(
+            (key, value)
+            for key, value in normalized.items(multi=True)
+            if key.startswith("main_")
+            or key in {"csrf_token", "version", "save_general_info"}
+        )
+
+    def general_info_response(ok, error=None, status=200, machine=None):
+        result = {"ok": ok}
+        if error:
+            result["error"] = error
+        if ok and machine is not None:
+            result["version"] = getattr(machine, "version", None)
+            date_fields = (
+                "date_exploitation",
+                "date_commission_year",
+                "date_exploitation_expected",
+                "date_exploitation_date_expected",
+                "date_commission_fact",
+                "date_decompressing_expected",
+                "date_decompressing_fact",
+                "date_joining_expected",
+                "date_joining_fact",
+                "date_detatchment_fact",
+                "date_modernization_power_change_expected",
+                "date_modernization_no_power_change_expected",
+                "date_relabing_fact",
+                "date_update_fact",
+            )
+            result["values"] = {}
+            for field in date_fields:
+                value = getattr(machine, field)
+                result["values"][f"main_{field}"] = (
+                    str(value) if value is not None else ""
+                )
+            result["values"]["main_is_commissioning_q4"] = bool(
+                machine.is_commissioning_q4
+            )
+        return jsonify(result), status
+
     # Поля, в которых запятая – десятичный разделитель (только числовые)
     _numeric_key_suffixes = ("p_ust", "p_ogr", "p_rasp", "thermal_power_gcalh")
     for key, value in list(normalized.items()):
@@ -1773,6 +1780,8 @@ def handle_machine_post(station_id, machine_id, form_data, user, start_year, end
         can_edit_generation or fuel_can_create_machine or can_edit_dz_machine
     )
     if not can_edit_fuel and not can_edit_generation_effective:
+        if is_general_info_save:
+            return general_info_response(False, "Недостаточно прав для изменения данных агрегата.", 403)
         flash("Недостаточно прав для изменения данных агрегата.", "danger")
         return redirect(
             url_for(
@@ -1848,6 +1857,12 @@ def handle_machine_post(station_id, machine_id, form_data, user, start_year, end
         print(f"[VERSION CHECK] Machine ID={machine.id}, form_version={form_version}, db_version={machine.version if hasattr(machine, 'version') else 'NO VERSION ATTR'}")
         
         if form_version and hasattr(machine, 'version') and machine.version != form_version:
+            if is_general_info_save:
+                return general_info_response(
+                    False,
+                    "Данные агрегата изменились. Обновите страницу и повторите ввод.",
+                    409,
+                )
             flash('Данные агрегата были изменены другим пользователем. Пожалуйста, обновите страницу.', 'warning')
             log_to_db(user, f"Обнаружен конфликт версий при обновлении агрегата №{machine.machine_number} (ожидаемая: {form_version}, текущая: {machine.version})", entity_type="machine", entity_id=machine.id)
             return redirect(url_for("station_bp.machine_details", 
@@ -1855,7 +1870,7 @@ def handle_machine_post(station_id, machine_id, form_data, user, start_year, end
                                     machine_id=machine.id,
                                     **redirect_args))
 
-    _fill_main_form_choices(main_form, machine)
+    _fill_main_form_choices(main_form, machine, station)
     _fill_fuel_equipment_group_choices(main_form, station.id, machine)
     # Проверяем, нужно ли заполнять advanced_form choices
     print(f"[DEBUG] handle_machine_post: tes_types entries: {len(advanced_form.tes_types.entries)}")
@@ -1864,7 +1879,9 @@ def handle_machine_post(station_id, machine_id, form_data, user, start_year, end
     _fill_advanced_form_choices(advanced_form)
     _fill_pgu_machines_form_choices(pgu_machines_form, machine_id=machine.id if machine else 0)
 
-    pgu_ids_to_delete = request.form.getlist("pgu_machines_delete[]", type=int)
+    pgu_ids_to_delete = (
+        [] if is_general_info_save else request.form.getlist("pgu_machines_delete[]", type=int)
+    )
 
     # Удаляем ПГУ сразу, до валидации форм
     if pgu_ids_to_delete and not can_edit_generation_effective:
@@ -1935,6 +1952,17 @@ def handle_machine_post(station_id, machine_id, form_data, user, start_year, end
     pgu_valid = pgu_machines_form.validate() if (is_pgu_action and can_edit_generation_effective) else True
 
     if not (main_valid and adv_valid and pgu_valid):
+        if is_general_info_save:
+            messages = _collect_form_validation_messages(
+                main_form,
+                advanced_form,
+                pgu_machines_form if is_pgu_action else None,
+            )
+            return general_info_response(
+                False,
+                messages[0] if messages else "Проверьте заполнение полей общей информации.",
+                400,
+            )
         print("main_form.errors:", main_form.errors)
         print("advanced_form.errors:", advanced_form.errors)
         print("pgu_machines_form.errors:", pgu_machines_form.errors)
@@ -1993,7 +2021,7 @@ def handle_machine_post(station_id, machine_id, form_data, user, start_year, end
             db.session.add(machine)
             db.session.flush()
 
-        if request.values.get("all_versions") == "1" and is_new:
+        if not is_general_info_save and request.values.get("all_versions") == "1" and is_new:
             flash("Сохранение во всех версиях недоступно для нового агрегата.", "warning")
             return redirect(
                 url_for(
@@ -2006,7 +2034,7 @@ def handle_machine_post(station_id, machine_id, form_data, user, start_year, end
                 )
             )
 
-        if request.values.get("all_versions") == "1" and not is_new:
+        if not is_general_info_save and request.values.get("all_versions") == "1" and not is_new:
             from app.refdata.routes.refdata_all_versions_guard import (
                 block_all_versions_without_admin,
             )
@@ -2105,7 +2133,8 @@ def handle_machine_post(station_id, machine_id, form_data, user, start_year, end
                 f"электростанции {station.name}",
                 details="; ".join(pgu_changes),
             )
-            flash("Данные ПГУ агрегата успешно обновлены!", "success")
+            if not is_general_info_save:
+                flash("Данные ПГУ агрегата успешно обновлены!", "success")
 
         if changes:
             if is_new:
@@ -2117,7 +2146,8 @@ def handle_machine_post(station_id, machine_id, form_data, user, start_year, end
                     entity_type="machine",
                     entity_id=machine.id,
                 )
-                flash("Новый агрегат успешно создан!", "success")
+                if not is_general_info_save:
+                    flash("Новый агрегат успешно создан!", "success")
             else:
                 log_to_db(
                     user,
@@ -2127,10 +2157,14 @@ def handle_machine_post(station_id, machine_id, form_data, user, start_year, end
                     entity_type="machine",
                     entity_id=machine.id,
                 )
-                flash("Данные агрегата успешно обновлены!", "success")
+                if not is_general_info_save:
+                    flash("Данные агрегата успешно обновлены!", "success")
 
-        if not changes and not pgu_changes and not is_new:
+        if not changes and not pgu_changes and not is_new and not is_general_info_save:
             flash("Изменений не обнаружено", "info")
+
+        if is_general_info_save:
+            return general_info_response(True, machine=machine)
 
         return redirect(
             url_for(
@@ -2144,7 +2178,10 @@ def handle_machine_post(station_id, machine_id, form_data, user, start_year, end
     except Exception as exc:
         db.session.rollback()
         traceback.print_exc()
-        flash(f"Ошибка при обновлении данных: {exc}", "danger")
+        if is_general_info_save:
+            error_message = "Не удалось сохранить данные. Проверьте введенное значение и повторите попытку."
+        else:
+            flash(f"Ошибка при обновлении данных: {exc}", "danger")
         if is_new:
             log_to_db(user, f"Ошибка создания нового агрегата на электростанции {station.name}", details=str(exc))
             # Для нового агрегата при ошибке устанавливаем machine=None
@@ -2154,6 +2191,8 @@ def handle_machine_post(station_id, machine_id, form_data, user, start_year, end
             log_to_db(user, f"Ошибка обновления агрегата {machine_info} электростанции {station.name}", details=str(exc), entity_type="machine", entity_id=machine.id if machine else None)
         print(f"[DEBUG] Ошибка в handle_machine_post: tes_types entries: {len(advanced_form.tes_types.entries)}")
         print(f"[DEBUG] Ошибка в handle_machine_post: fuels entries: {len(advanced_form.fuels.entries)}")
+        if is_general_info_save:
+            return general_info_response(False, error_message, 500)
         # Оптимизированная загрузка документов - только id и name с фильтрацией по версии
         all_documents = choices_cache.get_choices(Document, Document.name)
         # Преобразуем обратно в объекты для совместимости с шаблоном
@@ -2191,6 +2230,8 @@ def handle_pgu_machine_get(station_id, machine_id, pgu_machine_id, start_year, e
 
     from app.generation.services.machine_services.machine_services import _fill_pgu_machines_form_choices
     _fill_pgu_machines_form_choices(pgu_form, machine_id, parent_machine=parent_machine)
+    if pgu_machine is None and not pgu_form.relabing_outcome.data:
+        pgu_form.relabing_outcome.data = parent_machine.relabing_outcome or ""
     pgu_form.id_machine.data = machine_id
 
     pgu_machine = PGUMachine.query.get(pgu_machine_id) if pgu_machine_id else None
@@ -2431,6 +2472,7 @@ def handle_pgu_machine_post(station_id, machine_id, pgu_machine_id, form_data, u
             "machine_name": str,
             "id_pgu_tes_machine_type": lambda x: pgu_tes_machine_types.get(x, "не указано") if x else "не указано",
             "note": lambda x: x or "не указано",
+            "relabing_outcome": lambda x: x or None,
             "change_document": lambda x: x or "не указано",
         }
 
@@ -2856,8 +2898,8 @@ def _fill_fuel_equipment_group_choices(main_form, station_id: int, machine=None)
             main_form.id_fuel_equipment_group.data = choices_cache.EMPTY_VALUE_ID
 
 
-def _fill_main_form_choices(form, machine=None):
-    """Заполняет choices основной формы и сохраняет выбранный тип агрегата."""
+def _fill_main_form_choices(form, machine=None, station=None):
+    """Заполняет справочники формы с учетом типа электростанции."""
     # Добавляем дефолтное значение "не указано", чтобы оно отображалось в select
     # и могло выступать "пустым" значением до обязательного выбора пользователем.
     form.id_gen_company.choices = choices_cache.get_choices_with_default(GenCompany, GenCompany.id)
@@ -2867,14 +2909,19 @@ def _fill_main_form_choices(form, machine=None):
     equipment_group_choices = list(
         choices_cache.get_choices_with_default(EquipmentGroupType, EquipmentGroupType.id)
     )
-    current_group_id = getattr(machine, "id_equipment_group", None)
-    current_group = getattr(machine, "equipment_group", None)
-    if current_group_id and not any(
-        choice_id == current_group_id for choice_id, _ in equipment_group_choices
-    ):
-        current_group_name = getattr(current_group, "name", None)
-        if current_group_name:
-            equipment_group_choices.append((current_group_id, current_group_name))
+    if station is not None:
+        equipment_group_choices = _equipment_group_choices_for_station(
+            equipment_group_choices, station, machine
+        )
+    else:
+        current_group_id = getattr(machine, "id_equipment_group", None)
+        current_group = getattr(machine, "equipment_group", None)
+        if current_group_id and not any(
+            choice_id == current_group_id for choice_id, _ in equipment_group_choices
+        ):
+            current_group_name = getattr(current_group, "name", None)
+            if current_group_name:
+                equipment_group_choices.append((current_group_id, current_group_name))
     form.id_equipment_group.choices = equipment_group_choices
     
     form.id_condition_type.choices = choices_cache.get_choices(ConditionType, ConditionType.id)
@@ -2884,6 +2931,58 @@ def _fill_main_form_choices(form, machine=None):
         form.id_equipment_group.data = choices_cache.EMPTY_VALUE_ID
     if form.id_energy_area.data is None:
         form.id_energy_area.data = choices_cache.EMPTY_VALUE_ID
+
+
+def _equipment_group_choices_for_station(choices, station, machine=None):
+    station_type = getattr(station, "station_type", None)
+    station_type_name = (getattr(station_type, "name", None) or "").strip().casefold()
+    default_choice = next(
+        (choice for choice in choices if choice[0] == choices_cache.EMPTY_VALUE_ID),
+        (choices_cache.EMPTY_VALUE_ID, choices_cache.EMPTY_VALUE_TEXT),
+    )
+    visible_ids = {choice_id for choice_id, _ in choices if choice_id != choices_cache.EMPTY_VALUE_ID}
+
+    groups = []
+    if visible_ids and station_type_name:
+        groups = _load_equipment_group_records(visible_ids)
+
+    matching_groups = {
+        group.id: group
+        for group in groups
+        if (getattr(getattr(group, "station_type", None), "name", None) or "")
+        .strip()
+        .casefold() == station_type_name
+    }
+
+    current_group_id = getattr(machine, "id_equipment_group", None)
+    current_group = getattr(machine, "equipment_group", None)
+    if (
+        current_group_id
+        and current_group_id not in matching_groups
+        and current_group is not None
+        and (getattr(getattr(current_group, "station_type", None), "name", None) or "")
+        .strip()
+        .casefold() == station_type_name
+    ):
+        matching_groups[current_group_id] = current_group
+
+    ordered_groups = sorted(
+        matching_groups.values(),
+        key=lambda group: (
+            getattr(group, "display_order", None) is None,
+            getattr(group, "display_order", None),
+            group.id,
+        ),
+    )
+    return [default_choice, *((group.id, group.name) for group in ordered_groups)]
+
+
+def _load_equipment_group_records(group_ids):
+    return (
+        EquipmentGroupType.query
+        .filter(EquipmentGroupType.id.in_(group_ids))
+        .all()
+    )
 
 
 def _fill_advanced_form_choices(form):

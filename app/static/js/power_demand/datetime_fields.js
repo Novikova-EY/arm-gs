@@ -43,7 +43,12 @@
             const measurements = fields.map(field => {
                 const style = getComputedStyle(field);
                 const height = field.closest("td").clientHeight;
-                const extra = Math.max(0, height - field.offsetHeight) / 2;
+                const naturalHeight = field.closest("#powerDemandSummaryTable.pd-coeff-year-seg-table")
+                    ? parseFloat(style.lineHeight) * Math.max(1, field.value.split(/\r?\n/).length)
+                        + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
+                        + field.offsetHeight - field.clientHeight
+                    : field.offsetHeight;
+                const extra = Math.max(0, height - naturalHeight) / 2;
                 return {
                     height: height,
                     paddingTop: parseFloat(style.paddingTop) + extra,

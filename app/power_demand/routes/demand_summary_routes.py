@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from flask import jsonify, render_template, request, send_file
+from flask import current_app, jsonify, render_template, request, send_file
+from sqlalchemy.exc import SQLAlchemyError
 from flask_login import current_user, login_required
 
 from app.common.services.get_services.years.years_get_services import (
@@ -19,6 +20,10 @@ from app.power_demand.services.demand_summary_export_services import (
 from app.common.services.database_version_services import get_current_version
 from app.logs.services.log_display_utils import format_logs_for_display
 from app.power_demand.services import demand_parameter_services as dps
+from app.power_demand.services.pd_coefficient_selection_services import (
+    apply_period_coefficients,
+    attach_coefficient_origins,
+)
 from app.power_demand.services.demand_summary_logging import (
     PD_SUMMARY_LOGS_INITIAL_LIMIT,
     PD_SUMMARY_LOGS_LOAD_MORE_LIMIT,
@@ -69,7 +74,6 @@ from app.power_demand.services.demand_summary_services import (
     enrich_summary_rows_coeff_k_columns,
     filter_summary_rows_for_parameter_keys,
     filter_summary_rows_hide_empty_entity_blocks,
-    get_demand_summary_filter_refdata,
     get_power_demand_ez_filter_cascade_data,
     get_power_demand_fo_filter_cascade_data,
     get_power_demand_oes_filter_cascade_data,
@@ -112,6 +116,28 @@ def _attach_pd_summary_client_render(context: dict, *, scope: str, data_path: st
     )
 
 
+def _attach_pd_summary_filter_context(context: dict, *, scope: str) -> None:
+    if scope == "oes":
+        cascade = get_power_demand_oes_filter_cascade_data()
+        choice_keys = (
+            "union_energy_system_list",
+            "regional_energy_system_list",
+            "regional_district_list",
+            "energy_unit_list",
+        )
+    elif scope == "fo":
+        cascade = get_power_demand_fo_filter_cascade_data()
+        choice_keys = ("federal_district_list", "regional_energy_system_list")
+    elif scope == "ez":
+        cascade = get_power_demand_ez_filter_cascade_data()
+        choice_keys = ("energy_zone_list", "regional_energy_system_list")
+    else:
+        raise ValueError(f"Unsupported power-demand summary scope: {scope}")
+
+    context.update({key: cascade[key] for key in choice_keys})
+    context[f"pd_{scope}_filters_cascade"] = cascade
+
+
 def _build_summary_data_json_response(
     *, scope: str, context_builder, cache_scope: str | None = None
 ) -> Any:
@@ -120,8 +146,7 @@ def _build_summary_data_json_response(
     resolved_cache_scope = cache_scope or scope
 
     build_only_requested_page = bool(
-        cache_scope is None
-        and entity_pagination is not None
+        entity_pagination is not None
         and entity_pagination[1] > 0
         and data_segments == frozenset({PD_SUMMARY_SEGMENT_CORE})
     )
@@ -140,7 +165,7 @@ def _build_summary_data_json_response(
         if (
             not build_only_requested_page
             and not needs_full_summary_build(data_segments)
-            and data_segments != frozenset({PD_SUMMARY_SEGMENT_CORE})
+            and PD_SUMMARY_SEGMENT_CORE not in data_segments
         ):
             core_context = context_builder(
                 for_shell=False,
@@ -171,7 +196,13 @@ def _build_summary_data_json_response(
         payload["loaded_segments"] = list(bundle.get("loaded_segments") or [])
         return payload
 
-    return jsonify(cached_load_pd_summary_data(resolved_cache_scope, page_loader))
+    payload = dict(cached_load_pd_summary_data(resolved_cache_scope, page_loader))
+    config = dict(payload.get("config") or {})
+    # Permission is user-specific, while the shared summary response cache is
+    # keyed by URL. Apply it after reading the cache, on every request.
+    config["can_edit_summary_cells"] = can_edit_power_demand(current_user)
+    payload["config"] = config
+    return jsonify(payload)
 
 
 def _parse_oes_max_summary_args() -> dict:
@@ -214,8 +245,7 @@ def _build_oes_max_summary_context(
         entity_pagination=entity_pagination,
     )
     if for_shell:
-        context.update(get_demand_summary_filter_refdata())
-        context["pd_oes_filters_cascade"] = get_power_demand_oes_filter_cascade_data()
+        _attach_pd_summary_filter_context(context, scope="oes")
     context["can_edit_summary_cells"] = can_edit_power_demand(current_user)
     context["has_active_summary_filters"] = bool(
         args["ues_l"] or args["res_l"] or args["rd_l"] or args["eu_l"]
@@ -271,8 +301,7 @@ def _build_fo_max_summary_context(
         entity_pagination=entity_pagination,
     )
     if for_shell:
-        context.update(get_demand_summary_filter_refdata())
-        context["pd_fo_filters_cascade"] = get_power_demand_fo_filter_cascade_data()
+        _attach_pd_summary_filter_context(context, scope="fo")
     context["can_edit_summary_cells"] = can_edit_power_demand(current_user)
     context["has_active_summary_filters"] = bool(args["f_fd"] or args["f_res"])
     context["summary_route_variant"] = "max"
@@ -325,8 +354,7 @@ def _build_ez_max_summary_context(
         entity_pagination=entity_pagination,
     )
     if for_shell:
-        context.update(get_demand_summary_filter_refdata())
-        context["pd_ez_filters_cascade"] = get_power_demand_ez_filter_cascade_data()
+        _attach_pd_summary_filter_context(context, scope="ez")
     context["can_edit_summary_cells"] = can_edit_power_demand(current_user)
     context["has_active_summary_filters"] = bool(args["ez_l"] or args["res_l"])
     context["summary_route_variant"] = "max"
@@ -409,7 +437,9 @@ def _finalize_coeff_summary_context(
     return context
 
 
-def _build_oes_coeff_summary_context(*, for_shell: bool, data_segments=None) -> dict:
+def _build_oes_coeff_summary_context(
+    *, for_shell: bool, data_segments=None, entity_pagination=None
+) -> dict:
     coeff_n, start_year, end_year, include_medium, coeff_include_long = (
         _parse_coeff_page_data_year_range()
     )
@@ -428,10 +458,10 @@ def _build_oes_coeff_summary_context(*, for_shell: bool, data_segments=None) -> 
         oes_territory_ordered=oes_ordered,
         for_client_render_shell=for_shell,
         data_segments=build_segs,
+        entity_pagination=entity_pagination,
     )
     if for_shell:
-        context.update(get_demand_summary_filter_refdata())
-        context["pd_oes_filters_cascade"] = get_power_demand_oes_filter_cascade_data()
+        _attach_pd_summary_filter_context(context, scope="oes")
     context["has_active_summary_filters"] = bool(ues_l or res_l or rd_l or eu_l)
     return _finalize_coeff_summary_context(
         context,
@@ -444,7 +474,9 @@ def _build_oes_coeff_summary_context(*, for_shell: bool, data_segments=None) -> 
     )
 
 
-def _build_fo_coeff_summary_context(*, for_shell: bool, data_segments=None) -> dict:
+def _build_fo_coeff_summary_context(
+    *, for_shell: bool, data_segments=None, entity_pagination=None
+) -> dict:
     coeff_n, start_year, end_year, include_medium, coeff_include_long = (
         _parse_coeff_page_data_year_range()
     )
@@ -463,10 +495,10 @@ def _build_fo_coeff_summary_context(*, for_shell: bool, data_segments=None) -> d
         fo_filter_sets=fo_sets,
         for_client_render_shell=for_shell,
         data_segments=build_segs,
+        entity_pagination=entity_pagination,
     )
     if for_shell:
-        context.update(get_demand_summary_filter_refdata())
-        context["pd_fo_filters_cascade"] = get_power_demand_fo_filter_cascade_data()
+        _attach_pd_summary_filter_context(context, scope="fo")
     context["has_active_summary_filters"] = bool(f_fd or f_res)
     return _finalize_coeff_summary_context(
         context,
@@ -479,7 +511,9 @@ def _build_fo_coeff_summary_context(*, for_shell: bool, data_segments=None) -> d
     )
 
 
-def _build_ez_coeff_summary_context(*, for_shell: bool, data_segments=None) -> dict:
+def _build_ez_coeff_summary_context(
+    *, for_shell: bool, data_segments=None, entity_pagination=None
+) -> dict:
     coeff_n, start_year, end_year, include_medium, coeff_include_long = (
         _parse_coeff_page_data_year_range()
     )
@@ -498,10 +532,10 @@ def _build_ez_coeff_summary_context(*, for_shell: bool, data_segments=None) -> d
         ez_territory_ordered=ez_ordered,
         for_client_render_shell=for_shell,
         data_segments=build_segs,
+        entity_pagination=entity_pagination,
     )
     if for_shell:
-        context.update(get_demand_summary_filter_refdata())
-        context["pd_ez_filters_cascade"] = get_power_demand_ez_filter_cascade_data()
+        _attach_pd_summary_filter_context(context, scope="ez")
     context["has_active_summary_filters"] = bool(ez_l or res_l)
     return _finalize_coeff_summary_context(
         context,
@@ -906,6 +940,7 @@ def _apply_coeff_year_k_columns(context: dict) -> None:
         rounding_digits_k=rd_k,
         coeff_base_year=int(coeff_n),
     )
+    attach_coefficient_origins(context["summary_rows"], context["years"])
 
 
 def _demand_summary_excel_response(
@@ -1080,6 +1115,25 @@ def demand_summary_energy_zones_export_coeff():
     return _demand_summary_excel_response(
         context, "power_demand_svodka_ez_coeff", export_coeff_k_columns=True
     )
+
+
+@power_demand_bp.route("/summary/coeff/apply", methods=["POST"])
+@login_required
+def demand_summary_apply_coefficients():
+    if not can_edit_power_demand(current_user):
+        return jsonify(ok=False, error="Недостаточно прав"), 403
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(ok=False, error="Неверный запрос"), 400
+    try:
+        result = apply_period_coefficients(data, base_year=_coeff_base_year_n())
+    except (ValueError, TypeError, KeyError) as error:
+        return jsonify(ok=False, error=str(error)), 400
+    except SQLAlchemyError:
+        current_app.logger.exception("Не удалось применить коэффициенты периода")
+        return jsonify(ok=False, error="Не удалось сохранить коэффициенты. Повторите применение."), 500
+    invalidate_power_demand_display_caches()
+    return jsonify(ok=True, **result)
 
 
 @power_demand_bp.route("/summary/cell", methods=["POST"])

@@ -3,8 +3,9 @@ from config import Config
 from zipfile import ZipFile
 from io import BytesIO
 from datetime import datetime, date
+import time
 from flask import (
-    request, redirect, url_for, flash, session, current_app, send_file, g
+    request, redirect, url_for, flash, session, current_app, send_file, g, jsonify, render_template
 )
 from app.logs.services.logging_service import log_to_db
 from functools import wraps
@@ -18,21 +19,21 @@ def no_compress(f):
         g.no_compress = True
         return f(*args, **kwargs)
     return decorated_function
-from app.generation.services.station_services.station_services import (
-    get_station_list_data,
-    get_filtered_station_count
+from app.generation.services.station_services.station_export_generation import (
+    StationExportRejected,
+    generate_station_excel_export,
+)
+from app.generation.services.station_services.station_export_jobs import (
+    get_station_export_artifact,
+    get_station_export_job,
+    start_station_export_job,
 )
 from app.generation.services.station_services.filters_services import (
     extract_filters_from_args,
     get_filtered_station_ids
 )
 from app.generation.services.station_services.export_station_services import (
-    export_station_sipr_ees_application_A_service, 
-    generate_excel_export_with_all_totals,
-)
-from app.generation.services.station_services.export_cache import (
-    build_export_key,
-    get_export_payload,
+    export_station_sipr_ees_application_A_service,
 )
 from app.common.services.get_services.years.years_get_services import (
     get_filter_start_year,
@@ -48,7 +49,27 @@ except ImportError as e:
     sys.exit(1)
 
 
+def _generate_application_a_export(*, user, filters):
+    excel_files = export_station_sipr_ees_application_A_service(user, filters)
+    if not excel_files:
+        raise ValueError("Нет данных для экспорта.")
+
+    files = [excel_files] if isinstance(excel_files, tuple) else excel_files
+    if len(files) == 1:
+        return files[0]
+
+    zip_buffer = BytesIO()
+    with ZipFile(zip_buffer, "w") as zip_file:
+        for file_name, file_obj in files:
+            zip_file.writestr(file_name, file_obj.getvalue())
+
+    zip_buffer.seek(0)
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    return f"Экспорт_станций_Приложение_А_{timestamp}.zip", zip_buffer
+
+
 @station_bp.route('/export_station_sipr_ees_application_A', methods=['GET'])
+@no_compress
 def export_station_sipr_ees_application_A_routes():
     """Маршрут для экспорта данных в Excel."""
     user = session.get('username', 'Неизвестный пользователь')
@@ -62,6 +83,9 @@ def export_station_sipr_ees_application_A_routes():
         "regional_district_filter": request.args.getlist("regional_district_filter", type=int),
     }
     filters_for_service = {k: v for k, v in filters_for_service.items() if v}
+    station_name_filter = request.args.get("station_name_filter", "").strip()
+    if station_name_filter:
+        filters_for_service["station_name_filter"] = station_name_filter
 
     # Для редиректов (в случае ошибки) сохраняем исходные query-параметры (включая множественные).
     args_multi = request.args.to_dict(flat=False)
@@ -75,8 +99,24 @@ def export_station_sipr_ees_application_A_routes():
             redirect_args[key] = values
 
 
+    if request.args.get("async_export") != "sync":
+        job_id = start_station_export_job(
+            current_app._get_current_object(),
+            export_options={"user": user, "filters": filters_for_service},
+            owner=user,
+            database_version_id=getattr(g, "current_db_version", None),
+            export_generator=_generate_application_a_export,
+        )
+        status_url = url_for("station_bp.station_export_status", job_id=job_id)
+        if request.args.get("async_export") == "1":
+            return jsonify(ok=True, job_id=job_id, status_url=status_url)
+        return render_template(
+            "generation/stations/station_export_progress.html",
+            status_url=status_url,
+        )
+
     try:
-        # Получение данных для экспорта
+        # Явный sync_export оставлен для совместимости; обычные запросы работают в фоне.
         excel_files = export_station_sipr_ees_application_A_service(user, filters_for_service)
 
         # Проверка наличия данных
@@ -147,14 +187,9 @@ def export_station_full_routes():
     start_year = int(request.args.get("start_year", get_filter_start_year()))
     end_year = int(request.args.get("end_year", get_filter_end_year()))
     rounding_digits = request.args.get("rounding_digits", "1")
-    # Всегда выгружаем без пагинации: все строки по текущим фильтрам
-    per_page = "all"
-    # По умолчанию ограничения мощности (Огр) скрыты, располагаемая мощность отображается
     show_p_ogr = request.args.get("show_p_ogr", "0") == "1"
     show_p_rasp = request.args.get("show_p_rasp", "1") == "1"
-    # Скрытие агрегатов (показывать только итоговые суммы по станциям)
     hide_aggregates = request.args.get("hide_aggregates", "0") == "1"
-    # Показывать суммы по регионам
     show_totals = request.args.get("show_totals", "0") == "1"
 
     try:
@@ -164,162 +199,92 @@ def export_station_full_routes():
     except (ValueError, TypeError):
         rounding_digits = 1
 
-    # Фильтруем None-значения для url_for
-    filters_for_redirect = {k: v for k, v in filters.items() if v}
+    username = session.get("username", "anonymous")
+    export_options = {
+        "filters": filters,
+        "username": username,
+        "start_year": start_year,
+        "end_year": end_year,
+        "rounding_digits": rounding_digits,
+        "show_p_ogr": show_p_ogr,
+        "show_p_rasp": show_p_rasp,
+        "hide_aggregates": hide_aggregates,
+        "show_totals": show_totals,
+    }
 
-    # Отладочный вывод параметров экспорта
-    print(f"[EXPORT] Начало экспорта. Параметры:")
-    print(f"  - Фильтры: {filters}")
-    print(f"  - show_p_ogr: {show_p_ogr}")
-    print(f"  - show_p_rasp: {show_p_rasp}")
-    print(f"  - hide_aggregates: {hide_aggregates}")
-    print(f"  - show_totals: {show_totals}")
-    print(f"  - start_year: {start_year}, end_year: {end_year}")
-    print(f"  - rounding_digits: {rounding_digits}")
+    if request.args.get("async_export") == "1":
+        job_id = start_station_export_job(
+            current_app._get_current_object(),
+            export_options=export_options,
+            owner=username,
+            database_version_id=getattr(g, "current_db_version", None),
+        )
+        return jsonify(
+            ok=True,
+            job_id=job_id,
+            status_url=url_for("station_bp.station_export_status", job_id=job_id),
+        )
 
-    # Ранняя проверка количества станций перед загрузкой данных
+    filters_for_redirect = {key: value for key, value in filters.items() if value}
     try:
-        print(f"[EXPORT] Проверка количества станций перед загрузкой данных...")
-        stations_count_early = get_filtered_station_count(filters)
-        print(f"[EXPORT] Найдено станций: {stations_count_early}")
-        
-        # Проверка на слишком большое количество данных (более 1500 станций для экспорта)
-        # Уменьшено с 2000 до 1500 для предотвращения таймаутов
-        if stations_count_early > 1500:
-            flash(f"Экспорт слишком большого количества данных ({stations_count_early} станций). Пожалуйста, примените фильтры для уменьшения объема данных. Максимально допустимое количество: 1500 станций.", "warning")
-            return redirect(url_for("station_bp.station_list", **filters_for_redirect))
-    except Exception as count_error:
-        print(f"[EXPORT] Ошибка при подсчете станций: {count_error}")
-        # Продолжаем выполнение, если подсчет не удался
-        current_app.logger.warning(f"Не удалось подсчитать количество станций: {count_error}")
+        filename, excel_file = generate_station_excel_export(**export_options)
+        return send_file(
+            excel_file,
+            mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            as_attachment=True,
+            download_name=filename,
+        )
+    except StationExportRejected as exc:
+        flash(str(exc), "warning")
+    except Exception as exc:
+        current_app.logger.exception("Ошибка экспорта станций")
+        flash(f"Ошибка экспорта данных: {exc}. Проверьте логи сервера.", "danger")
+    return redirect(url_for("station_bp.station_list", **filters_for_redirect))
 
-    try:
-        # Try get precomputed dataset from export cache (from station_list render)
-        user = session.get('username', 'anonymous')
-        cache_key = build_export_key(filters, rounding_digits, start_year, end_year, show_p_ogr, show_p_rasp)
-        cached = get_export_payload(user, cache_key)
-        
-        if cached:
-            print(f"[EXPORT] Используется кэшированные данные")
-            data = cached.get("data") or {}
-        else:
-            print(f"[EXPORT] Получение данных из БД...")
-            data = get_station_list_data(
-                filters=filters,
-                per_page=per_page,  # 'all' включает show_all и отключает пагинацию
-                page=1,
-                rounding_digits=rounding_digits,
-                start_year=start_year,
-                end_year=end_year,
-                show_p_ogr=show_p_ogr,
-                show_p_rasp=show_p_rasp,
-                show_all=True,
-                show_totals=show_totals,  # Используем параметр из запроса
-            )
 
-        rows = data.get("rows", [])
-        stations_count = len(data.get('stations', []))
-        print(f"[EXPORT] Получено строк данных: {len(rows)}")
-        print(f"[EXPORT] Количество станций в data: {stations_count}")
+@station_bp.route('/export_station_full/status/<job_id>', methods=['GET'])
+@no_compress
+def station_export_status(job_id):
+    job = get_station_export_job(job_id)
+    username = session.get("username", "anonymous")
+    if job is None or job.get("owner") != username:
+        return jsonify(ok=False, error="Задание экспорта не найдено."), 404
+    if job.get("status") == "running":
+        started_at = job.get("started_at", job.get("created_at", time.time()))
+        elapsed_seconds = max(0, int(time.time() - started_at))
+        return jsonify(ok=True, status="running", elapsed_seconds=elapsed_seconds)
+    if job.get("status") == "error":
+        return jsonify(ok=False, status="error", error=job.get("error")), 400
+    if job.get("status") != "done" or get_station_export_artifact(job_id) is None:
+        return jsonify(ok=False, error="Файл экспорта уже недоступен."), 410
+    return jsonify(
+        ok=True,
+        status="done",
+        download_url=url_for("station_bp.station_export_download", job_id=job_id),
+    )
 
-        # Проверка наличия данных
-        if not rows and not data.get("stations"):
-            flash("Нет данных для экспорта.", "warning")
-            return redirect(url_for("station_bp.station_list", **filters_for_redirect))
 
-        # Проверка на слишком большое количество данных (более 1500 станций)
-        # Дополнительная проверка на случай, если ранняя проверка не сработала
-        if stations_count > 1500:
-            flash(f"Экспорт слишком большого количества данных ({stations_count} станций). Пожалуйста, примените фильтры для уменьшения объема данных. Максимально допустимое количество: 1500 станций.", "warning")
-            return redirect(url_for("station_bp.station_list", **filters_for_redirect))
-
-        print(f"[EXPORT] Начинаем генерацию Excel файла...")
-        try:
-            import time
-            excel_start_time = time.time()
-            excel_file = generate_excel_export_with_all_totals(
-                data=data,
-                rows=rows,
-                start_year=start_year,
-                end_year=end_year,
-                rounding_digits=rounding_digits,
-                show_p_ogr=show_p_ogr,
-                show_p_rasp=show_p_rasp,
-                hide_aggregates=hide_aggregates,
-                show_totals=show_totals,
-            )
-            excel_generation_time = time.time() - excel_start_time
-            print(f"[EXPORT] Excel файл успешно сгенерирован за {excel_generation_time:.2f} секунд")
-        except Exception as e:
-            import traceback
-            error_details = traceback.format_exc()
-            print(f"[EXPORT] Ошибка при генерации Excel: {e}\n{error_details}")
-            current_app.logger.error(f"Ошибка генерации Excel: {e}\n{error_details}")
-            raise
-
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        filename = f"stations_export_{timestamp}.xlsx"
-
-        # Проверяем, что файл не пустой и содержит данные
-        excel_file.seek(0, 2)  # Переходим в конец файла
-        file_size = excel_file.tell()
-        excel_file.seek(0)  # Возвращаемся в начало
-
-        print(f"[EXPORT] Размер файла: {file_size} байт")
-
-        if file_size == 0:
-            flash("Ошибка: сгенерированный файл пустой.", "danger")
-            return redirect(url_for("station_bp.station_list", **filters_for_redirect))
-
-        print(f"[EXPORT] Отправка файла '{filename}' размером {file_size} байт")
-
-        try:
-            response = send_file(
-                excel_file,
-                mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                as_attachment=True,
-                download_name=filename
-            )
-            print(f"[EXPORT] Функция send_file выполнена успешно")
-            print(f"[EXPORT] Response headers: {dict(response.headers)}")
-            return response
-        except Exception as send_error:
-            print(f"[EXPORT] Ошибка в send_file: {send_error}")
-            print(f"[EXPORT] Тип ошибки: {type(send_error)}")
-            import traceback
-            print(f"[EXPORT] Traceback: {traceback.format_exc()}")
-            current_app.logger.error(f"Ошибка отправки файла: {send_error}")
-            raise
-
-    except Exception as e:
-        import traceback
-        error_details = traceback.format_exc()
-        current_app.logger.error(f"Ошибка экспорта: {e}\n{error_details}")
-        print(f"❌ ОШИБКА ЭКСПОРТА: {e}")
-        print(f"Traceback:\n{error_details}")
-        
-        # Проверяем наличие необходимых библиотек
-        missing_libs = []
-        try:
-            import pandas
-        except ImportError:
-            missing_libs.append("pandas")
-        try:
-            import openpyxl
-        except ImportError:
-            missing_libs.append("openpyxl")
-        try:
-            import xlsxwriter
-        except ImportError:
-            missing_libs.append("xlsxwriter")
-        
-        if missing_libs:
-            error_msg = f"Ошибка экспорта: отсутствуют необходимые библиотеки: {', '.join(missing_libs)}. Установите их командой: pip install {' '.join(missing_libs)}"
-        else:
-            error_msg = f"Ошибка экспорта данных: {str(e)}. Проверьте логи сервера для подробностей."
-        
-        flash(error_msg, "danger")
-        return redirect(url_for("station_bp.station_list", **filters_for_redirect))
+@station_bp.route('/export_station_full/download/<job_id>', methods=['GET'])
+@no_compress
+def station_export_download(job_id):
+    job = get_station_export_job(job_id)
+    username = session.get("username", "anonymous")
+    if job is None or job.get("owner") != username or job.get("status") != "done":
+        return jsonify(ok=False, error="Файл экспорта не найден."), 404
+    artifact = get_station_export_artifact(job_id)
+    if artifact is None:
+        return jsonify(ok=False, error="Файл экспорта уже недоступен."), 410
+    mimetype = (
+        "application/zip"
+        if job["filename"].lower().endswith(".zip")
+        else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+    return send_file(
+        artifact,
+        mimetype=mimetype,
+        as_attachment=True,
+        download_name=job["filename"],
+    )
 
 
 def export_station_list_to_excel(user, filters=None):

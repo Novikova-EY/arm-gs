@@ -123,6 +123,111 @@ def test_finalize_oes_summary_verify_segment_triggers_calc_max_enrichment(
     enrich_mock.assert_called_once_with(ctx, 1)
 
 
+def test_ees_and_synchronous_area_verify_rows_compare_the_intended_operands() -> None:
+    years = [2025, 2026]
+    ees_checks = {
+        "calculated_max_power_consumption_mw": "verify_for_calculated_max_power_consumption_mw",
+        "calculated_max_ees_russia_mw": "verify_for_calculated_max_ees_russia_mw",
+        "calculated_max_ees_via_oes_mw": "verify_for_calculated_max_ees_via_oes_mw",
+        "calculated_max_ees_via_es_mw": "verify_for_calculated_max_ees_via_es_mw",
+        "calculated_max_ees_via_ez_mw": "verify_for_calculated_max_ees_via_ez_mw",
+    }
+    ees_rows = [
+        {
+            "demand_model_name": "EnergySystemTypeDemandParameter",
+            "parameter_key": "max_power",
+            "year_values": ["100", "200"],
+            "year_numeric_tooltips": ["100", "200"],
+            "show_entity_cell": True,
+            "entity_rowspan": 6,
+            "entity_kind": "energy_system_type",
+            "entity_label": "ЕЭС России",
+        }
+    ]
+    for offset, calc_key in enumerate(ees_checks, start=10):
+        ees_rows.append(
+            {
+                "demand_model_name": "EnergySystemTypeDemandParameter",
+                "parameter_key": calc_key,
+                "year_values": [str(100 + offset), str(200 + offset)],
+                "year_numeric_tooltips": [str(100 + offset), str(200 + offset)],
+                "show_entity_cell": False,
+                "entity_kind": "energy_system_type",
+                "entity_label": "ЕЭС России",
+            }
+        )
+    sync_rows = [
+        {
+            "demand_model_name": "SynchronousAreaDemandParameter",
+            "parameter_key": "combined_on_ees",
+            "year_values": ["70", "80"],
+            "year_numeric_tooltips": ["70", "80"],
+            "show_entity_cell": True,
+            "entity_rowspan": 2,
+            "entity_kind": "synchronous_area",
+            "entity_label": "Первая синхронная зона",
+        },
+        {
+            "demand_model_name": "SynchronousAreaDemandParameter",
+            "parameter_key": "calculated_max_sa_mw",
+            "year_values": ["76", "88"],
+            "year_numeric_tooltips": ["76", "88"],
+            "show_entity_cell": False,
+            "entity_kind": "synchronous_area",
+            "entity_label": "Первая синхронная зона",
+        },
+    ]
+    ues_rows = [
+        {
+            "demand_model_name": "UnionEnergySystemDemandParameter",
+            "parameter_key": "combined_on_ees",
+            "year_values": ["300", "400"],
+            "year_numeric_tooltips": ["300", "400"],
+            "show_entity_cell": True,
+            "entity_rowspan": 2,
+            "entity_kind": "union_energy_system",
+            "entity_label": "ОЭС тест",
+        },
+        {
+            "demand_model_name": "UnionEnergySystemDemandParameter",
+            "parameter_key": "calculated_combined_on_ees_mw",
+            "year_values": ["330", "440"],
+            "year_numeric_tooltips": ["330", "440"],
+            "show_entity_cell": False,
+            "entity_kind": "union_energy_system",
+            "entity_label": "ОЭС тест",
+        },
+    ]
+    rows = ees_rows + sync_rows + ues_rows
+
+    _inject_oes_summary_verification_rows(rows, years)
+
+    for offset, verify_key in enumerate(ees_checks.values(), start=10):
+        verify = next(r for r in rows if r.get("parameter_key") == verify_key)
+        assert verify["year_values"] == [str(offset), str(offset)]
+        assert verify["pd_pd_verify_a_parameter_key"] in ees_checks
+        assert verify["pd_pd_verify_b_parameter_key"] == "max_power"
+    sync_verify = next(
+        r for r in rows if r.get("parameter_key") == "verify_for_calculated_max_sa_mw"
+    )
+    assert sync_verify["year_values"] == ["6", "8"]
+    assert sync_verify["pd_pd_verify_a_parameter_key"] == "calculated_max_sa_mw"
+    assert sync_verify["pd_pd_verify_b_parameter_key"] == "combined_on_ees"
+    ues_verify = next(
+        r for r in rows if r.get("parameter_key") == "verify_for_calculated_combined_on_ees_mw"
+    )
+    assert ues_verify["year_values"] == ["30", "40"]
+    assert ues_verify["pd_pd_verify_a_parameter_key"] == "calculated_combined_on_ees_mw"
+    assert ues_verify["pd_pd_verify_b_parameter_key"] == "combined_on_ees"
+
+    ees_rows[0]["year_values"][1] = "205"
+    ees_rows[0]["year_numeric_tooltips"][1] = "205"
+    _refresh_oes_summary_verification_row_values(rows, years)
+    assert next(
+        r for r in rows if r.get("parameter_key") == "verify_for_calculated_max_ees_russia_mw"
+    )["year_values"] == ["11", "6"]
+
+
 def test_refresh_verify_row_values_uses_updated_plan_year_operands() -> None:
     """После заполнения плановых МВт пересчет «Проверка» = a − b."""
     years = [2025, 2026]

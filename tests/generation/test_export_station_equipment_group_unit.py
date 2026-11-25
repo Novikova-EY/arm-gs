@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Unit tests: колонка «Группа оборудования» в полном Excel-экспорте – тип группы."""
+"""Проверки групп агрегатов в полном Excel-экспорте."""
 
 from types import SimpleNamespace
 
@@ -57,3 +57,86 @@ def test_resolve_empty_without_type():
         ),
     )
     assert resolve_machine_equipment_group_label(machine) == "–"
+
+
+def test_full_excel_export_has_group_columns_in_requested_order(monkeypatch):
+    from openpyxl import load_workbook
+
+    from app.common.services import database_version_filter
+    from app.generation.services.station_services import export_station_services as export_service
+
+    machine = SimpleNamespace(
+        id=10,
+        machine_number="1",
+        machine_name="Турбина",
+        machine_group="Группа 1",
+        id_equipment_group=1055,
+        equipment_group=SimpleNamespace(name="ТЭЦ-130 МВт"),
+        machine_station=SimpleNamespace(id=20, station_type=SimpleNamespace(name="ТЭС")),
+        gen_company=SimpleNamespace(name="Компания"),
+        date_exploitation="2020",
+        tes_types="ТЭС",
+        tes_machine_type=SimpleNamespace(name="Турбоагрегат"),
+        note="",
+        powers_by_year={2024: {"p_ust": 100}},
+        fuel_type_by_year={},
+    )
+    station = SimpleNamespace(
+        id=20,
+        name="Электростанция",
+        note="",
+        machines=[machine],
+        powers_by_year={2024: {}},
+    )
+
+    monkeypatch.setattr(export_service, "get_current_db_version_id", lambda: 1)
+    monkeypatch.setattr(database_version_filter, "get_current_db_version_id", lambda: 1)
+    monkeypatch.setattr(export_service, "get_station_type_list_full", lambda: [])
+    monkeypatch.setattr(export_service, "get_tes_type_list_full", lambda: [])
+    monkeypatch.setattr(
+        export_service,
+        "get_tes_machine_type_list_full",
+        lambda: [SimpleNamespace(id=1, name="Турбоагрегат")],
+    )
+    monkeypatch.setattr(export_service, "get_fuel_type_list_full", lambda: [])
+    for builder_name in (
+        "build_energy_unit_aggregates",
+        "build_regional_district_aggregates",
+        "build_regional_energy_system_aggregates",
+        "build_union_energy_system_aggregates",
+        "build_energy_system_type_aggregates",
+        "build_total_energy_system_type_aggregates",
+    ):
+        monkeypatch.setattr(export_service, builder_name, lambda _data: {})
+
+    data = {
+        "stations_grouped": {1: {2: {3: {4: {5: [station]}}}}},
+        "station_type_name": {},
+        "tes_type_name": {},
+        "tes_machine_type_name": {},
+        "fuel_type_name": {},
+        "fuel_type_display_order": {},
+        "energy_unit_name": {},
+        "regional_district_name": {},
+        "regional_energy_system_name": {},
+        "union_energy_system_name": {},
+        "energy_system_type_name": {},
+        "aggregate_power_by_regional_districts": {"aggregated": {"p_ust": {}}},
+    }
+    output = export_service.generate_excel_export_with_all_totals(
+        data=data,
+        rows=[],
+        start_year=2024,
+        end_year=2024,
+        rounding_digits=1,
+        show_totals=False,
+    )
+    worksheet = load_workbook(output, data_only=True, read_only=True).active
+    rows = list(worksheet.iter_rows(values_only=True))
+    headers = rows[0]
+    machine_row = next(row for row in rows[1:] if row[1] == machine.id)
+
+    assert "Группа оборудования" not in headers
+    assert headers[headers.index("Тип агрегата ТЭС") + 1] == "Тип группы оборудования"
+    assert machine_row[headers.index("Группа агрегата")] == "Группа 1"
+    assert machine_row[headers.index("Тип группы оборудования")] == "ТЭЦ-130 МВт"

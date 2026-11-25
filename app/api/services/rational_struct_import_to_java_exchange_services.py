@@ -1,4 +1,4 @@
-"""Исходные параметры расчета из таблицы технологий по территориям."""
+"""Исходные параметры из таблицы технологий последнего расчета."""
 from __future__ import annotations
 
 from typing import Any
@@ -12,8 +12,11 @@ from app.api.services.exchange_common_services import (
     resolve_database_version,
 )
 from app.extensions import db
-from app.rational_structure.models.territory_technology_model import TerritoryTechnology
-from app.rational_structure.services.territory_technology_matching import FUEL_CATEGORIES
+from app.rational_structure.models.calculation_model import (
+    RationalStructureCalculation,
+    RationalStructureCalculationTechnology,
+)
+from app.rational_structure.services.calculation_technology_columns import FUEL_CATEGORIES
 from app.refdata.services.year_management_services import (
     get_current_year_info,
     get_general_scheme_end_year,
@@ -52,15 +55,18 @@ TECHNOLOGY_EXCHANGE_FIELDS = (
 
 
 def build_rational_struct_import_row(
-    technology: TerritoryTechnology, year: int,
+    technology: RationalStructureCalculationTechnology, year: int,
 ) -> dict[str, Any]:
     fuel = FUEL_CATEGORIES.get(technology.fuel_category, "").lower()
     if technology.fuel_category == "other" and technology.technology_type is not None:
         if technology.technology_type.name == "АЭС":
             fuel = "атомное"
+    values = technology.numeric_values or {}
+    unit_power = values.get("unit_power")
+    minimum_power_value = values.get("minimum_power")
     minimum_power = None
-    if technology.minimum_power is not None and technology.unit_power is not None:
-        minimum_power = technology.minimum_power * technology.unit_power
+    if minimum_power_value is not None and unit_power is not None:
+        minimum_power = minimum_power_value * unit_power
     zone = technology.energy_zone
     row = {
         "Тип технологии": technology.name,
@@ -69,10 +75,10 @@ def build_rational_struct_import_row(
         "Код энергозоны (код, используемый при задании исходных данных)": (
             int(zone.number) if zone.number.isdigit() else zone.number
         ),
-        "Ред., МВт": technology.unit_power,
+        "Ред., МВт": unit_power,
         "Рmin, МВт": minimum_power,
     }
-    row.update({key: getattr(technology, field) for key, field in TECHNOLOGY_EXCHANGE_FIELDS})
+    row.update({key: values.get(field) for key, field in TECHNOLOGY_EXCHANGE_FIELDS})
     row["Исходное приближенное значение"] = None
     row["external_code"] = None
     return row
@@ -97,17 +103,25 @@ def load_rational_struct_import_to_java_dataset(
             end_year=end_year,
         )
         if years:
-            statement = select(TerritoryTechnology).options(
-                joinedload(TerritoryTechnology.energy_zone),
-                joinedload(TerritoryTechnology.technology_type),
-            ).where(
-                TerritoryTechnology.database_version_id == resolved_id,
-            ).order_by(TerritoryTechnology.source_row, TerritoryTechnology.id)
-            rows = [
-                build_rational_struct_import_row(technology, calculation_year)
-                for technology in db.session.scalars(statement)
-                for calculation_year in years
-            ]
+            calculation_id = db.session.scalar(
+                select(RationalStructureCalculation.id)
+                .where(RationalStructureCalculation.database_version_id == resolved_id)
+                .order_by(RationalStructureCalculation.number.desc())
+                .limit(1)
+            )
+            if calculation_id is not None:
+                statement = select(RationalStructureCalculationTechnology).options(
+                    joinedload(RationalStructureCalculationTechnology.energy_zone),
+                    joinedload(RationalStructureCalculationTechnology.technology_type),
+                ).where(
+                    RationalStructureCalculationTechnology.calculation_id == calculation_id,
+                ).order_by(RationalStructureCalculationTechnology.source_row,
+                           RationalStructureCalculationTechnology.id)
+                rows = [
+                    build_rational_struct_import_row(technology, calculation_year)
+                    for technology in db.session.scalars(statement)
+                    for calculation_year in years
+                ]
     return dataset_envelope(
         DATASET_RATIONAL_STRUCT_IMPORT_TO_JAVA,
         database_version=resolved_id,

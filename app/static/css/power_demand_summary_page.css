@@ -65,25 +65,42 @@
     --bs-table-accent-bg: transparent;
 }
 
-.power-demand-summary-loader-shell {
+@media (min-height: 1001px) {
+    .page-table-scroll:has(.pd-coeff-summary-scroll-wrap) > .pd-ec-summary-sticky-stack {
+        max-height: calc(100vh - var(--page-table-scroll-top, 0px) - 172px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+}
+
+@media (max-height: 1000px) {
+    html.has-page-table-scroll:has(.pd-coeff-summary-scroll-wrap) {
+        overflow-y: auto !important;
+    }
+
+    .page-table-scroll:has(.pd-coeff-summary-scroll-wrap) {
+        max-height: none !important;
+        overflow: visible !important;
+    }
+
+    .page-table-scroll:has(.pd-coeff-summary-scroll-wrap) > .pd-ec-summary-sticky-stack {
+        position: static;
+        top: auto;
+        z-index: auto;
+        max-height: none;
+        overflow: visible;
+    }
+
+    .page-table-scroll .pd-coeff-summary-scroll-wrap {
+        max-height: calc(100vh - var(--app-topbar-height, 0px) - 1rem) !important;
+    }
+}
+
+    .power-demand-summary-loader-shell {
         position: relative;
     }
     .power-demand-summary-loader-overlay {
         transition: opacity 0.12s ease;
-    }
-    .power-demand-summary-segment-loader-overlay {
-        /* fixed + высокий z-index: спиннер в центре экрана, не в середине 40k+ px таблицы */
-        position: fixed;
-        inset: 0;
-        z-index: 1053;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: rgba(255, 255, 255, 0.78);
-        cursor: wait;
-    }
-    .power-demand-summary-loader-shell[aria-busy="true"] .power-demand-summary-scroll {
-        cursor: wait;
     }
     .power-demand-summary-scroll {
         width: 100%;
@@ -122,9 +139,9 @@
         box-sizing: border-box;
     }
     .power-demand-summary-table.pd-coeff-year-seg-table col.summary-col-year {
-        width: 5.7rem;
+        width: auto;
         min-width: 5.7rem;
-        max-width: 5.7rem;
+        max-width: none;
         box-sizing: border-box;
     }
     .power-demand-summary-table thead th {
@@ -316,6 +333,14 @@
         max-width: var(--pd-summary-entity-col-w);
         box-sizing: border-box;
     }
+    body:has(.pd-coeff-unsaved-changes-modal.show) .modal-backdrop,
+    body:has(.pd-coeff-manual-reset-modal.show) .modal-backdrop {
+        z-index: 1060;
+    }
+    .pd-coeff-unsaved-changes-modal,
+    .pd-coeff-manual-reset-modal {
+        z-index: 1065;
+    }
     /* Горизонтальный скролл – только здесь (см. style.css .has-x-scroll); панель над шапкой не скроллится */
     .pd-coeff-summary-scroll-wrap {
         width: 100%;
@@ -447,6 +472,16 @@
     .pd-coeff-year-seg-table.table-hover > tbody > tr:hover > td.summary-coeff-mixin-cell {
         z-index: 0 !important;
     }
+    .pd-coeff-year-seg-table tbody td.summary-year-k-cell .pd-coeff-manual-badge {
+        position: absolute;
+        top: 0.1rem;
+        right: 0.2rem;
+        z-index: 1;
+        color: var(--bs-danger, #dc3545);
+        font-size: 0.68rem;
+        font-weight: 700;
+        line-height: 1;
+    }
     /* Строки k (не «всегда видимые» показатели): серый фон по блоку entity */
     .pd-coeff-year-seg-table:not([data-ec-unify-block-bg]) tbody tr.pd-entity-block-stripe-base > td {
         background-color: #fff;
@@ -535,7 +570,8 @@
      * Специфичность = правилу обнуления выше. Так линия идет через все столбцы,
      * включая rowspan «Энергосистема»/«Примечание», и не прячется под sticky.
      */
-    #powerDemandSummaryTable.power-demand-summary-table > tbody > tr.pd-summary-entity-block-first > td {
+    #powerDemandSummaryTable.power-demand-summary-table > tbody > tr.pd-summary-entity-block-first > td,
+    #powerDemandSummaryTable.power-demand-summary-table > tbody > tr.summary-row-param[data-is-block-start="1"]:not(:first-child):not(.summary-row-hidden):not(.summary-row-empty-block-hidden):not(.pd-pd-verify-for-row):not([data-pd-pd-aggregation-level="1"]) > td {
         border-top-width: 2px !important;
         border-top-style: solid !important;
         border-top-color: #6c757d !important;
@@ -574,9 +610,9 @@
     .pd-coeff-year-seg-table .pd-coeff-k-inline-stack.summary-year-k-cell,
     .pd-coeff-year-seg-table td.summary-year-cell {
         box-sizing: border-box;
-        width: 5.7rem;
+        width: auto;
         min-width: 5.7rem;
-        max-width: 5.7rem;
+        max-width: none;
         white-space: nowrap;
         word-break: normal;
         overflow-wrap: normal;
@@ -590,12 +626,20 @@
         overflow-wrap: break-word;
         word-break: normal;
     }
-    .pd-coeff-year-seg-table td.summary-year-cell .pd-coeff-display-k,
-    .pd-coeff-year-seg-table td.summary-year-cell .pd-coeff-display-mw,
-    .pd-coeff-year-seg-table td.summary-year-cell .pd-coeff-medium-k-input {
+    #powerDemandSummaryTable.pd-coeff-year-seg-table tbody tr:not([data-parameter-key="peak_datetime"]) > :is(td.summary-year-cell, td.summary-hist-cell, td.summary-coeff-mixin-cell) {
+        max-width: none;
         white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        word-break: normal;
+        overflow-wrap: normal;
+    }
+    /* Размер поля участвует в ширине колонки, в том числе во время ввода. */
+    #powerDemandSummaryTable.pd-coeff-year-seg-table tbody tr:not([data-parameter-key="peak_datetime"]) > :is(td.summary-year-cell, td.summary-hist-cell, td.summary-coeff-mixin-cell) :is(input, textarea, select) {
+        field-sizing: content;
+        width: auto;
+        min-width: 100%;
+        max-width: none;
+        white-space: nowrap;
+        text-overflow: clip;
     }
     .pd-coeff-year-seg-table > thead th {
         font-size: 1.1rem;
@@ -654,7 +698,7 @@
         padding: 0.25rem;
     }
     .pd-coeff-year-seg-table .pd-coeff-manual-input,
-    .pd-coeff-year-seg-table .pd-coeff-source-select {
+    .pd-coeff-year-seg-table .pd-coeff-period-source {
         width: 100%;
         min-width: 0;
         max-width: 100%;
@@ -682,9 +726,9 @@
         word-break: break-word;
     }
     .pd-coeff-year-seg-table .summary-year-cell {
-        width: 5.7rem;
+        width: auto;
         min-width: 5.7rem;
-        max-width: 5.7rem;
+        max-width: none;
         overflow-wrap: normal;
         word-break: normal;
         white-space: nowrap;
@@ -710,8 +754,8 @@
     }
     #powerDemandSummaryTable td.summary-entity-note-cell > .summary-entity-note-wrap {
         width: 100%;
-        height: 100%;
-        min-height: 100%;
+        height: auto;
+        min-height: 0;
         box-sizing: border-box;
         margin: 0;
     }
@@ -727,15 +771,17 @@
     #powerDemandSummaryTable.fuel-params-edit-table .summary-entity-note-wrap textarea.fuel-param-input.power-demand-summary-note-field {
         display: block;
         width: 100%;
-        height: 100%;
-        min-height: 100%;
+        height: auto;
+        min-height: 0;
+        max-height: none;
         max-width: 100%;
         box-sizing: border-box;
         margin: 0;
         text-align: left;
         white-space: pre-wrap;
+        overflow-wrap: anywhere;
         resize: none;
-        overflow: auto;
+        overflow: hidden;
     }
     #powerDemandSummaryTable td.summary-entity-note-cell > .summary-entity-note-wrap > .text-break {
         display: block;
@@ -745,7 +791,9 @@
         height: auto;
         min-height: 0;
         padding: 0.2rem 0.35rem;
-        overflow: auto;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        overflow: visible;
         flex: 0 1 auto;
         align-self: center;
     }
@@ -774,7 +822,7 @@
         background-color: transparent;
         background-clip: padding-box;
     }
-    #powerDemandSummaryTable.fuel-params-edit-table .form-select.pd-coeff-source-select {
+    #powerDemandSummaryTable.fuel-params-edit-table .form-select.pd-coeff-period-source {
         display: block;
         width: 100%;
         max-width: 100%;
@@ -827,11 +875,14 @@
     #powerDemandSummaryTable.fuel-params-edit-table .pd-coeff-medium-k-input:focus,
     #powerDemandSummaryTable.fuel-params-edit-table .pd-coeff-display-k:focus,
     #powerDemandSummaryTable.fuel-params-edit-table .pd-coeff-display-mw:focus,
-    #powerDemandSummaryTable.fuel-params-edit-table .pd-coeff-source-select:focus {
+    #powerDemandSummaryTable.fuel-params-edit-table .pd-coeff-period-source:focus {
         box-shadow: none;
         outline: 0;
         z-index: 1;
         position: relative;
+    }
+    #powerDemandSummaryTable .pd-coeff-period-source:focus {
+        border-color: var(--bs-border-color, #dee2e6);
     }
     #powerDemandSummaryTable tr[data-parameter-key="peak_datetime"] td.summary-hist-cell,
     #powerDemandSummaryTable tr[data-parameter-key="peak_datetime"] td.summary-year-cell:not(.summary-year-k-cell) {
@@ -896,6 +947,9 @@
     .pd-coeff-year-seg-table.pd-coeff-seg-hide-long col[data-coeff-year-segment="long"],
     .pd-coeff-year-seg-table.pd-coeff-seg-hide-long th[data-coeff-year-segment="long"],
     .pd-coeff-year-seg-table.pd-coeff-seg-hide-long td[data-coeff-year-segment="long"] {
+        display: none !important;
+    }
+    .pd-coeff-year-seg-table.pd-coeff-source-hide-long [data-coeff-source-period="long"] {
         display: none !important;
     }
     .pd-coeff-year-seg-table .pd-coeff-year-col-hidden {
@@ -968,3 +1022,33 @@
         line-height: 1.35;
         padding: 0.55rem 0.75rem;
     }
+
+/* Source on the first line, explicit save/cancel actions on the second. */
+#powerDemandSummaryTable .pd-coeff-period-panel {
+    min-width: 0;
+    padding: 0.25rem;
+    text-align: center;
+}
+#powerDemandSummaryTable .pd-coeff-period-panel .pd-coeff-period-source {
+    min-height: 2rem;
+    padding: 0.2rem 1.8rem 0.2rem 0.4rem;
+    border: 1px solid var(--bs-border-color, #ced4da);
+    border-radius: 0.25rem;
+    background-color: var(--bs-body-bg, #fff);
+    font-size: 0.85rem;
+}
+#powerDemandSummaryTable .pd-coeff-period-actions {
+    display: flex;
+    justify-content: center;
+    gap: 0.5rem;
+    margin-top: 0.15rem;
+}
+#powerDemandSummaryTable .pd-coeff-period-actions button {
+    width: 2rem;
+    height: 1.75rem;
+    padding: 0;
+    border-radius: 0.25rem;
+    font-size: 1.2rem;
+    font-weight: 700;
+    line-height: 1;
+}

@@ -30,11 +30,18 @@
             field.dataset.initialExcluded = checkbox.checked ? "1" : "0";
         });
 
+        function announceSave(active) {
+            document.dispatchEvent(new CustomEvent("module-data:saving", {
+                detail: {active: active}
+            }));
+        }
+
         async function saveField(field) {
+            const value = field.value;
             const checkbox = checkboxFor(field);
             const excluded = checkbox && checkbox.checked ? "1" : "0";
             const exclusionChanged = checkbox && excluded !== field.dataset.initialExcluded;
-            if (field.value === field.dataset.initial && !exclusionChanged) return;
+            if (value === field.dataset.initial && !exclusionChanged) return;
 
             const container = field.closest("td.summary-year-cell")
                 || field.closest(".lt-ei-coef-inline")
@@ -43,36 +50,54 @@
 
             const body = new FormData();
             body.append("csrf_token", table.dataset.csrfToken || "");
-            container.querySelectorAll('input[type="hidden"][name]').forEach(function (hidden) {
-                if (hidden.disabled) return;
-                if (hidden.name === "cell_exclude[]" && checkbox) {
-                    body.append(hidden.name, excluded);
-                } else {
-                    body.append(hidden.name, hidden.value);
-                }
-            });
-            body.append(field.name, field.value);
-
-            const response = await fetch(table.dataset.saveCellUrl, {
-                method: "POST",
-                credentials: "same-origin",
-                headers: {"X-Requested-With": "XMLHttpRequest"},
-                body: body
-            });
-            const data = await response.json().catch(function () { return null; });
-            if (!response.ok || !data || !data.ok) {
-                throw new Error(data && data.error || "Не удалось сохранить ячейку.");
+            if (container.dataset.eiTerritoryKind !== undefined) {
+                body.append("territory_kind[]", container.dataset.eiTerritoryKind);
+                body.append("territory_id[]", container.dataset.eiTerritoryId || "");
+                body.append("cell_ved_id[]", container.dataset.eiVedId || "");
+                body.append("row_kind[]", container.dataset.eiRowKind || "");
+                body.append("cell_year[]", container.dataset.ecSummaryColYear || "");
+                body.append("cell_orig_value[]", container.dataset.eiCellOrigValue || "");
+                body.append("cell_gp_had_display[]", container.dataset.eiCellGpHadDisplay || "0");
+                body.append("cell_exclude[]", checkbox ? excluded : container.dataset.eiCellExclude || "0");
+            } else {
+                container.querySelectorAll('input[type="hidden"][name]').forEach(function (hidden) {
+                    if (!hidden.disabled) body.append(hidden.name, hidden.value);
+                });
             }
+            body.append(field.name, value);
 
-            field.dataset.initial = field.value;
-            field.defaultValue = field.value;
-            field.dataset.roundingValue = field.value;
-            field.dataset.roundingRenderedValue = field.value;
-            const yearCell = field.closest("td.summary-year-cell");
-            if (yearCell) yearCell.dataset.roundingValue = field.value;
-            if (checkbox) {
-                field.dataset.initialExcluded = excluded;
-                checkbox.defaultChecked = checkbox.checked;
+            announceSave(true);
+            try {
+                const response = await fetch(table.dataset.saveCellUrl, {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: {"X-Requested-With": "XMLHttpRequest"},
+                    body: body
+                });
+                const data = await response.json().catch(function () { return null; });
+                if (!response.ok || !data || !data.ok) {
+                    throw new Error(data && data.error || "Не удалось сохранить ячейку.");
+                }
+
+                field.dataset.initial = value;
+                field.defaultValue = value;
+                if (field.value === value) {
+                    field.dataset.roundingValue = value;
+                    field.dataset.roundingRenderedValue = value;
+                    const yearCell = field.closest("td.summary-year-cell");
+                    if (yearCell) yearCell.dataset.roundingValue = value;
+                }
+                if (checkbox) {
+                    field.dataset.initialExcluded = excluded;
+                    checkbox.defaultChecked = excluded === "1";
+                }
+                if (container.dataset.eiRowKind === "graph_point") {
+                    container.dataset.eiCellOrigValue = value;
+                    container.dataset.eiCellGpHadDisplay = value.trim() ? "1" : "0";
+                    container.dataset.eiCellExclude = excluded;
+                }
+            } finally {
+                announceSave(false);
             }
         }
 

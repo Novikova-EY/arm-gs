@@ -9,6 +9,15 @@ from werkzeug.datastructures import MultiDict
 from test_technical_characteristics import database, http_client
 from app.extensions import db
 from app.rational_structure.models import CalculationWorkbook
+from app.rational_structure.models import (
+    RationalStructureCalculation,
+    RationalStructureCalculationParameter,
+    RationalStructureCalculationFunctional,
+    RationalStructureCalculationZone,
+    RationalStructureCalculationTransferSection,
+    RationalStructureCalculationTransferCell,
+    RationalStructureCalculationTechnology,
+)
 from app.rational_structure.services.equipment_runtime_services import read_equipment_runtime_workbook, build_equipment_runtime_context
 from app.rational_structure.services.marginal_price_services import read_marginal_price_workbook, build_marginal_price_context, TERRITORY_SHEETS
 
@@ -125,20 +134,38 @@ def calculation_database(database):
     from app.generation.models.machine.machine_model import Machine
     from app.generation.models.machine.machine_power_model import MachinePower
     from app.generation.models.station.station_model import Station
+    from app.generation.prospective_places.models import (
+        MachineProspectivePlaceAES,
+        ProspectivePlaceTypeAES,
+        ProspectivePlaceTypeGAES,
+        ProspectivePlaceTypeGES,
+        StationProspectivePlaceAES,
+        StationProspectivePlaceGAES,
+        StationProspectivePlaceGES,
+    )
     from app.rational_structure.models import TechnicalInspectionCode
     from app.refdata.models.energy_systems.energy_zone_model import EnergyZone
     from app.refdata.models.fuels.fuel_model import Fuel
     from app.refdata.models.years.year_feature_model import YearFeature
     from app.refdata.models.years.year_service_model import YearService
     from app.refdata.models.refdata_for_stations.station.station_type_model import StationType
+    from app.refdata.models.refdata_for_stations.technologies.technology_availability_model import TechnologyAvailability
     from app.refdata.models.refdata_for_stations.technologies.equipment_group_model import EquipmentGroupType
     from app.refdata.models.territories.regional_district_model import RegionalDistrict
     from config import SCHEMA_FUEL
 
     schema_map = dict(db.engine.get_execution_options()['schema_translate_map'], **{SCHEMA_FUEL: None})
     db.engine.update_execution_options(schema_translate_map=schema_map)
-    for model in (YearFeature, YearService, CalculationWorkbook, Fuel, StationType, EnergyZone, RegionalDistrict, EquipmentGroupType,
-                  MachineFuelParam, EquipmentGroup, EquipmentGroupSet, EquipmentGroupSetStation, EquipmentGroupFuelParam):
+    for model in (
+                  YearFeature, YearService, CalculationWorkbook, Fuel, StationType, EnergyZone, RegionalDistrict,
+                  TechnologyAvailability, EquipmentGroupType, ProspectivePlaceTypeAES, ProspectivePlaceTypeGES,
+                  ProspectivePlaceTypeGAES, StationProspectivePlaceAES, MachineProspectivePlaceAES,
+                  StationProspectivePlaceGES, StationProspectivePlaceGAES,
+                  MachineFuelParam, EquipmentGroup, EquipmentGroupSet, EquipmentGroupSetStation, EquipmentGroupFuelParam,
+                  RationalStructureCalculation, RationalStructureCalculationParameter,
+                  RationalStructureCalculationFunctional, RationalStructureCalculationZone,
+                  RationalStructureCalculationTransferSection, RationalStructureCalculationTransferCell,
+                  RationalStructureCalculationTechnology):
         model.__table__.create(db.engine)
     db.session.execute(StationType.__table__.insert(), {'id': 1, 'name': 'ТЭС', 'database_version_id': 1})
     for index, label in enumerate(('Альфа', 'Бета'), 1):
@@ -183,6 +210,713 @@ def test_price_filters_year_territory_and_version_isolation(calculation_database
     assert build_marginal_price_context(MultiDict(), 2)["rows"] == []
 
 
+def test_runtime_column_filter_options_cover_rows_beyond_current_page(calculation_database, monkeypatch):
+    first_page = build_equipment_runtime_context(MultiDict({"year": "2024", "per_page": "10"}), 1)
+    all_rows = [{**row, "values": dict(row["values"])} for row in first_page["calculation_rows"]]
+    for index in range(11):
+        row = {**all_rows[-1], "values": dict(all_rows[-1]["values"])}
+        row["values"]["G"] = f"ТЭЦ Extra {index}"
+        row["values"]["C"] = f"EXTRA-{index}"
+        all_rows.append(row)
+    from app.rational_structure.services import equipment_runtime_services
+
+    monkeypatch.setattr(equipment_runtime_services, "load_runtime_machine_rows", lambda *_args: all_rows)
+    first_page = build_equipment_runtime_context(MultiDict({"year": "2024", "per_page": "10"}), 1)
+    station = next(column for column in first_page["header_columns"] if column["key"] == "G")
+    assert len(first_page["rows"]) == 10
+    assert first_page["total"] == 13
+    assert {label for _, label in station["options"]} == {"ТЭЦ Альфа", "ТЭЦ Бета"} | {
+        f"ТЭЦ Extra {index}" for index in range(11)
+    }
+
+    filtered = build_equipment_runtime_context(MultiDict([
+        ("year", "2024"), ("per_page", "10"), ("column_G", "ТЭЦ Extra 10"),
+    ]), 1)
+    assert filtered["total"] == 1
+    assert filtered["rows"][0]["values"]["G"] == "ТЭЦ Extra 10"
+    station = next(column for column in filtered["header_columns"] if column["key"] == "G")
+    assert len(station["options"]) == 13
+
+
+def test_optimization_parameters_create_save_and_copy_calculation(calculation_database):
+    from app.rational_structure.services.calculation_parameters_services import (
+        PARAMETERS,
+        build_calculation_parameters_context,
+        create_calculation,
+        save_calculation_parameters,
+        save_calculation_table_cell,
+    )
+
+    first = build_calculation_parameters_context(1)
+    section = RationalStructureCalculationTransferSection(
+        calculation_id=first["calculation"].id, name="Сечение А", source_row=1,
+    )
+    db.session.add(section)
+    db.session.flush()
+    db.session.add(RationalStructureCalculationTransferCell(
+        section_id=section.id, energy_zone_id=1, membership=1,
+    ))
+    db.session.add(RationalStructureCalculationTechnology(
+        calculation_id=first["calculation"].id, energy_zone_id=1, name="ТЭС Альфа",
+        technology_number=5, source_row=1, numeric_values={"unit_power": 125.5},
+    ))
+    db.session.commit()
+    assert first["calculation"].number == 1
+    assert len(first["rows"]) == 16
+    assert first["rows"][0]["value"] == "100"
+    assert first["rows"][-1]["value"] == "2.86"
+
+    values = {f"parameter_{item['key']}": item["default"] for item in PARAMETERS}
+    values["parameter_gsOptimisationMainParametersKd"] = "101"
+    values["parameter_gsOptimisationMainParametersDelta"] = "1,25"
+    save_calculation_parameters(1, first["calculation"].id, values, "tester")
+    save_calculation_table_cell(
+        1, first["calculation"].id, "functional", first["functional_rows"][0]["id"], "maximum", "-3.25", "tester"
+    )
+    save_calculation_table_cell(
+        1, first["calculation"].id, "zone", first["zone_rows"][0]["id"], "damage_price", "250", "tester"
+    )
+
+    second_calculation = create_calculation(1, "tester")
+    second = build_calculation_parameters_context(1, second_calculation.id)
+    assert second["calculation"].number == 2
+    assert second["values"]["gsOptimisationMainParametersKd"] == "101"
+    assert second["values"]["gsOptimisationMainParametersDelta"] == "1.25"
+    assert second["functional_rows"][0]["maximum"] == "-3.25"
+    assert second["zone_rows"][0]["damage_price"] == "250"
+    assert second["transfer_rows"][0]["name"] == "Сечение А"
+    assert second["transfer_rows"][0]["cells"][1]["membership"] == 1
+    assert second["technology_rows"] == []
+    assert not hasattr(RationalStructureCalculationTransferSection, "forward_limit")
+    assert not hasattr(RationalStructureCalculationTransferSection, "reverse_limit")
+
+    other_version = build_calculation_parameters_context(2)
+    assert other_version["calculation"].number == 1
+    assert other_version["values"]["gsOptimisationMainParametersKd"] == "100"
+    assert other_version["functional_rows"][0]["maximum"] == "-2"
+    assert other_version["zone_rows"][0]["damage_price"] == "200"
+
+
+def test_optimization_parameter_validation_rejects_fractional_integer():
+    from app.rational_structure.services.calculation_parameters_services import PARAMETERS, parse_parameter_values
+
+    values = {f"parameter_{item['key']}": item["default"] for item in PARAMETERS}
+    values["parameter_gsOptimisationMainParametersKp"] = "1.5"
+    with pytest.raises(ValueError, match="целым числом"):
+        parse_parameter_values(values)
+
+
+def test_technology_tooltips_use_approved_text(calculation_database, http_client, monkeypatch):
+    import re
+    from html import unescape
+    from app.rational_structure.routes import calculation_parameters_routes
+
+    monkeypatch.setattr(calculation_parameters_routes, "render_template", render_template)
+    client, _ = http_client
+    response = client.get("/rational_structure/calculation_parameters")
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    territory_link = re.search(
+        r'<a[^>]+href="([^"]*territory_inputs[^"]*)"[^>]*>Исходные данные по территориям</a>',
+        html,
+    )
+    calculation_parameters_link = re.search(
+        r'<a[^>]+href="/generation/lcoe/calculation-parameters"[^>]*>Исходные параметры для расчета</a>',
+        html,
+    )
+    territorial_coefficients_link = re.search(
+        r'<a[^>]+href="/generation/lcoe/territorial-coefficients"[^>]*>Территориальные коэффициенты</a>',
+        html,
+    )
+    assert territory_link
+    assert calculation_parameters_link
+    assert territorial_coefficients_link
+    assert html.index("Исходные данные по территориям") < html.index("Исходные параметры для расчета")
+    assert html.index("Исходные параметры для расчета") < html.index("Территориальные коэффициенты")
+    assert html.index("Территориальные коэффициенты") < html.index("Коэффициент удорожания")
+    assert "energy_zone_id=511" not in territory_link.group(1)
+    assert "start_year=2023" not in territory_link.group(1)
+    from app.rational_structure.services.calculation_parameters_services import build_calculation_parameters_context
+    quantity_year = build_calculation_parameters_context(1, refresh_automatic_values=False)["technology_quantity_year"]
+    expected = {
+        "Pmin, о.е.": [
+            "Pmin, о.е.",
+            "АЭС – 1.",
+            "Газовые ТЭС – 0,4.",
+            "Угольные ТЭС – 0,6.",
+            "Все остальные технологии – 0.",
+        ],
+        "Затраты на передачу ЕНЭС, руб./кВт.ч": [
+            "Затраты на передачу ЕНЭС, руб./кВт.ч",
+            "ВИЭ, ГТУ и неблочные ТЭС – 0.",
+            "Все остальные технологии – 0,33.",
+        ],
+        "СКО": [
+            "Среднеквадратическое отклонение.",
+            "ВИЭ – 0,2.",
+            "Все остальные технологии – 0.",
+        ],
+        "Ред., МВт": [
+            "Ред., МВт",
+            f"АЭС. Эквивалентная (средняя) мощность действующих агрегатов, действующих в текущем году и сохраняющих Руст > 0 в {quantity_year} году.",
+            f"Блочные технологии. Эквивалентная (средняя) мощность агрегатов с Руст > 0 в {quantity_year} году.",
+            "Неблочные технологии. 1 МВт.",
+        ],
+        "мин.": [
+            "Мин.",
+            f"АЭС. Количество агрегатов, действующих в текущем году и сохраняющих Руст > 0 в {quantity_year} году.",
+            f"ГЭС, ГАЭС и ВИЭ. Учитываются агрегаты, действующие в текущем году и сохраняющие Руст > 0 в {quantity_year} году. Для технологий с единицей мощности 1 МВт используется суммарная мощность в МВт. Для планируемых вводов – 0.",
+            f"Блочные ТЭС. Количество агрегатов с Руст > 0 в {quantity_year} году, в штуках.",
+            f"Неблочные ТЭС. Суммарная мощность с Руст > 0 в {quantity_year} году, в МВт.",
+        ],
+        "мод.": [
+            "Мод.",
+                f"Блочные ТЭС. Количество агрегатов на конец СиПР минус количество на {quantity_year} год, в штуках.",
+                f"Неблочные ТЭС. Мощность на конец СиПР минус мощность на {quantity_year} год, в МВт.",
+            "Все остальные технологии. 0.",
+        ],
+    }
+    for label, texts in expected.items():
+        match = re.search(r'title="([^"]*)" aria-label="Формула для столбца ' + re.escape(label) + r'"', html)
+        assert match is not None
+        blocks = re.findall(r'<(?:p|li)\b[^>]*>(.*?)</(?:p|li)>', match.group(1))
+        assert [unescape(re.sub(r'<[^>]*>', '', block)) for block in blocks] == texts
+
+
+def test_optimization_parameters_page_renders_editable_two_column_table(calculation_database, http_client, monkeypatch):
+    from flask.templating import render_template
+    from app.rational_structure.routes import calculation_parameters_routes
+
+    monkeypatch.setattr(calculation_parameters_routes, "render_template", render_template)
+    client, _ = http_client
+    response = client.get("/rational_structure/calculation_parameters")
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert "Параметры оптимизации" in html
+    assert "Параметр</th><th scope=\"col\">Значение" in html
+    assert "Кол-во циклов расчета" in html
+    assert 'name="parameter_gsOptimisationMainParametersKd"' in html
+    assert 'value="100"' in html
+    assert 'class="table table-bordered table-striped table-hover rs-data-table rs-optimization-table rs-optimization-parameters-table"' in html
+    assert 'class="form-control rs-cell-input rs-number-input rs-optimization-input"' in html
+    assert 'class="d-flex justify-content-end gap-2 w-100 mb-2"' in html
+    assert 'class="rs-optimization-toolbar"' in html
+    assert "Данные для расчета" in html
+    assert "Данные для расчета рациональной структуры" in html
+    assert 'class="rs-optimization-tables-grid"' in html
+    assert html.index("Параметры оптимизации") < html.index("Функционалы")
+    assert html.index('id="functionals-title"') < html.index('id="energy-zones-title"')
+    assert html.index('id="energy-zones-title"') < html.index("Матрица МСК")
+    assert html.index("Матрица МСК") < html.index("Технологии")
+    assert "ПР, МВт" not in html
+    assert "ОБР, МВт" not in html
+    assert 'data-save-table="functional" data-row-id=' in html
+    assert 'data-field="name"' not in html
+    assert 'data-field="unit"' not in html
+    assert "Функционалы" in html
+    assert "Энергозоны" in html
+    assert "Цена ущерба" in html
+    assert "МДП(обр)" in html
+    assert "Отн. недоотпуск" in html
+    assert 'data-save-table="functional"' in html
+    assert 'data-save-table="zone"' in html
+    assert "Матрица МСК" in html
+    assert "Матрица МСК не заполнена для этого расчета." in html
+    assert "Матрица МСК и МДП не заполнена для этого расчета." not in html
+    assert "Технологии" in html
+    assert 'rs-technology-formula-info' in html
+    assert 'включая планируемые вводы' in html
+    assert 'rs-technology-populate-button' not in html
+    assert 'data-populate-field="unit_power"' not in html
+    assert 'data-populate-field="quantity_min"' not in html
+    assert "createdAt" not in html
+    assert "serialVersionUID" not in html
+    assert "gsZonesName" not in html
+    assert "Номер расчета:" not in html
+    assert "calculation_parameters_live_save.js" in html
+    assert 'id="calculation-energy-zones-toggle"' in html
+    assert 'aria-expanded="false" aria-pressed="false" aria-controls="calculation-energy-zone-tables"' in html
+    assert 'id="calculation-energy-zone-tables" hidden' in html
+    assert 'id="calculation-parameters-toggle"' in html
+    assert 'aria-expanded="false" aria-pressed="false" aria-controls="calculation-parameters-tables"' in html
+    assert 'id="calculation-parameters-tables" hidden' in html
+    assert html.index('id="calculation-energy-zones-toggle"') < html.index('id="calculation-parameters-toggle"')
+    parameters_start = html.index('id="calculation-parameters-tables"')
+    energy_zone_start = html.index('id="calculation-energy-zone-tables"')
+    technology_start = html.index('<section class="rs-optimization-panel rs-optimization-panel--full"')
+    parameters_panel = html[parameters_start:energy_zone_start]
+    energy_zone_panel = html[energy_zone_start:technology_start]
+    assert "Параметры оптимизации" in parameters_panel and "Функционалы" in parameters_panel
+    assert "Энергозоны" not in parameters_panel and "Матрица МСК" not in parameters_panel
+    assert "Энергозоны" in energy_zone_panel and "Матрица МСК" in energy_zone_panel
+    assert "Параметры оптимизации" not in energy_zone_panel and "Функционалы" not in energy_zone_panel
+    assert '</div>\n\n        <section class="rs-optimization-panel rs-optimization-panel--full" aria-labelledby="technologies-title">' in html
+    assert html.index("Версия БД:") < html.index("Создать новый расчет") < html.index("Параметры расчета")
+    assert "Создать новый расчет" in html
+
+
+def test_transfer_section_names_render_arrows(calculation_database, http_client, monkeypatch):
+    from app.rational_structure.routes import calculation_parameters_routes
+    from app.rational_structure.services.calculation_parameters_services import build_calculation_parameters_context
+
+    monkeypatch.setattr(calculation_parameters_routes, "render_template", render_template)
+    client, _ = http_client
+    calculation = build_calculation_parameters_context(1)["calculation"]
+    db.session.add(RationalStructureCalculationTransferSection(
+        calculation_id=calculation.id, name="1--3", source_row=1,
+    ))
+    db.session.commit()
+
+    response = client.get(f"/rational_structure/calculation_parameters?calculation_id={calculation.id}")
+    html = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert "<th scope=\"row\">1→3</th>" in html
+    assert "<th scope=\"row\">1--3</th>" not in html
+
+
+def test_calculation_technology_formula_tooltips_are_structured(calculation_database, http_client, monkeypatch):
+    from flask.templating import render_template
+    from app.rational_structure.routes import calculation_parameters_routes
+
+    monkeypatch.setattr(calculation_parameters_routes, "render_template", render_template)
+    original_context_builder = calculation_parameters_routes.build_calculation_parameters_context
+
+    def context_with_zone_rows(*args, **kwargs):
+        context = original_context_builder(*args, **kwargs)
+        context["technology_rows"] = [
+            {"id": 101, "energy_zone_id": 1, "zone_number": "1", "name": "ТЭС 1", "technology_number": 1, "is_closed": False, "numeric_values": {}},
+            {"id": 102, "energy_zone_id": 1, "zone_number": "1", "name": "ТЭС 2", "technology_number": 2, "is_closed": True, "numeric_values": {}},
+            {"id": 103, "energy_zone_id": 2, "zone_number": "2", "name": "ГЭС", "technology_number": 1, "is_closed": False, "numeric_values": {}},
+        ]
+        return context
+
+    monkeypatch.setattr(calculation_parameters_routes, "build_calculation_parameters_context", context_with_zone_rows)
+    client, _ = http_client
+    response = client.get("/rational_structure/calculation_parameters")
+
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert html.count('class="btn btn-link p-0 border-0 bi bi-info-circle text-primary rs-technology-formula-info"') == 12
+    assert "Расчет КИУМ" in html
+    assert "Формулы расчета вероятности простоя" in html
+    assert "Для планируемых АЭС значения берутся из карточки ТЭП." in html
+    assert "одноименных полей таблицы «Относительная продолжительность плановых простоев» карточки ТЭП." in html
+    assert "ОЗП = ВЛП = вероятность аварийного простоя + относительная продолжительность планового простоя." in html
+    assert "ОЗП = вероятность аварийного простоя + относительная продолжительность планового простоя / 2" in html
+    assert "ВЛП = вероятность аварийного простоя + относительная продолжительность планового простоя × 1,5." in html
+    assert "<strong>Остальные технологии.</strong> ОЗП = ВЛП = 0." in html
+    assert "&lt;strong&gt;АЭС и ТЭС:&lt;/strong&gt; 1." in html
+    assert "&lt;strong&gt;ВЭС:&lt;/strong&gt; 0,28." in html
+    assert "&lt;strong&gt;СЭС:&lt;/strong&gt; 0,17." in html
+    assert "&lt;strong&gt;Энергозоны с комбинированным размещением ВЭС и СЭС:&lt;/strong&gt; средний КИУМ ВЭС и СЭС" in html
+    assert "Расчет удельных капитальных затрат" in html
+    assert "Удельные капиталовложения * территориальный коэффициент * коэффициент удорожания." in html
+    assert "исходных параметров LCOE" in html
+    assert "Значение берется из строки «Удельные затраты на модернизацию (продление ресурса)» страницы исходных параметров для расчета." in html
+    assert "ОЗП, ТЭЦ." in html
+    assert "ОЗП, КЭС." in html
+    assert "ВЛП, ТЭЦ и КЭС." in html
+    assert "Заполняются только для АЭС и ТЭС. Для остальных технологий – 0." in html
+    assert "строки «Удельная топливная составляющая» таблицы исходных параметров LCOE" in html
+    assert "по группе оборудования, например ВВЭР-1200 (1100)" in html
+    assert "Для АЭС с закрытой технологией" in html
+    assert "Значения ОЗП и ВЛП берутся из строки «Удельная топливная составляющая» таблицы исходных параметров LCOE." in html
+    assert "При мощности менее 1000 МВт используется столбец «АЭС-600», при мощности 1000 МВт и выше – столбец «АЭС-1200»" in html
+    assert "&lt;strong&gt;Для ТЭС:&lt;/strong&gt;" in html
+    assert "Для технологий с «ТЭЦ» в названии: расход топлива из строки «на отпуск электроэнергии в теплофикационном цикле» таблицы исходных параметров LCOE" in html
+    assert "Удельный расход топлива на отпуск электрической энергии в кондесационном цикле" in html
+    assert "для газа – цена из строки «Средняя цена газа», для угля – цена из строки «Средняя цена угля» таблицы исходных данных территории для своей энергозоны" in html
+    assert "за последний год Генеральной схемы." in html
+    assert "/ 1 000 000" not in html
+    assert html.count('data-bs-html="true"') == 12
+    assert html.count('data-bs-custom-class="rs-calculation-formula-tooltip"') == 12
+    assert 'aria-label="Формула для столбца Pmin, о.е."' in html
+    assert 'aria-label="Формула для столбца мод."' in html
+    assert 'aria-label="Как рассчитываются топливные затраты"' in html
+    assert html.count("<ul class='rs-formula-tip__list'>") == 8
+    assert 'aria-label="Формулы расчета вероятности простоя"' in html
+    assert 'Все остальные технологии</strong> – 0.' in html
+    assert 'aria-label="Формула для столбца СКО"' in html
+    assert "<p class='rs-formula-tip__heading'>Среднеквадратическое отклонение.</p>" in html
+    assert '<li><strong>ВИЭ</strong> – 0,2.</li>' in html
+    assert 'Доступность «закрытая».</strong> Мин. + мод.' in html
+    assert 'class="rs-energy-zone-divider"' not in html
+    assert html.count("rs-energy-zone-last-row") == 2
+    row_101_start = html.rfind('<tr', 0, html.index('data-row-id="101"'))
+    row_101_end = html.index('</tr>', html.index('data-row-id="101"'))
+    row_102_start = html.rfind('<tr', 0, html.index('data-row-id="102"'))
+    row_102_end = html.index('</tr>', html.index('data-row-id="102"'))
+    assert "rs-energy-zone-last-row" in html[row_102_start:row_102_end]
+    row_103_start = html.rfind('<tr', 0, html.index('data-row-id="103"'))
+    row_103_end = html.index('</tr>', html.index('data-row-id="103"'))
+    assert "rs-energy-zone-last-row" in html[row_103_start:row_103_end]
+    assert 'class="rs-technology-open"' in html[row_101_start:row_101_end]
+    assert 'class="rs-technology-closed rs-energy-zone-last-row"' in html[row_102_start:row_102_end]
+    assert 'class="rs-technology-open rs-energy-zone-last-row"' in html[row_103_start:row_103_end]
+
+
+def test_removed_territory_technologies_page_and_cell_route_return_not_found(calculation_database, http_client):
+    client, _ = http_client
+    page = client.get("/rational_structure/territory_technologies?sheet=transfers&rounding_digits=1")
+    cell = client.patch("/rational_structure/territory_technologies/cell", json={})
+    assert page.status_code == 404
+    assert cell.status_code == 404
+
+
+def test_calculation_selection_uses_current_version_when_url_has_other_version_id(calculation_database, http_client, monkeypatch):
+    from flask.templating import render_template
+    from app.rational_structure.routes import calculation_parameters_routes
+    from app.rational_structure.services.calculation_parameters_services import build_calculation_parameters_context
+
+    monkeypatch.setattr(calculation_parameters_routes, "render_template", render_template)
+    monkeypatch.setattr(calculation_parameters_routes, "get_current_db_version_id", lambda: 2)
+    client, _ = http_client
+    other_version_calculation = build_calculation_parameters_context(1)["calculation"]
+
+    response = client.get(
+        f"/rational_structure/calculation_parameters?calculation_id={other_version_calculation.id}"
+    )
+    assert response.status_code == 302
+    target = response.headers["Location"]
+    assert "calculation_id=" in target
+    assert client.get(target).status_code == 200
+    current_version_calculation = build_calculation_parameters_context(2)["calculation"]
+    assert f"calculation_id={current_version_calculation.id}" in target
+
+
+def test_optimization_parameter_autosave_endpoint(calculation_database, http_client, monkeypatch):
+    import re
+    from flask.templating import render_template
+    from app.rational_structure.routes import calculation_parameters_routes
+    from app.rational_structure.services.calculation_parameters_services import build_calculation_parameters_context
+
+    monkeypatch.setattr(calculation_parameters_routes, "render_template", render_template)
+    client, _ = http_client
+    calculation = build_calculation_parameters_context(1)["calculation"]
+    section = RationalStructureCalculationTransferSection(
+        calculation_id=calculation.id, name="Сечение API", source_row=1,
+    )
+    calculation.transfer_sections.append(section)
+    db.session.flush()
+    transfer_cell = RationalStructureCalculationTransferCell(
+        energy_zone_id=1, membership=0,
+    )
+    section.cells.append(transfer_cell)
+    technology = RationalStructureCalculationTechnology(
+        energy_zone_id=1, name="Технология API", technology_number=3,
+        source_row=1, numeric_values={"unit_power": 2335.2, "capital_cost": 158.3707942611767},
+    )
+    calculation.technologies.append(technology)
+    db.session.commit()
+    assert len(build_calculation_parameters_context(1, calculation.id)["technology_rows"]) == 1
+    response = client.get(f"/rational_structure/calculation_parameters?calculation_id={calculation.id}")
+    token = re.search(r'name="csrf_token" type="hidden" value="([^"]+)"', response.get_data(as_text=True))
+    assert token is not None
+    page = response.get_data(as_text=True)
+    assert "Матрица МСК" in page
+    assert "Технология API" in page
+    assert 'data-save-table="transfer_cell"' in page
+    assert 'data-save-table="transfer_section"' not in page
+    assert 'data-save-table="technology"' in page
+    capital_cost_input = re.search(r'<input[^>]*data-field="capital_cost"[^>]*>', page)
+    assert capital_cost_input is not None
+    assert "readonly" not in capital_cost_input.group(0)
+    assert 'min="0"' in capital_cost_input.group(0)
+    assert 'value="158.4"' in capital_cost_input.group(0)
+    modernization_cost_input = re.search(r'<input[^>]*data-field="modernization_cost"[^>]*>', page)
+    assert modernization_cost_input is not None
+    assert "readonly" not in modernization_cost_input.group(0)
+    assert 'min="0"' in modernization_cost_input.group(0)
+    assert 'value="0"' in modernization_cost_input.group(0)
+    fuel_cost_input = re.search(r'<input[^>]*data-field="fuel_cost_winter"[^>]*>', page)
+    assert fuel_cost_input is not None
+    assert "readonly" not in fuel_cost_input.group(0)
+    assert 'value="0"' in fuel_cost_input.group(0)
+    assert "КИУМ / I" in page
+    assert 'value="2335"' in page
+    assert 'value="2 335.2"' not in page
+
+    saved = client.post(
+        f"/rational_structure/calculation_parameters?calculation_id={calculation.id}",
+        json={
+            "database_version_id": "1",
+            "parameter_key": "gsOptimisationMainParametersDelta",
+            "value": "1.35",
+        },
+        headers={"X-CSRFToken": token.group(1), "X-Requested-With": "XMLHttpRequest"},
+    )
+    assert saved.status_code == 200
+    assert saved.json == {"ok": True, "value": "1.35"}
+
+    invalid = client.post(
+        f"/rational_structure/calculation_parameters?calculation_id={calculation.id}",
+        json={
+            "database_version_id": "1",
+            "parameter_key": "gsOptimisationMainParametersKp",
+            "value": "1.5",
+        },
+        headers={"X-CSRFToken": token.group(1), "X-Requested-With": "XMLHttpRequest"},
+    )
+    assert invalid.status_code == 400
+    assert invalid.json["ok"] is False
+
+    table_context = build_calculation_parameters_context(1, calculation.id)
+    functional = table_context["functional_rows"][0]
+    zone = table_context["zone_rows"][0]
+    functional_name_rejected = client.post(
+        f"/rational_structure/calculation_parameters?calculation_id={calculation.id}",
+        json={
+            "database_version_id": "1",
+            "table": "functional",
+            "row_id": functional["id"],
+            "field": "name",
+            "value": "Измененное название",
+        },
+        headers={"X-CSRFToken": token.group(1), "X-Requested-With": "XMLHttpRequest"},
+    )
+    assert functional_name_rejected.status_code == 400
+
+    functional_unit_rejected = client.post(
+        f"/rational_structure/calculation_parameters?calculation_id={calculation.id}",
+        json={
+            "database_version_id": "1",
+            "table": "functional",
+            "row_id": functional["id"],
+            "field": "unit",
+            "value": "Измененная единица",
+        },
+        headers={"X-CSRFToken": token.group(1), "X-Requested-With": "XMLHttpRequest"},
+    )
+    assert functional_unit_rejected.status_code == 400
+
+    functional_saved = client.post(
+        f"/rational_structure/calculation_parameters?calculation_id={calculation.id}",
+        json={
+            "database_version_id": "1",
+            "table": "functional",
+            "row_id": functional["id"],
+            "field": "maximum",
+            "value": "-2.75",
+        },
+        headers={"X-CSRFToken": token.group(1), "X-Requested-With": "XMLHttpRequest"},
+    )
+    assert functional_saved.status_code == 200
+    assert functional_saved.json == {"ok": True, "value": "-2.75"}
+
+    zone_saved = client.post(
+        f"/rational_structure/calculation_parameters?calculation_id={calculation.id}",
+        json={
+            "database_version_id": "1",
+            "table": "zone",
+            "row_id": zone["id"],
+            "field": "slope",
+            "value": "0.75",
+        },
+        headers={"X-CSRFToken": token.group(1), "X-Requested-With": "XMLHttpRequest"},
+    )
+    assert zone_saved.status_code == 200
+    assert zone_saved.json == {"ok": True, "value": "0.75"}
+
+    invalid_status = client.post(
+        f"/rational_structure/calculation_parameters?calculation_id={calculation.id}",
+        json={
+            "database_version_id": "1",
+            "table": "functional",
+            "row_id": functional["id"],
+            "field": "status",
+            "value": "2",
+        },
+        headers={"X-CSRFToken": token.group(1), "X-Requested-With": "XMLHttpRequest"},
+    )
+    assert invalid_status.status_code == 400
+
+    transfer_saved = client.post(
+        f"/rational_structure/calculation_parameters?calculation_id={calculation.id}",
+        json={
+            "database_version_id": "1", "table": "transfer_cell", "row_id": transfer_cell.id,
+            "field": "membership", "value": "1",
+        },
+        headers={"X-CSRFToken": token.group(1), "X-Requested-With": "XMLHttpRequest"},
+    )
+    assert transfer_saved.status_code == 200
+    assert transfer_saved.json == {"ok": True, "value": "1"}
+
+    technology_saved = client.post(
+        f"/rational_structure/calculation_parameters?calculation_id={calculation.id}",
+        json={
+            "database_version_id": "1", "table": "technology", "row_id": technology.id,
+            "field": "capacity_factor_1", "value": "125.5",
+        },
+        headers={"X-CSRFToken": token.group(1), "X-Requested-With": "XMLHttpRequest"},
+    )
+    assert technology_saved.status_code == 200
+    assert technology_saved.json == {"ok": True, "value": "125.5"}
+    assert technology.numeric_values["capacity_factor_1_manual"] is True
+
+    fuel_cost_saved = client.post(
+        f"/rational_structure/calculation_parameters?calculation_id={calculation.id}",
+        json={
+            "database_version_id": "1", "table": "technology", "row_id": technology.id,
+            "field": "fuel_cost_winter", "value": "1.23",
+        },
+        headers={"X-CSRFToken": token.group(1), "X-Requested-With": "XMLHttpRequest"},
+    )
+    assert fuel_cost_saved.status_code == 200
+    assert fuel_cost_saved.json == {"ok": True, "value": "1.23"}
+    assert technology.numeric_values["fuel_cost_winter_manual"] is True
+
+    fixed_cost_saved = client.post(
+        f"/rational_structure/calculation_parameters?calculation_id={calculation.id}",
+        json={
+            "database_version_id": "1", "table": "technology", "row_id": technology.id,
+            "field": "fixed_cost", "value": "7.32",
+        },
+        headers={"X-CSRFToken": token.group(1), "X-Requested-With": "XMLHttpRequest"},
+    )
+    assert fixed_cost_saved.status_code == 200
+    assert fixed_cost_saved.json == {"ok": True, "value": "7.32"}
+    assert technology.numeric_values["fixed_cost_manual"] is True
+
+    capital_cost_saved = client.post(
+        f"/rational_structure/calculation_parameters?calculation_id={calculation.id}",
+        json={
+            "database_version_id": "1", "table": "technology", "row_id": technology.id,
+            "field": "capital_cost", "value": "99.9",
+        },
+        headers={"X-CSRFToken": token.group(1), "X-Requested-With": "XMLHttpRequest"},
+    )
+    assert capital_cost_saved.status_code == 200
+    assert capital_cost_saved.json == {
+        "ok": True,
+        "value": "99.9",
+        "updates": {"modernization_cost": "0"},
+    }
+    assert technology.numeric_values["capital_cost"] == 99.9
+    assert technology.numeric_values["capital_cost_manual"] is True
+    assert "modernization_cost" not in technology.numeric_values
+    modernization_cost_rejected = client.post(
+        f"/rational_structure/calculation_parameters?calculation_id={calculation.id}",
+        json={
+            "database_version_id": "1", "table": "technology", "row_id": technology.id,
+            "field": "modernization_cost", "value": "12.3",
+        },
+        headers={"X-CSRFToken": token.group(1), "X-Requested-With": "XMLHttpRequest"},
+    )
+    assert modernization_cost_rejected.status_code == 400
+    negative_capital_cost = client.post(
+        f"/rational_structure/calculation_parameters?calculation_id={calculation.id}",
+        json={
+            "database_version_id": "1", "table": "technology", "row_id": technology.id,
+            "field": "capital_cost", "value": "-0.1",
+        },
+        headers={"X-CSRFToken": token.group(1), "X-Requested-With": "XMLHttpRequest"},
+    )
+    assert negative_capital_cost.status_code == 400
+
+    monkeypatch.setattr(
+        calculation_parameters_routes,
+        "populate_calculation_technology_field",
+        lambda _version_id, _calculation_id, _field, _username: {str(technology.id): "125.5"},
+    )
+    populated = client.post(
+        f"/rational_structure/calculation_parameters?calculation_id={calculation.id}",
+        json={
+            "database_version_id": "1",
+            "action": "populate_technology_field",
+            "field": "unit_power",
+        },
+        headers={"X-CSRFToken": token.group(1), "X-Requested-With": "XMLHttpRequest"},
+    )
+    assert populated.status_code == 200
+    assert populated.json == {"ok": True, "values": {str(technology.id): "125.5"}, "count": 1}
+
+    refreshed = build_calculation_parameters_context(1, calculation.id)
+    assert refreshed["values"]["gsOptimisationMainParametersDelta"] == "1.35"
+    assert refreshed["functional_rows"][0]["maximum"] == "-2.75"
+    assert refreshed["zone_rows"][0]["slope"] == "0.75"
+    assert refreshed["transfer_rows"][0]["cells"][1]["membership"] == 1
+    assert refreshed["technology_rows"][0]["numeric_values"]["capacity_factor_1"] == "125.50"
+    assert refreshed["technology_rows"][0]["numeric_values"]["unit_power"] == "2335"
+    assert refreshed["technology_rows"][0]["numeric_values"]["capital_cost"] == "99.9"
+    assert refreshed["technology_rows"][0]["numeric_values"]["fuel_cost_winter"] == "1.23"
+
+
+def test_thermal_modernization_cost_tracks_capital_cost_and_accepts_manual_override(
+    calculation_database, http_client, monkeypatch,
+):
+    import re
+
+    from flask.templating import render_template
+    from app.rational_structure.routes import calculation_parameters_routes
+    from app.rational_structure.services import calculation_parameters_services
+    from app.rational_structure.services.calculation_parameters_services import build_calculation_parameters_context
+
+    monkeypatch.setattr(calculation_parameters_routes, "render_template", render_template)
+    monkeypatch.setattr(calculation_parameters_services, "_technology_quantity_year", lambda _version: None)
+    client, _ = http_client
+    context = build_calculation_parameters_context(1)
+    calculation = context["calculation"]
+    technology = RationalStructureCalculationTechnology(
+        energy_zone_id=context["energy_zones"][0].id,
+        name="бл. ПГУ-КЭС газ",
+        technology_number=900,
+        source_row=900,
+        numeric_values={"capital_cost": 100.0, "capital_cost_manual": True},
+    )
+    calculation.technologies.append(technology)
+    db.session.commit()
+
+    response = client.get(f"/rational_structure/calculation_parameters?calculation_id={calculation.id}")
+    page = response.get_data(as_text=True)
+    token = re.search(r'name="csrf_token" type="hidden" value="([^"]+)"', page)
+    modernization_input = re.search(
+        rf'<input[^>]*data-row-id="{technology.id}"[^>]*data-field="modernization_cost"[^>]*>',
+        page,
+    )
+    assert response.status_code == 200
+    assert token is not None
+    assert modernization_input is not None
+    assert "readonly" not in modernization_input.group(0)
+    assert 'min="0"' in modernization_input.group(0)
+    assert 'value="60.0"' in modernization_input.group(0)
+    assert "modernization_cost" not in technology.numeric_values
+
+    saved = client.post(
+        f"/rational_structure/calculation_parameters?calculation_id={calculation.id}",
+        json={
+            "database_version_id": "1", "table": "technology", "row_id": technology.id,
+            "field": "capital_cost", "value": "123.45",
+        },
+        headers={"X-CSRFToken": token.group(1), "X-Requested-With": "XMLHttpRequest"},
+    )
+    assert saved.status_code == 200
+    assert saved.json == {
+        "ok": True,
+        "value": "123.45",
+        "updates": {"modernization_cost": "74.1"},
+    }
+    assert "modernization_cost" not in technology.numeric_values
+
+    manual_override = client.post(
+        f"/rational_structure/calculation_parameters?calculation_id={calculation.id}",
+        json={
+            "database_version_id": "1", "table": "technology", "row_id": technology.id,
+            "field": "modernization_cost", "value": "81.25",
+        },
+        headers={"X-CSRFToken": token.group(1), "X-Requested-With": "XMLHttpRequest"},
+    )
+    assert manual_override.status_code == 200
+    assert manual_override.json == {"ok": True, "value": "81.25"}
+    assert technology.numeric_values["modernization_cost_manual"] is True
+    refreshed = build_calculation_parameters_context(
+        1, calculation.id, refresh_automatic_values=False
+    )
+    refreshed_thermal_row = next(
+        row for row in refreshed["technology_rows"] if row["id"] == technology.id
+    )
+    assert refreshed_thermal_row["numeric_values"]["modernization_cost"] == "81.3"
+
+
 @pytest.mark.parametrize("builder,args", [
     (build_equipment_runtime_context, {"energy_zone": "999"}),
     (build_equipment_runtime_context, {"sheet": "invalid"}),
@@ -225,8 +959,17 @@ def test_real_templates_render_source_values_and_styles(calculation_database, ht
         assert 'class="collapse mb-3" id="marginal-price-import"' in html
         assert 'Выгрузить в Excel' in html
     if path == "equipment_runtime":
+        import json
+        import re
+        from html import unescape
+
         assert "#N/A" not in html
         assert 'class="alert alert-warning"' not in html
+        headers = re.search(r"<thead.*?</thead>", html, re.S).group()
+        station_options = re.search(
+            r'data-filter-param="column_G"[^>]*data-refdata-filter-options="([^"]*)"', headers,
+        ).group(1)
+        assert {label for _, label in json.loads(unescape(station_options))} == {"ТЭЦ Альфа", "ТЭЦ Бета"}
 
 
 def test_marginal_territory_buttons_replace_calculation_navigation(calculation_database, http_client, monkeypatch):
@@ -321,13 +1064,18 @@ def test_hub_groups_report_analysis_input_and_result_buttons(http_client):
     sections = re.findall(r"<section\b[^>]*>(.*?)</section>", html, re.S)
     assert len(sections) == 4
     assert "Отчетные данные" in sections[0] and sections[0].count("<a ") == 4
-    assert "Анализ данных" in sections[1] and sections[1].count("<a ") == 2
+    assert "Анализ данных" in sections[1] and sections[1].count("<a ") == 3
     assert '/equipment_runtime"' in sections[1] and '/marginal_price"' in sections[1]
-    assert "Исходные значения для рассчета" in sections[2] and sections[2].count("<a ") == 2
+    assert "Данные по территориям" in sections[1]
+    assert "Исходные значения для расчета" in sections[2] and sections[2].count("<a ") == 1
+    assert "Данные для расчета рациональной структуры" in sections[2]
+    assert '/calculation_parameters"' in sections[2]
+    assert "Данные для расчета</h2>" not in html
     assert "Рассчитанные значения" in sections[3] and sections[3].count("<a ") == 2
     assert "<table " not in sections[3]
     assert "<button " not in sections[3]
     assert '/calculated_values/technologies"' in sections[3]
     assert '/calculated_values/powers"' in sections[3]
+    assert html.index("Данные по территориям") < html.index("Исходные значения для расчета")
     assert html.index("<hr ") > html.index("Расчет замыкающей цены")
-    assert html.index("<hr ") < html.index('aria-label="Исходные значения для рассчета"')
+    assert html.index("<hr ") < html.index('aria-label="Исходные значения для расчета"')

@@ -27,6 +27,7 @@ from app.energy_balance.services.ee_balance_page_services import (
     _append_ural_without_tyumen_table,
     _ee_transfer_filters,
     _overlay_ural_without_tyumen_manual_generation,
+    _overlay_severo_zapad_center_manual_generation,
     _severo_zapad_region_sheets,
     _severo_zapad_subtab_sheets,
     _append_severo_zapad_center_table,
@@ -113,6 +114,88 @@ def _stable_station_types_and_no_db_load(monkeypatch):
         "app.energy_balance.services.ee_balance_page_services.overlay_tes_forecast_generation_inputs",
         lambda inputs, sheets=None, years=None: inputs or {},
     )
+
+
+def test_bulk_ee_transfer_data_is_loaded_once_for_source_oes(monkeypatch):
+    sheets = [
+        {"slug": "ees-rossii", "source_slugs": ("oes-a", "oes-b")},
+        {"slug": "oes-a"},
+        {"slug": "oes-b"},
+    ]
+    calls = {"import_export": 0, "receive_transfer": 0}
+
+    def filters_for(sheet, all_sheets, years):
+        return {"union_energy_system_filter": {"oes-a": 17, "oes-b": 18}.get(sheet["slug"])}
+
+    def page_data(kind):
+        def load(**kwargs):
+            calls[kind] += 1
+            assert kwargs["filters"] == {"union_energy_system_filter": [17, 18]}
+            return {
+                "hierarchy": [
+                    {"ues_id": 17, "rows": [{"id": "a"}]},
+                    {"ues_id": 18, "rows": [{"id": "b"}]},
+                ]
+            }
+
+        return load
+
+    monkeypatch.setattr(balance_page_services, "_ee_transfer_filters", filters_for)
+    monkeypatch.setattr(
+        balance_page_services,
+        "get_ee_import_export_page_data",
+        page_data("import_export"),
+    )
+    monkeypatch.setattr(
+        balance_page_services,
+        "get_ee_receive_transfer_oes_page_data",
+        page_data("receive_transfer"),
+    )
+
+    import_data, receive_data = balance_page_services._bulk_ee_transfer_page_data_by_sheet(
+        sheets, sheets, [2026], 1
+    )
+
+    assert calls == {"import_export": 1, "receive_transfer": 1}
+    assert import_data["oes-a"]["hierarchy"] == [
+        {"ues_id": 17, "rows": [{"id": "a"}]}
+    ]
+    assert receive_data["oes-b"]["hierarchy"] == [
+        {"ues_id": 18, "rows": [{"id": "b"}]}
+    ]
+
+
+def test_ees_balance_build_only_loads_formula_dependencies(monkeypatch):
+    sheets = [
+        {
+            "slug": "ees-rossii",
+            "sheet_name": "ЕЭС России",
+            "layout": "ees_rossii",
+            "source_slugs": ("centr",),
+        },
+        {"slug": "centr", "sheet_name": "Центр", "layout": "oes_standard"},
+        {"slug": "unrelated", "sheet_name": "Юг", "layout": "oes_standard"},
+    ]
+    monkeypatch.setattr(
+        balance_page_services,
+        "_ee_import_export_rows_for_sheet",
+        lambda *args, **kwargs: ([], {}),
+    )
+    monkeypatch.setattr(
+        balance_page_services,
+        "_ee_receive_transfer_rows_for_sheet",
+        lambda *args, **kwargs: ([], {}),
+    )
+
+    tables = build_ee_balance_tables(
+        [2026],
+        inputs={},
+        custom_flows={},
+        sheets=sheets,
+        target_slug="ees-rossii",
+    )
+
+    assert set(tables) == {"ees-rossii", "centr"}
 
 
 def test_ee_balance_sheets_reuse_power_catalog_with_energy_titles():
@@ -457,7 +540,9 @@ def test_severo_zapad_archangelsk_and_komi_keep_only_receive_transfer_rows(monke
         lambda *args: pytest.fail("region tabs must not gain import/export rows"),
     )
 
-    def load_receive_transfer(sheet, all_sheets, selected_years, digits, plan_years):
+    def load_receive_transfer(
+        sheet, all_sheets, selected_years, digits, plan_years, *_current_year_args
+    ):
         filters = balance_page_services._ee_transfer_filters(sheet, all_sheets, selected_years)
         received_filters.append((sheet["slug"], filters))
         return (
@@ -1896,6 +1981,68 @@ def test_severo_zapad_center_subtracts_regions_and_recalculates_formulas():
     assert "value_save_kind" not in rows["consumption"]
 
 
+def test_severo_zapad_center_tes_manual_values_are_editable(monkeypatch):
+    payload = {
+        "sheet": {"slug": SEVERO_ZAPAD_CENTER_SLUG, "group": GROUP_OES},
+        "rows": [
+            {
+                "key": "generation_tes",
+                "formula": None,
+                "year_values_raw": {2026: Decimal("8"), 2027: Decimal("9")},
+                "year_values": {2026: "8", 2027: "9"},
+            },
+            {"key": "consumption", "formula": None},
+        ],
+    }
+    tables = {SEVERO_ZAPAD_CENTER_SLUG: payload}
+    monkeypatch.setattr(
+        balance_page_services,
+        "load_ee_balance_manual_generation_inputs",
+        lambda years, sheets=None: {
+            SEVERO_ZAPAD_CENTER_SLUG: {
+                "generation_tes": {2026: Decimal("12"), 2027: Decimal("15")}
+            }
+        },
+    )
+    monkeypatch.setattr(
+        balance_page_services,
+        "classify_ee_balance_generation_years",
+        lambda years: ([2025], [2027]),
+    )
+    monkeypatch.setattr(
+        balance_page_services,
+        "current_ee_balance_generation_years",
+        lambda years: [2026],
+    )
+    monkeypatch.setattr(
+        "app.energy_balance.services.ee_balance_manual_generation_services.classify_ee_balance_generation_years",
+        lambda years: ([2025], [2027]),
+    )
+    monkeypatch.setattr(
+        "app.energy_balance.services.ee_balance_manual_generation_services.current_ee_balance_generation_years",
+        lambda years: [2026],
+    )
+    monkeypatch.setattr(
+        balance_page_services,
+        "evaluate_power_balance_tables",
+        lambda *args, **kwargs: None,
+    )
+    monkeypatch.setattr(
+        balance_page_services,
+        "mark_power_balance_empty_rows",
+        lambda *args, **kwargs: None,
+    )
+
+    _overlay_severo_zapad_center_manual_generation(tables, [2026, 2027], 1)
+
+    tes = payload["rows"][0]
+    assert tes["year_values_raw"] == {2026: Decimal("12"), 2027: Decimal("15")}
+    assert tes["editable_values"] is True
+    assert tes["editable_years"] == [2026, 2027]
+    assert tes["value_save_kind"] == "generation"
+    assert not payload["rows"][1].get("editable_values")
+
+
 def test_severo_zapad_subtabs_render_as_navigation_and_preserve_period():
     from jinja2 import Environment, FileSystemLoader
 
@@ -2270,7 +2417,7 @@ def test_ees_rossii_with_tites_context_builds_the_aggregate_sheet(monkeypatch):
     )
     built = {}
 
-    def build_tables(years, *, rounding_digits, sheets):
+    def build_tables(years, *, rounding_digits, sheets, target_slug=None):
         aggregate = next(item for item in sheets if item["slug"] == EES_RUSSIA_WITH_TITES_SLUG)
         built["aggregate"] = aggregate
         return {aggregate["slug"]: {"sheet": aggregate, "rows": []}}

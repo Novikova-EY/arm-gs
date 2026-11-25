@@ -9,9 +9,15 @@
     <!-- Важно для production/deb: не полагаться на CDN (на сервере может не быть выхода в интернет) -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/bootstrap.min.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=2">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=3">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/common/column_filter_dropdowns.css') }}?v=5">
+    {% if request.path.startswith('/refdata/') or request.path.startswith('/rational_structure/') or request.endpoint == 'generation_bp.lcoe_territorial_coefficients' %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/refdata/column_filters.css') }}?v=4">
+    {% endif %}
+    <script src="{{ url_for('static', filename='js/common/excel_filter_dropdown_search.js') }}?v=9" defer></script>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/loaders.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/table_headers.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/async_data_loading_indicator.css') }}?v=1">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/table_headers.css') }}?v=2">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/change_log_table.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/fuel_equipment_group_tree.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}?v=24">
@@ -27,10 +33,10 @@
     <script src="{{ url_for('static', filename='js/common/table_row_paste.js') }}?v=2"></script>
 
     {% if request.blueprint == 'power_demand_bp' %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/power_demand_live_save.css') }}?v=9">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/power_demand_live_save.css') }}?v=10">
     <script src="{{ url_for('static', filename='js/energy_consumption/consumption_live_save.js') }}?v=2" defer></script>
     <script src="{{ url_for('static', filename='js/power_demand/live_save.js') }}?v=1"></script>
-    <script src="{{ url_for('static', filename='js/power_demand/datetime_fields.js') }}?v=2" defer></script>
+    <script src="{{ url_for('static', filename='js/power_demand/datetime_fields.js') }}?v=3" defer></script>
     {% endif %}
 
     {% if request.blueprint == 'ecology_bp' %}
@@ -168,6 +174,15 @@
     <script src="{{ url_for('static', filename='js/bootstrap.bundle.min.js') }}"></script>
     <script src="{{ url_for('static', filename='js/common/info_tooltips.js') }}?v=1"></script>
     <script src="{{ url_for('static', filename='js/logs/change_log_table.js') }}"></script>
+    {% if request.blueprint != 'logs' %}
+    <script
+        src="{{ url_for('static', filename='js/common/ui_interaction_logging.js') }}?v=2"
+        data-log-url="{{ url_for('logs.log_ui_event') }}"
+        data-origin-endpoint="{{ request.endpoint or '' }}"
+        data-page-title="{{ self.title()|striptags|trim }}"
+        defer
+    ></script>
+    {% endif %}
     <script src="{{ url_for('static', filename='js/common/arm_gs_page_scroll_restore.js') }}?v=3"></script>
 
     <script>
@@ -254,6 +269,7 @@
                     }
                     var accHeight = 0;
                     var heightOverlap = 2;
+                    var stickyVars = {};
                     rows.forEach(function (row, idx) {
                         var nth = Array.prototype.indexOf.call(thead.rows, row) + 1;
                         if (nth < 1) {
@@ -263,10 +279,7 @@
                         if (idx > 0 && off < 1) {
                             off = Math.max(0, accHeight - heightOverlap);
                         }
-                        table.style.setProperty(
-                            '--sticky-thead-row' + nth + '-top',
-                            off + 'px'
-                        );
+                        stickyVars['--sticky-thead-row' + nth + '-top'] = off + 'px';
                         accHeight += rowLayoutHeight(row);
                     });
                     /* Совместимость со сводками спроса / старым CSS */
@@ -275,23 +288,18 @@
                         if (row2Top < 1) {
                             row2Top = Math.max(0, rowLayoutHeight(rows[0]) - heightOverlap);
                         }
-                        table.style.setProperty(
-                            '--sticky-thead-row1-height',
-                            row2Top + 'px'
-                        );
+                        stickyVars['--sticky-thead-row1-height'] = row2Top + 'px';
                     }
                     if (rows.length >= 3) {
-                        table.style.setProperty(
-                            '--sticky-thead-row3-offset',
-                            stickyTopPx(rows[2], 1) + 'px'
-                        );
+                        stickyVars['--sticky-thead-row3-offset'] = stickyTopPx(rows[2], 1) + 'px';
                     }
                     if (rows.length >= 4) {
-                        table.style.setProperty(
-                            '--sticky-thead-row4-offset',
-                            stickyTopPx(rows[3], 1) + 'px'
-                        );
+                        stickyVars['--sticky-thead-row4-offset'] = stickyTopPx(rows[3], 1) + 'px';
                     }
+                    // CSS-переменные наследуются всей таблицей: не чередуем их запись с чтением размеров.
+                    Object.keys(stickyVars).forEach(function (name) {
+                        table.style.setProperty(name, stickyVars[name]);
+                    });
                 });
             }
 
@@ -548,13 +556,16 @@
 
             if (modified || external || anchor || disabled) return;
 
-            // показываем прелоадер на следующий кадр, не блокируя навигацию
-            requestAnimationFrame(show);
+            // Показываем прелоадер только если переход не был отменен обработчиком страницы.
+            requestAnimationFrame(function () {
+                if (!e.defaultPrevented) show();
+            });
         }, { capture: true }); // чтобы сработать до перехода
 
         // Отправка форм: не показывать прелоадер, если submit отменен (например клиентская валидация)
         document.querySelectorAll('form').forEach(function (form) {
             form.addEventListener('submit', function (e) {
+                if (form.hasAttribute('data-no-preloader')) return;
                 requestAnimationFrame(function () {
                     if (!e.defaultPrevented) {
                         show();
@@ -1127,6 +1138,12 @@
             };
         })();
     </script>
+    {% if request.path.startswith('/refdata/') or request.path.startswith('/rational_structure/') or request.endpoint == 'generation_bp.lcoe_territorial_coefficients' %}
+    {% if request.path.startswith('/refdata/') and pagination is defined and pagination.refdata_filter_options is defined %}
+    <script type="application/json" id="refdata-column-filter-options">{{ pagination.refdata_filter_options|tojson }}</script>
+    {% endif %}
+    <script src="{{ url_for('static', filename='js/refdata/refdata_column_filters.js') }}?v=19"></script>
+    {% endif %}
 
 </body>
 </html>

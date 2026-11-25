@@ -247,6 +247,11 @@ tfoot {
     z-index: 45;
 }
 
+/* Keep an open header dropdown above neighboring sticky header cells. */
+.table-responsive table thead th:has(.dropdown-menu.show) {
+    z-index: 1053;
+}
+
 /* Сводка потребления / спроса: липкая панель (кнопки, фильтры, годы) над таблицей внутри .page-table-scroll */
 .page-table-scroll .pd-ec-summary-sticky-stack {
     position: sticky;

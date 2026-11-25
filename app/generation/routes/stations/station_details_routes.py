@@ -28,6 +28,7 @@ from app.generation.models.station.station_gaes_charge_consumption_model import 
     StationGaesChargeConsumption,
 )
 from app.generation.models.machine.machine_power_model import MachinePower
+from app.refdata.models.years.year_model import Year
 from app.generation.models.machine.machine_fuel_model import MachineFuel
 from app.generation.models.pgu_machine.pgu_machine_model import PGUMachine
 from app.generation.models.pgu_machine.pgu_machine_power_model import PGUMachinePower
@@ -50,6 +51,10 @@ from app.common.services.database_version_filter import (
     filter_by_explicit_db_version,
     get_current_db_version_id,
 )
+from app.generation.services.station_services.station_total_power_services import (
+    STATION_TOTAL_SOURCE_FIELDS,
+    distribute_station_power_total,
+)
 
 MOSCOW = ZoneInfo("Europe/Moscow")
 
@@ -66,7 +71,9 @@ from app.generation.services.station_services.ves_ses_plan_generation_services i
 )
 from app.generation.prospective_places.services.hydro_energy_forecast_services import (
     build_hydro_forecast_view,
+    hydro_forecast_field_name,
     hydro_forecast_owner_for_station,
+    hydro_power_field_name,
     save_station_hydro_forecast_from_form,
 )
 
@@ -288,6 +295,7 @@ from app.generation.services.station_services.station_access_services import (
 )
 from app.generation.services.station_services.groupped_services import (
     machine_year_then_number_sort_key,
+    sort_pgu_components_by_number,
 )
 from app.generation.services.station_services.import_station_services import (
     import_station_list_from_excel, 
@@ -664,6 +672,100 @@ def _station_prospective_place_tep_links(station: Station, station_version_id: O
     return out
 
 
+def _save_station_total_power_overrides(station, station_version_id, start_year, end_year, form_data):
+    """Distribute changed station totals over active machines for selected years."""
+    from app.generation.services.machine_services.machine_services import to_decimal
+
+    edits = []
+    for year in range(start_year, end_year + 1):
+        for power_field, source_field in STATION_TOTAL_SOURCE_FIELDS.items():
+            input_name = f"station_total_{power_field}_{year}"
+            if input_name not in form_data:
+                continue
+            raw_value = str(form_data.get(input_name, "")).strip()
+            original_raw = str(form_data.get(f"{input_name}_orig", "")).strip()
+            value = to_decimal(raw_value)
+            original = to_decimal(original_raw)
+
+            if raw_value and value is None:
+                raise ValueError(f"Введите числовое значение суммарной мощности за {year} год")
+            if power_field in ("p_ust", "p_rasp") and value is not None and value < 0:
+                raise ValueError(f"Суммарная мощность за {year} год не может быть отрицательной")
+            if (value is None) == (original is None) and value == original:
+                continue
+            edits.append((year, power_field, source_field, value))
+
+    if not edits:
+        return []
+
+    active_machines = [
+        machine
+        for machine in (station.machines or [])
+        if not bool(getattr(machine, "is_archived", False))
+    ]
+    if any(value is not None for _, _, _, value in edits) and not active_machines:
+        raise ValueError("Нельзя задать суммарную мощность: у электростанции нет активных агрегатов")
+
+    machine_ids = [machine.id for machine in active_machines]
+    years = sorted({year for year, _, _, _ in edits})
+    years_to_set = sorted({year for year, _, _, value in edits if value is not None})
+    power_rows = {}
+    if machine_ids and years:
+        query = MachinePower.query.filter(
+            MachinePower.id_machine.in_(machine_ids),
+            MachinePower.year_number.in_(years),
+        )
+        query = filter_by_explicit_db_version(query, MachinePower, station_version_id)
+        power_rows = {
+            (row.id_machine, row.year_number): row
+            for row in query.all()
+        }
+
+    year_records = {
+        row.number: row
+        for row in Year.query.filter(Year.number.in_(years_to_set)).all()
+    } if years_to_set else {}
+    missing_years = sorted(set(years_to_set) - set(year_records))
+    if missing_years:
+        raise ValueError("В справочнике отсутствуют годы: " + ", ".join(map(str, missing_years)))
+
+    changes = []
+    for year, power_field, source_field, total in edits:
+        if total is None:
+            for machine_id in machine_ids:
+                row = power_rows.get((machine_id, year))
+                if row is not None and getattr(row, source_field, False):
+                    setattr(row, source_field, False)
+            changes.append(f"{power_field}, {year} год: снята отметка суммарной мощности")
+            continue
+
+        shares = distribute_station_power_total(total, len(active_machines))
+        for machine, share in zip(active_machines, shares):
+            row = power_rows.get((machine.id, year))
+            if row is None:
+                row = MachinePower(
+                    id_machine=machine.id,
+                    year=year_records[year],
+                    year_number=year,
+                    database_version_id=station_version_id,
+                )
+                db.session.add(row)
+                power_rows[(machine.id, year)] = row
+            setattr(row, power_field, share)
+            setattr(row, source_field, True)
+        changes.append(f"{power_field}, {year} год: суммарно {total}")
+
+    db.session.commit()
+    log_to_db(
+        session.get("username", "Неизвестный пользователь"),
+        f"Сохранение суммарной мощности электростанции {station.name}",
+        details="; ".join(changes),
+        entity_type="station",
+        entity_id=station.id,
+    )
+    return changes
+
+
 @station_bp.route("/station_details/<int:station_id>", methods=["GET", "POST"])
 @login_required
 @handle_stale_data
@@ -855,6 +957,24 @@ def station_details(station_id):
         end_year,
         station_version_id,
     )
+    station_total_power_sources_by_year = defaultdict(set)
+    active_machine_ids = [
+        machine.id for machine in (station.machines or [])
+        if not bool(getattr(machine, "is_archived", False))
+    ]
+    if active_machine_ids and not station.is_generation_only:
+        source_query = MachinePower.query.filter(
+            MachinePower.id_machine.in_(active_machine_ids),
+            MachinePower.year_number.between(start_year, end_year),
+        )
+        source_query = filter_by_explicit_db_version(
+            source_query, MachinePower, station_version_id
+        )
+        for power_row in source_query.all():
+            for power_field, source_field in STATION_TOTAL_SOURCE_FIELDS.items():
+                if bool(getattr(power_row, source_field, False)):
+                    station_total_power_sources_by_year[power_row.year_number].add(power_field)
+    station.station_total_power_sources_by_year = station_total_power_sources_by_year
 
     station.station_energy_by_year = station_annual_energy_by_year(
         station.id, start_year, end_year, station_version_id
@@ -1207,6 +1327,35 @@ def station_details(station_id):
                         traceback.print_exc()
                         flash(f"Ошибка при сохранении потребления ГАЭС на заряд: {e}", "danger")
 
+            if request.form.get("station_total_powers_submit") == "1":
+                if not can_edit:
+                    flash("Недостаточно прав для изменения суммарной мощности.", "danger")
+                else:
+                    try:
+                        total_power_changes = _save_station_total_power_overrides(
+                            station,
+                            station_version_id,
+                            start_year,
+                            end_year,
+                            request.form,
+                        )
+                        if total_power_changes:
+                            flash("Суммарные значения мощностей электростанции сохранены.", "success")
+                            invalidate_cache("station_full", station_id=station.id)
+                            invalidate_cache_pattern("station_list:*")
+                            for machine in station.machines or []:
+                                invalidate_cache("machine", machine_id=machine.id)
+                    except ValueError as exc:
+                        db.session.rollback()
+                        flash(str(exc), "danger")
+                    except Exception:
+                        db.session.rollback()
+                        current_app.logger.exception(
+                            "Не удалось сохранить суммарные мощности station_id=%s",
+                            station.id,
+                        )
+                        flash("Не удалось сохранить суммарные мощности электростанции.", "danger")
+
             return redirect(url_for("station_bp.station_details", station_id=station.id, **request.args))
 
         # ВАЖНО: Сначала обрабатываем форму агрегатов (включая удаление),
@@ -1534,9 +1683,35 @@ def station_details(station_id):
             )
             station.equipment_group_v2_groups = []
             station.equipment_group_v2_total_rows = 0
+        station_main_fuel_by_year = {}
+        station_extra_fuel_by_year = {}
+        if station.equipment_group_v2_groups:
+            equipment_group_ids = {
+                group["equipment_group"].id
+                for group in station.equipment_group_v2_groups
+                if group.get("equipment_group") is not None
+                and group["equipment_group"].id is not None
+            }
+            try:
+                from app.generation.services.station_services.station_fuel_services import (
+                    get_equipment_group_fuels_by_year,
+                )
+
+                (
+                    station_main_fuel_by_year,
+                    station_extra_fuel_by_year,
+                ) = get_equipment_group_fuels_by_year(
+                    equipment_group_ids, start_year, end_year, station_version_id
+                )
+            except Exception as exc:
+                current_app.logger.warning(
+                    f"[station_details] Failed to calculate station fuels: {exc}"
+                )
     else:
         station.equipment_group_v2_groups = []
         station.equipment_group_v2_total_rows = 0
+        station_main_fuel_by_year = {}
+        station_extra_fuel_by_year = {}
     print(f"[DIAG] build_station_equipment_groups_v2: {(time.perf_counter() - t1)*1000:.0f} мс (групп: {len(station.equipment_group_v2_groups)})")
 
 
@@ -1592,6 +1767,9 @@ def station_details(station_id):
         form=form,
         form_machines=form_machines,
         station=station,
+        is_tes_station=is_tes_station,
+        station_main_fuel_by_year=station_main_fuel_by_year,
+        station_extra_fuel_by_year=station_extra_fuel_by_year,
         rounding_digits=rounding_digits,
         rounding_digits_gen=rounding_digits_gen,
         rounding_digits_gaes=rounding_digits_gaes,
@@ -2278,6 +2456,7 @@ def station_details_energy_value(station_id):
         "owner_generation",
         "snee_consumption",
         "snee_efficiency",
+        "hydro_forecast",
     }:
         return jsonify(ok=False, error="Неизвестный тип значения"), 400
 
@@ -2311,6 +2490,8 @@ def station_details_energy_value(station_id):
         return jsonify(ok=False, error="Поле доступно только для электростанций СНЭЭ"), 400
     if kind == "owner_generation" and not _is_ves_or_ses_station(station):
         return jsonify(ok=False, error="Поле доступно только для электростанций СЭС и ВЭС"), 400
+    if kind == "hydro_forecast" and not (_is_ges_station(station) or _is_gaes_station(station)):
+        return jsonify(ok=False, error="Поле доступно только для ГЭС и ГАЭС"), 400
 
     raw_value = payload.get("value")
     raw_value = "" if raw_value is None else str(raw_value)
@@ -2332,6 +2513,24 @@ def station_details_energy_value(station_id):
         }
         save = save_station_energy_generation_service
         start_year = end_year = year
+    elif kind == "hydro_forecast":
+        scenario = payload.get("scenario")
+        field_kind = payload.get("hydro_field")
+        try:
+            month = int(payload.get("month"))
+        except (TypeError, ValueError):
+            return jsonify(ok=False, error="Неверный месяц прогноза ГЭС"), 400
+        if scenario not in {"low_95", "medium_50"} or month not in range(1, 13):
+            return jsonify(ok=False, error="Неверный сценарий или месяц прогноза ГЭС"), 400
+        if field_kind == "available_power":
+            field = hydro_power_field_name(scenario, month)
+        elif field_kind == "electricity_generation":
+            field = hydro_forecast_field_name(scenario, month)
+        else:
+            return jsonify(ok=False, error="Неизвестный показатель прогноза ГЭС"), 400
+        form_data = {field: raw_value, f"{field}_orig": payload.get("orig", "")}
+        save = None
+        start_year = end_year = 0
     elif kind == "owner_generation":
         try:
             year = int(payload.get("year"))
@@ -2363,14 +2562,19 @@ def station_details_energy_value(station_id):
         start_year, end_year = 1, 0
 
     try:
-        changes = save(
-            current_user,
-            station,
-            station_version_id,
-            start_year,
-            end_year,
-            form_data,
-        )
+        if kind == "hydro_forecast":
+            changes = save_station_hydro_forecast_from_form(
+                current_user, station, form_data
+            )
+        else:
+            changes = save(
+                current_user,
+                station,
+                station_version_id,
+                start_year,
+                end_year,
+                form_data,
+            )
         gen_sync = None
         if kind == "owner_generation":
             plan_start_year = request.args.get("start_year", type=int)
@@ -2808,6 +3012,8 @@ def _render_machines_tbody(
         for p in pgu_list:
             p.powers_by_year = pgu_powers_by_year.get(p.id, {})
             pgu_by_parent[p.id_parent_machine].append(p)
+        for parent_id, components in pgu_by_parent.items():
+            pgu_by_parent[parent_id] = sort_pgu_components_by_number(components)
 
     # Сортировка агрегатов: ВЭС/СЭС по году ввода, ТЭС по станционному номеру; архивные – в конце
     if station and station.machines:

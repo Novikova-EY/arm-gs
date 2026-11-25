@@ -20,7 +20,11 @@ from app.generation.models.pgu_machine.pgu_machine_model import PGUMachine
 from app.generation.models.pgu_machine.pgu_machine_power_model import PGUMachinePower
 from app.generation.models.station.station_model import Station
 from app.rational_structure.models import CalculationWorkbook, EquipmentTechnicalCharacteristic, TechnicalInspectionCode
-from app.rational_structure.services.equipment_runtime_machine_services import MAIN_FUEL_FIELDS, main_fuel
+from app.rational_structure.services.equipment_runtime_machine_services import (
+    MAIN_FUEL_FIELDS,
+    _group_data,
+    main_fuel,
+)
 from app.rational_structure.services.equipment_runtime_services import build_equipment_runtime_context, read_equipment_runtime_workbook
 from app.rational_structure.services.equipment_runtime_excel_services import export_equipment_runtime
 from app.refdata.models.fuels.fuel_model import Fuel
@@ -65,6 +69,27 @@ def machine_sources(calculation_database):
     ])
     db.session.commit()
     return calculation_database
+
+
+def test_group_data_does_not_resolve_foreign_equipment_group_type(machine_sources):
+    db.session.execute(insert(EquipmentGroupType), [
+        {'id': 2, 'name': 'Тип активной версии', 'database_version_id': 2},
+    ])
+    db.session.execute(insert(EquipmentGroup), {
+        'id': 2, 'name': 'Группа активной версии', 'external_code': 'group-2',
+        'database_version_id': 2,
+    })
+    db.session.execute(insert(EquipmentGroupSetStation), {
+        'id': 2, 'station_id': None, 'equipment_group_type_id': 1, 'database_version_id': 2,
+    })
+    db.session.execute(insert(EquipmentGroupSet), {
+        'equipment_group_id': 2, 'equipment_group_set_station_id': 2,
+    })
+
+    groups, _, labels = _group_data(2)
+
+    assert set(groups) == {2}
+    assert labels == {}
 
 
 def test_card_fields_override_workbook_and_characteristics(machine_sources):

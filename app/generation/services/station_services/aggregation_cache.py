@@ -27,7 +27,9 @@ _AGGREGATION_CACHE_REDIS_PREFIX = "stations:aggregation:"
 # v12: общая группа на несколько станций – явная привязка для всех связанных станций
 # v13: эффективная СЗ по году (Калининград 2021–2024 в 1 СЗ, Таймыр не в 1 СЗ)
 # v14: Таймыр/Норильск определяются также по РЭС/ОЭС/энергоузлу (субъект часто «Красноярский край»)
-AGGREGATION_CACHE_KEY_VERSION = 14
+# v15: региональные итоги включают мощности компонентов ПГУ
+# v16: итоги ПГУ также используют Рогр и Ррасп родительского агрегата
+AGGREGATION_CACHE_KEY_VERSION = 16
 
 # Версия ключей кэша сортировки станций.
 # Инкрементируйте при изменении логики сортировки station_list, чтобы не использовать
@@ -92,8 +94,8 @@ def get_cache_key(start_year, end_year, station_ids, filters=None):
             k: tuple(sorted(v)) if isinstance(v, list) else v
             for k, v in filters.items()
             if k in [
-                "station_type_filter", "station_name_filter", "external_code_filter", "gen_company_filter",
-                "tes_type_filter", "tes_machine_type_filter",
+                "station_type_filter", "station_name_filter", "external_code_filter", "gen_company_filter", "note_filter",
+                "tes_type_filter", "tes_machine_type_filter", "pgu_tes_machine_type_filter",
                 "fuel_type_filter", "condition_type_filter",
                 "machines_without_equipment_group", "_energy_balance_revision",
                 "date_commission_filter", "date_exploitation_filter",

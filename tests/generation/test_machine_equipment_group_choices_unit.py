@@ -60,3 +60,49 @@ def test_machine_details_does_not_duplicate_type_already_in_choices(monkeypatch)
     machine_services._fill_main_form_choices(form, machine)
 
     assert form.id_equipment_group.choices.count((317, "ТЭЦ<90 ата")) == 1
+
+
+def test_machine_details_filters_equipment_group_types_by_station_technology_and_order(monkeypatch):
+    _patch_choices(
+        monkeypatch,
+        [(31, "High order"), (32, "Wrong technology"), (33, "Low order"), (34, "No display order")],
+    )
+    groups = [
+        SimpleNamespace(id=31, name="High order", display_order=20, station_type=SimpleNamespace(name="ТЭС")),
+        SimpleNamespace(id=32, name="Wrong technology", display_order=1, station_type=SimpleNamespace(name="ГЭС")),
+        SimpleNamespace(id=33, name="Low order", display_order=5, station_type=SimpleNamespace(name=" тэс ")),
+        SimpleNamespace(id=34, name="No display order", display_order=None, station_type=SimpleNamespace(name="ТЭС")),
+    ]
+
+    monkeypatch.setattr(machine_services, "_load_equipment_group_records", lambda _ids: groups)
+    form = _form()
+    station = SimpleNamespace(station_type=SimpleNamespace(name="ТЭС"))
+
+    machine_services._fill_main_form_choices(form, machine=None, station=station)
+
+    assert form.id_equipment_group.choices == [
+        (0, "не указано"),
+        (33, "Low order"),
+        (31, "High order"),
+        (34, "No display order"),
+    ]
+
+
+def test_machine_details_keeps_only_matching_legacy_group_when_missing_from_choices(monkeypatch):
+    _patch_choices(monkeypatch, [])
+    monkeypatch.setattr(machine_services, "_load_equipment_group_records", lambda _ids: [])
+    form = _form()
+    machine = SimpleNamespace(
+        id_equipment_group=317,
+        equipment_group=SimpleNamespace(
+            id=317,
+            name="Legacy matching group",
+            display_order=4,
+            station_type=SimpleNamespace(name="ТЭС"),
+        ),
+    )
+    station = SimpleNamespace(station_type=SimpleNamespace(name="тэс"))
+
+    machine_services._fill_main_form_choices(form, machine, station)
+
+    assert form.id_equipment_group.choices == [(0, "не указано"), (317, "Legacy matching group")]

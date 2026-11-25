@@ -23,6 +23,17 @@ from app.energy_balance.services.ee_balance_generation_services import (
     _place_territory_ids,
 )
 
+from app.generation.services.station_services.ves_ses_plan_generation_services import (
+    plan_generation_capacity_years,
+)
+
+
+def test_plan_generation_capacity_years_include_fact_window_and_current_year():
+    years = list(range(2026, 2032))
+
+    assert plan_generation_capacity_years(years, 2025) == list(range(2018, 2032))
+    assert plan_generation_capacity_years([2026, 2026, 2028], None) == [2026, 2028]
+
 
 def test_focus_page_group_energy_override_is_used_once_for_balance_generation():
     stations = [

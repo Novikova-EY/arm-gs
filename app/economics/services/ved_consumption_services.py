@@ -183,6 +183,7 @@ def build_ved_consumption_page_context(
     fd_filter_ids: frozenset[int],
     ved_filter_ids: frozenset[int],
     has_active_filters: bool,
+    include_display_fields: bool = True,
 ) -> dict[str, Any]:
     version_id = get_current_version()
     ved_types = _ved_types_for_version(version_id)
@@ -205,6 +206,7 @@ def build_ved_consumption_page_context(
             values_by_ved_year=rf_values,
             display_years=display_years,
             rounding_digits=rounding_digits,
+            include_display_fields=include_display_fields,
         )
     )
 
@@ -227,6 +229,7 @@ def build_ved_consumption_page_context(
                 values_by_ved_year=fd_values,
                 display_years=display_years,
                 rounding_digits=rounding_digits,
+                include_display_fields=include_display_fields,
             )
         )
 
@@ -302,6 +305,7 @@ def _append_computed_total_row_at_end(
     sum_source_rows: list[dict[str, Any]],
     display_years: list[int],
     rounding_digits: int,
+    include_display_fields: bool = True,
     mark_as_total: bool = True,
 ) -> list[dict[str, Any]]:
     if total_ved_id is None:
@@ -316,9 +320,10 @@ def _append_computed_total_row_at_end(
         "is_industrial_component": False,
         "is_computed": True,
         "cells": total_cells,
-        "cell_tooltips": _cell_tooltips_for_years(total_cells, display_years),
     }
-    _attach_cells_display(total_row, display_years, rounding_digits)
+    if include_display_fields:
+        total_row["cell_tooltips"] = _cell_tooltips_for_years(total_cells, display_years)
+        _attach_cells_display(total_row, display_years, rounding_digits)
     return [*without_total, total_row]
 
 
@@ -347,6 +352,7 @@ def _ved_row(
     display_years: list[int],
     *,
     rounding_digits: int,
+    include_display_fields: bool = True,
 ) -> dict[str, Any]:
     cells: dict[int, Any] = {}
     for year in display_years:
@@ -359,9 +365,10 @@ def _ved_row(
         "is_industrial_component": False,
         "is_computed": False,
         "cells": cells,
-        "cell_tooltips": _cell_tooltips_for_years(cells, display_years),
     }
-    _attach_cells_display(row, display_years, rounding_digits)
+    if include_display_fields:
+        row["cell_tooltips"] = _cell_tooltips_for_years(cells, display_years)
+        _attach_cells_display(row, display_years, rounding_digits)
     return row
 
 
@@ -398,13 +405,18 @@ def _build_territory_rows(
     values_by_ved_year: dict[tuple[int, int], Decimal | None],
     display_years: list[int],
     rounding_digits: int,
+    include_display_fields: bool = True,
 ) -> list[dict[str, Any]]:
     row_by_id: dict[int, dict[str, Any]] = {}
     for ved in ved_types:
         if not ved.name:
             continue
         row_by_id[ved.id] = _ved_row(
-            ved, values_by_ved_year, display_years, rounding_digits=rounding_digits
+            ved,
+            values_by_ved_year,
+            display_years,
+            rounding_digits=rounding_digits,
+            include_display_fields=include_display_fields,
         )
 
     if territory_kind not in ("fd", "rf"):
@@ -423,6 +435,7 @@ def _build_territory_rows(
             sum_source_rows=total_sum_rows,
             display_years=display_years,
             rounding_digits=rounding_digits,
+            include_display_fields=include_display_fields,
             mark_as_total=True,
         )
 
@@ -439,6 +452,7 @@ def _build_territory_rows(
                 sum_source_rows=without_total,
                 display_years=display_years,
                 rounding_digits=rounding_digits,
+                include_display_fields=include_display_fields,
                 mark_as_total=True,
             )
         component_veds.append(ved)
@@ -460,9 +474,10 @@ def _build_territory_rows(
         "is_industrial_component": False,
         "is_computed": True,
         "cells": industrial_cells,
-        "cell_tooltips": _cell_tooltips_for_years(industrial_cells, display_years),
     }
-    _attach_cells_display(industrial_row, display_years, rounding_digits)
+    if include_display_fields:
+        industrial_row["cell_tooltips"] = _cell_tooltips_for_years(industrial_cells, display_years)
+        _attach_cells_display(industrial_row, display_years, rounding_digits)
 
     other_rows: list[dict[str, Any]] = []
     for ved in ved_types:
@@ -491,6 +506,7 @@ def _territory_block(
     values_by_ved_year: dict[tuple[int, int], Decimal | None],
     display_years: list[int],
     rounding_digits: int,
+    include_display_fields: bool = True,
 ) -> dict[str, Any]:
     rows = _build_territory_rows(
         territory_kind=territory_kind,
@@ -498,6 +514,7 @@ def _territory_block(
         values_by_ved_year=values_by_ved_year,
         display_years=display_years,
         rounding_digits=rounding_digits,
+        include_display_fields=include_display_fields,
     )
     return {
         "territory_kind": territory_kind,

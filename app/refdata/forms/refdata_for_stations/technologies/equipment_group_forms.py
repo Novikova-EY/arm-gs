@@ -20,10 +20,10 @@ class EquipmentGroupTypeFilterForm(FlaskForm):
         ],
     )
     
-    technology_type = SelectField(
-        "Тип технологии",
+    station_type = SelectField(
+        "Тип станции",
         choices=[],  # Наполняется в контроллере
-        coerce=int,
+        coerce=lambda value: int(value) if value else None,
         validators=[Optional()],
     )
     
@@ -31,6 +31,13 @@ class EquipmentGroupTypeFilterForm(FlaskForm):
         "Доступность технологии",
         choices=[],  # Наполняется в контроллере
         coerce=int,
+        validators=[Optional()],
+    )
+
+
+    technology_block_type = SelectField(
+        "Тип блочности",
+        choices=[("", "–")],
         validators=[Optional()],
     )
     
@@ -43,10 +50,10 @@ class EquipmentGroupTypeFilterForm(FlaskForm):
         render_kw={"placeholder": "Поиск по типам групп оборудования"},
     )
     
-    technology_type_filter = StringField(
-        "Фильтр по типу технологии",
+    station_type_filter = StringField(
+        "Фильтр по типу станции",
         validators=[Optional(), Length(max=100)],
-        render_kw={"placeholder": "Поиск по типам технологии"},
+        render_kw={"placeholder": "Поиск по типам станций"},
     )
     
     technology_availability_filter = StringField(
@@ -76,10 +83,10 @@ class AddEquipmentGroupTypeForm(FlaskForm):
         ],
     )
     
-    technology_type = SelectField(
-        "Тип технологии",
+    station_type = SelectField(
+        "Тип станции",
         choices=[],  # Наполняется в контроллере
-        coerce=int,
+        coerce=lambda value: int(value) if value else None,
         validators=[Optional()],
     )
     
@@ -87,6 +94,13 @@ class AddEquipmentGroupTypeForm(FlaskForm):
         "Доступность технологии",
         choices=[],  # Наполняется в контроллере
         coerce=int,
+        validators=[Optional()],
+    )
+
+
+    technology_block_type = SelectField(
+        "Тип блочности",
+        choices=[("", "–")],
         validators=[Optional()],
     )
 

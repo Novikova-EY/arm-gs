@@ -253,7 +253,12 @@
             reporting: reporting,
             medium: medium,
         });
-        window.location.href = u.toString();
+        var destination = u.toString();
+        if (global.pdCoeffPeriods && global.pdCoeffPeriods.requestNavigation) {
+            global.pdCoeffPeriods.requestNavigation(function () { global.location.href = destination; });
+        } else {
+            global.location.href = destination;
+        }
     }
 
     var yearPeriodCtx = null;

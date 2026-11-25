@@ -2,9 +2,9 @@ import re
 
 import pytest
 from openpyxl import load_workbook
-from sqlalchemy import select
 
-from test_territory_technologies import database, territory_database, workbook
+from test_technical_characteristics import database
+from test_calculation_pages import calculation_database
 from app.api.routes.exchange_api_routes import exchange_api_bp
 from app.api.services import rational_struct_import_to_java_exchange_services as service
 from app.api.services.output_documents_excel_export_services import (
@@ -12,26 +12,55 @@ from app.api.services.output_documents_excel_export_services import (
     load_output_document_payload_for_excel,
 )
 from app.extensions import db
-from app.rational_structure.models import TerritoryTechnology
-from app.rational_structure.services.territory_technology_services import import_territory_inputs
+from app.rational_structure.models import RationalStructureCalculationTechnology
+from app.rational_structure.services.calculation_parameters_services import build_calculation_parameters_context
+from app.refdata.models.energy_systems.energy_zone_model import EnergyZone
 from app.refdata.models.refdata_for_stations.technologies.technology_type_model import TechnologyType
 
 
 @pytest.fixture
+def territory_database(calculation_database):
+    return calculation_database
+
+
+@pytest.fixture
 def technologies(territory_database, monkeypatch):
-    import_territory_inputs(workbook(), 1, "tester", "technologies.xlsx")
-    import_territory_inputs(workbook(power=999), 2, "tester", "other.xlsx")
-    db.session.execute(TechnologyType.__table__.insert(), {
-        "id": 10, "name": "АЭС", "database_version_id": 1,
+    TechnologyType.__table__.create(db.engine, checkfirst=True)
+    db.session.execute(TechnologyType.__table__.insert(), [
+        {"id": 10, "name": "АЭС", "database_version_id": 1},
+        {"id": 20, "name": "АЭС версия 2", "database_version_id": 2},
+    ])
+    db.session.execute(EnergyZone.__table__.insert(), {
+        "id": 3, "number": "1", "name": "Зона версии 2", "database_version_id": 2,
     })
-    record = db.session.scalar(select(TerritoryTechnology).where(
-        TerritoryTechnology.database_version_id == 1,
-    ))
-    record.technology_type_id = 10
-    record.fuel_category = "other"
-    record.minimum_power = 0.25
-    record.co2_per_fuel = 123
-    record.co2_per_energy = 10.43
+    db.session.commit()
+    values = {
+        "unit_power": 600, "minimum_power": 0.25,
+        "capacity_factor_1": 1, "capacity_factor_2": 1, "capacity_factor_3": 1, "capacity_factor_4": 1,
+        "standard_deviation": 0, "capital_cost": 324.87, "modernization_cost": 0,
+        "fuel_cost_winter": 0.30965, "fuel_cost_summer": 0.30965, "fixed_cost": 11,
+        "transmission_cost": 0.33, "outage_probability_winter": 0.14796,
+        "outage_probability_summer": 0.14796, "co2_per_fuel": 123, "co2_per_energy": 10.43,
+        "quantity_min": 1, "quantity_mod": 0, "quantity_max": 4,
+    }
+    record = None
+    for version_id, zone_id, technology_type_id, name, power in (
+        (1, 1, 10, "АЭС", 600), (2, 3, 20, "АЭС версии 2", 999),
+    ):
+        calculation = build_calculation_parameters_context(version_id)["calculation"]
+        technology_values = dict(values, unit_power=power)
+        item = RationalStructureCalculationTechnology(
+            energy_zone_id=zone_id,
+            name=name,
+            technology_number=1,
+            technology_type_id=technology_type_id,
+            fuel_category="other",
+            source_row=1,
+            numeric_values=technology_values,
+        )
+        calculation.technologies.append(item)
+        if version_id == 1:
+            record = item
     db.session.commit()
     monkeypatch.setattr(service, "get_current_year_info", lambda version_id: {"current_year": 2025})
     return record
@@ -115,23 +144,29 @@ def test_fuel_reference_and_full_technology_name(technologies, fuel, expected):
 
 
 def test_null_and_zero_values_are_not_replaced(technologies):
-    technologies.minimum_power = None
-    technologies.capital_cost = None
-    technologies.co2_per_energy = None
+    values = dict(technologies.numeric_values)
+    values["minimum_power"] = None
+    values["capital_cost"] = None
+    values["co2_per_energy"] = None
+    technologies.numeric_values = values
     row = service.build_rational_struct_import_row(technologies, 2026)
     assert row["Рmin, МВт"] is None
     assert row["Капитальные затраты, млн. руб./МВт"] is None
     assert row["Эмиссия СО2"] is None
     assert row["Количество единиц или МВт на год конца ПДП. Мод."] == 0
-    technologies.minimum_power = 0
+    values["minimum_power"] = 0
+    technologies.numeric_values = values
     assert service.build_rational_struct_import_row(technologies, 2026)["Рmin, МВт"] == 0
-    technologies.unit_power = None
+    values["unit_power"] = None
+    technologies.numeric_values = values
     assert service.build_rational_struct_import_row(technologies, 2026)["Рmin, МВт"] is None
 
 
 def test_external_code_is_null_regardless_of_technology_and_zone(technologies):
     assert service.build_rational_struct_import_row(technologies, 2026)["external_code"] is None
-    technologies.unit_power = 700
+    values = dict(technologies.numeric_values)
+    values["unit_power"] = 700
+    technologies.numeric_values = values
     technologies.name = "Другая технология"
     technologies.energy_zone.ref_uuid = "00000000-0000-0000-0000-000000000002"
     assert service.build_rational_struct_import_row(technologies, 2030)["external_code"] is None

@@ -120,3 +120,42 @@ def test_rejected_foreign_version_machine_does_not_save_code(http_client, machin
     assert row.machine_id is None
     assert row.match_status == "partial"
     assert list(db.session.scalars(select(TechnicalInspectionCode))) == []
+
+
+def test_card_saves_multiple_codes_and_import_matches_each_code(http_client, machine_factory):
+    client, _ = http_client
+    source_id, _ = machine_factory()
+    target_id, _ = machine_factory(version=2)
+    share_identity(source_id, target_id)
+    second_code = "second-code"
+
+    response = client.patch("/rational_structure/technical_characteristics/save_technical_inspection_code", json={
+        "machine_id": source_id,
+        "equipment_codes": [CODE, second_code, CODE, ""],
+    })
+
+    assert response.status_code == 200
+    assert response.get_json() == {
+        "ok": True, "equipment_code": "", "equipment_codes": [CODE, second_code],
+    }
+    assert get_machine_technical_inspection_codes(source_id, 1) == [CODE, second_code]
+    assert get_machine_technical_inspection_codes(target_id, 2) == [CODE, second_code]
+
+    counts = import_technical_characteristics(
+        workbook_bytes(extra_rows=[{"equipment_code": second_code}], report_year=2024),
+        1, "tester", report_year=2024,
+    )
+    assert counts["matched"] == 4
+    second_rows = list(db.session.scalars(select(Characteristic).where(
+        Characteristic.database_version_id == 1,
+        Characteristic.equipment_code == second_code,
+    )))
+    assert len(second_rows) == 2
+    assert {(row.machine_id, row.match_status) for row in second_rows} == {(source_id, "matched")}
+
+    response = client.patch("/rational_structure/technical_characteristics/save_technical_inspection_code", json={
+        "machine_id": source_id, "equipment_codes": [second_code],
+    })
+    assert response.status_code == 200
+    assert get_machine_technical_inspection_codes(source_id, 1) == [second_code]
+    assert get_machine_technical_inspection_codes(target_id, 2) == [second_code]

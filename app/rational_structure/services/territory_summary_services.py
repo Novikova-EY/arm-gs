@@ -28,6 +28,7 @@ def _source_row(context, model, zone_id, parameter, *, without_gaes=False, witho
     # Как в исходных сводках по умолчанию: без НТ, основной периметр.
     rows.sort(key=lambda row: (
         (row.get("perimeter_variant_code") or "").startswith("with_nt"),
+        not (row.get("perimeter_variant_code") or "").startswith("without_nt"),
         bool(row.get("perimeter_variant_code")),
     ))
     return rows[0] if rows else None
@@ -124,7 +125,7 @@ def populate_territory_summary_rows(context):
     for original in context["rows"]:
         row = dict(original)
         key = row["key"]
-        if key in series:
+        if key in series and not row.get('price_input'):
             row.update(cells=[str(value) if value is not None else "" for value in series[key]],
                        readonly=True, formula=formulas.get(key, ""))
             if key in labels:

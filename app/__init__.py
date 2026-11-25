@@ -329,7 +329,6 @@ def create_app():
         importlib.import_module("app.electrical_intensity.models")  # noqa: F401 – электроемкость (gs_ei)
         importlib.import_module("app.energy_consumption.models")  # noqa: F401 – таблицы gs_ec
         importlib.import_module("app.energy_balance.models")  # noqa: F401 – таблицы gs_bem
-        importlib.import_module("app.territories.models")  # noqa: F401 – таблицы gs_ter
         importlib.import_module("app.ecology.models")  # noqa: F401 – таблицы gs_eco
         importlib.import_module("app.rational_structure.models")
 

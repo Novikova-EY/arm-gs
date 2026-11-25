@@ -2,6 +2,7 @@
 
 import logging
 import re
+from collections.abc import Mapping
 
 from app.extensions import db
 
@@ -48,6 +49,7 @@ from app.generation.models.pgu_machine.pgu_machine_model import PGUMachine
 from app.refdata.models.energy_systems.regional_energy_system_model import RegionalEnergySystem
 from app.refdata.models.energy_systems.union_energy_system_model import UnionEnergySystem
 from app.refdata.models.energy_systems.energy_system_type_model import EnergySystemType
+from app.refdata.models.energy_systems.energy_zone_model import EnergyZone
 
 from app.refdata.models.fuels.fuel_model import Fuel
 
@@ -182,6 +184,7 @@ from app.generation.services.station_services.station_access_services import (
     get_decentralized_zone_res_ids,
     get_station_list_group_info,
     is_decentralized_zone_station,
+    station_is_not_tites_energy_system_clause,
 )
 
 
@@ -314,13 +317,74 @@ def _split_display_name_before_after(display_name: str | None) -> tuple[str | No
     return before, after
 
 
+def _build_machine_display_name(
+    machine_names,
+    year_features,
+    version_year_start,
+    version_year_end,
+    machine=None,
+):
+    """Build a name from the latest current-period year and distinct planned names."""
+    machine_names = {
+        year: (name or "").strip()
+        for year, name in (machine_names or {}).items()
+        if name and str(name).strip()
+    }
+    version_year_for_base = version_year_start
+    if version_year_for_base is None or (
+        "план" in str(year_features.get(version_year_for_base, "")).strip().lower()
+    ):
+        actual_years = [
+            year
+            for year in machine_names
+            if year <= (version_year_start or version_year_end or year)
+            and "план" not in str(year_features.get(year, "")).strip().lower()
+        ]
+        version_year_for_base = max(actual_years) if actual_years else version_year_start
+
+    base_year = version_year_for_base
+    base_name = machine_names.get(base_year)
+    if not base_name and version_year_end is not None:
+        base_year = version_year_end
+        base_name = machine_names.get(base_year)
+    if not base_name and machine is not None:
+        base_name = (getattr(machine, "machine_name", None) or "").strip()
+
+    display_name = base_name
+    display_name_before = None
+    display_name_after = None
+    plan_names = []
+    if base_name:
+        seen_plan_names = set()
+        for year in sorted(machine_names):
+            label = year_features.get(year)
+            if year <= (base_year or 0) or not label or "план" not in str(label).strip().lower():
+                continue
+            plan_name = machine_names[year]
+            normalized_name = plan_name.casefold()
+            if normalized_name != base_name.casefold() and normalized_name not in seen_plan_names:
+                plan_names.append(plan_name)
+                seen_plan_names.add(normalized_name)
+        if plan_names:
+            display_name_after = ", ".join(plan_names)
+            display_name = f"{base_name} ({display_name_after})"
+            display_name_before = base_name
+
+    if not display_name_before or not display_name_after:
+        parsed_before, parsed_after = _split_display_name_before_after(display_name)
+        if parsed_before and parsed_after:
+            display_name_before = parsed_before
+            display_name_after = parsed_after
+    return display_name, display_name_before, display_name_after
+
+
 def _apply_machine_display_names(machines, year_features=None, use_machine_name_only=False):
     """
     Вычисляет отображаемое название агрегата (Machine.display_name).
 
     По умолчанию (station_details, station_list, equipment_group, machine_details):
-      - базовое имя: MachineName.name за год версии БД, иначе Machine.machine_name;
-      - если в плановом периоде есть отличающееся имя, добавляем в скобках: "<текущ.> (<план>)".
+      - базовое имя: MachineName.name за последний неплановый год до начала плана;
+      - отличающиеся имена из плановых лет добавляются через запятую в скобках.
 
     При use_machine_name_only=True: display_name = Machine.machine_name.
     Также выставляет display_name_before / display_name_after при смене названия.
@@ -358,71 +422,15 @@ def _apply_machine_display_names(machines, year_features=None, use_machine_name_
 
     # Диапазон лет текущей версии (start = текущий/факт, end = план)
     version_year_start, version_year_end = get_current_version_year_range_from_name()
-    # Базовое имя – из года начала диапазона (текущий/факт), иначе из конца
-    version_year_for_base = version_year_start if version_year_start is not None else version_year_end
-
     for m in machines:
         machine_names = names_by_machine.get(getattr(m, "id", None), {})
-
-        # Базовое имя: MachineName за год версии (текущий) или Machine.machine_name
-        base_name = None
-        if version_year_for_base is not None:
-            current_name = machine_names.get(version_year_for_base)
-            if current_name:
-                base_name = current_name.strip()
-        if not base_name and version_year_end is not None:
-            current_name = machine_names.get(version_year_end)
-            if current_name:
-                base_name = current_name.strip()
-        if not base_name and getattr(m, "machine_name", None):
-            base_name = (m.machine_name or "").strip()
-
-        display_name = base_name
-        display_name_before = None
-        display_name_after = None
-
-        # Ищем отличающееся имя в плановом периоде (полностью копируем логику handle_machine_get):
-        # перебираем ВСЕ годы с признаком "план" и берем первое отличающееся название.
-        # Формат для плановой модернизации / смены типа ГО: «до (после)».
-        if base_name and machine_names:
-            for y in sorted(machine_names.keys()):
-                label = year_features.get(y)
-                if not label or "план" not in str(label).strip().lower():
-                    continue
-                plan_name = machine_names.get(y)
-                if not plan_name:
-                    continue
-                plan_name = plan_name.strip()
-                if plan_name and plan_name.lower() != base_name.lower():
-                    display_name = f"{base_name} ({plan_name})"
-                    display_name_before = base_name
-                    display_name_after = plan_name
-                    break
-
-        # Фактическая перемаркировка: в списке показываем «до (после)», как на карточке по годам
-        if machine_names and getattr(m, "date_relabing_fact", None):
-            try:
-                rel_years = Machine._fact_display_years(m, getattr(m, "date_relabing_fact", None))
-            except Exception:
-                rel_years = []
-            if rel_years:
-                after_year = min(rel_years)
-                before_year = after_year - 1
-                before_name = (machine_names.get(before_year) or "").strip()
-                after_name = (machine_names.get(after_year) or "").strip()
-                if before_name and after_name and before_name.lower() != after_name.lower():
-                    display_name = f"{before_name} ({after_name})"
-                    display_name_before = before_name
-                    display_name_after = after_name
-
-        # Если по годам имя уже записано как «до (после)» – разбираем строку
-        if not display_name_before or not display_name_after:
-            parsed_before, parsed_after = _split_display_name_before_after(display_name)
-            if parsed_before and parsed_after:
-                display_name_before = parsed_before
-                display_name_after = parsed_after
-
-        # Сохраняем вычисленное имя на объекте агрегата (runtime-атрибут)
+        display_name, display_name_before, display_name_after = _build_machine_display_name(
+            machine_names,
+            year_features,
+            version_year_start,
+            version_year_end,
+            machine=m,
+        )
         setattr(m, "display_name", display_name)
         setattr(m, "display_name_before", display_name_before)
         setattr(m, "display_name_after", display_name_after)
@@ -547,6 +555,20 @@ def _station_union_energy_system_sql_filter(union_energy_system_filter):
     )
 
 
+def _station_energy_zone_number_sql_filter(energy_zone_number_filter):
+    numbers = energy_zone_number_filter or []
+    if isinstance(numbers, str):
+        numbers = [numbers]
+    numbers = [str(number).strip() for number in numbers if str(number).strip()]
+    if not numbers:
+        return None
+
+    belongs_to_region_zone = Station.regional_district.has(
+        RegionalDistrict.energy_zone.has(EnergyZone.number.in_(numbers))
+    )
+    return and_(belongs_to_region_zone, station_is_not_tites_energy_system_clause(Station))
+
+
 def _station_energy_unit_sql_filter(energy_unit_filter):
     ids = energy_unit_filter
     if ids is None or ids == "" or ids == []:
@@ -594,12 +616,28 @@ def get_stations_list(
         station_ids_query = db.session.query(Station.id).filter(
             Station.database_version_id.isnot(None)
         )
+        energy_zone_condition = _station_energy_zone_number_sql_filter(
+            filters.get("energy_zone_number_filter")
+        )
+        if energy_zone_condition is not None:
+            station_ids_query = station_ids_query.filter(energy_zone_condition)
     else:
         # 1. Фильтрация агрегатов
         machine_query = db.session.query(Machine.id, Machine.id_station)
         
         # Фильтрация по версии БД
         machine_query = filter_by_db_version(machine_query, Machine)
+
+        from app.generation.services.station_services.filters_services import (
+            build_machine_ved_type_filter,
+        )
+        ved_cond = build_machine_ved_type_filter(
+            Machine,
+            selected_types=filters.get("ved_type_filter"),
+            mismatch_only=filters.get("ved_tes_mismatch"),
+        )
+        if ved_cond is not None:
+            machine_query = machine_query.filter(ved_cond)
 
         if filters.get("tes_type_filter"):
             # Тип ТЭС – по любому году в выбранном диапазоне (иначе теряются вводы/выводы в периоде)
@@ -614,19 +652,17 @@ def get_stations_list(
                 )
             )
 
-        if filters.get("tes_machine_type_filter"):
-            machine_query = machine_query.filter(
-                Machine.id_tes_machine_type.in_(filters["tes_machine_type_filter"])
-            )
-
-        if filters.get("pgu_tes_machine_type_filter"):
-            machine_query = machine_query.filter(
-                Machine.pgu_submachines.any(
-                    PGUMachine.id_pgu_tes_machine_type.in_(
-                        filters["pgu_tes_machine_type_filter"]
-                    )
-                )
-            )
+        from app.generation.services.station_services.pgu_filter_services import (
+            build_machine_type_filter,
+        )
+        machine_type_filter = build_machine_type_filter(
+            Machine,
+            PGUMachine,
+            filters.get("tes_machine_type_filter"),
+            filters.get("pgu_tes_machine_type_filter"),
+        )
+        if machine_type_filter is not None:
+            machine_query = machine_query.filter(machine_type_filter)
 
         if filters.get("fuel_type_filter"):
             machine_query = machine_query.join(Machine.machine_fuels).join(MachineFuel.fuel).filter(
@@ -731,6 +767,11 @@ def get_stations_list(
         station_ids_query = db.session.query(machine_subquery.c.id_station).distinct()
         station_ids_query = station_ids_query.join(Station, Station.id == machine_subquery.c.id_station)
         station_ids_query = filter_by_db_version(station_ids_query, Station)
+        energy_zone_condition = _station_energy_zone_number_sql_filter(
+            filters.get("energy_zone_number_filter")
+        )
+        if energy_zone_condition is not None:
+            station_ids_query = station_ids_query.filter(energy_zone_condition)
 
     # 3. Фильтры по электростанции
 
@@ -879,6 +920,11 @@ def get_stations_list(
         )
         pgu_station_query = filter_by_db_version(pgu_station_query, PGUMachine)
         pgu_station_query = filter_by_db_version(pgu_station_query, Station)
+        energy_zone_condition = _station_energy_zone_number_sql_filter(
+            filters.get("energy_zone_number_filter")
+        )
+        if energy_zone_condition is not None:
+            pgu_station_query = pgu_station_query.filter(energy_zone_condition)
         for cond in build_date_filters_for_pgu(PGUMachine, filters):
             pgu_station_query = pgu_station_query.filter(cond)
         # Для фильтра «агрегаты без группы» – родительский Machine без топливной группы
@@ -903,10 +949,17 @@ def get_stations_list(
                     )
                 )
             )
-        if filters.get("tes_machine_type_filter"):
-            pgu_station_query = pgu_station_query.filter(
-                Machine.id_tes_machine_type.in_(filters["tes_machine_type_filter"])
-            )
+        from app.generation.services.station_services.pgu_filter_services import (
+            build_machine_type_filter,
+        )
+        machine_type_filter = build_machine_type_filter(
+            Machine,
+            PGUMachine,
+            filters.get("tes_machine_type_filter"),
+            filters.get("pgu_tes_machine_type_filter"),
+        )
+        if machine_type_filter is not None:
+            pgu_station_query = pgu_station_query.filter(machine_type_filter)
         if filters.get("pgu_tes_machine_type_filter"):
             pgu_station_query = pgu_station_query.filter(
                 PGUMachine.id_pgu_tes_machine_type.in_(
@@ -1003,6 +1056,11 @@ def get_stations_list(
     extra_station_ids = []
     if not external_code_check and not machine_filters_present:
         station_query = filter_by_db_version(Station.query, Station)
+        energy_zone_condition = _station_energy_zone_number_sql_filter(
+            filters.get("energy_zone_number_filter")
+        )
+        if energy_zone_condition is not None:
+            station_query = station_query.filter(energy_zone_condition)
         if not any(filters.get(key) for key in ("station_name_filter", "note_filter", "external_code_filter")):
             eligible = Station.created_as_generation_only.is_(True)
             if generation_only_visible():
@@ -1582,10 +1640,17 @@ def get_stations_list_with_pgu_machines(
             )
         )
 
-    if filters.get("tes_machine_type_filter"):
-        machine_query = machine_query.filter(
-            Machine.id_tes_machine_type.in_(filters["tes_machine_type_filter"])
-        )
+    from app.generation.services.station_services.pgu_filter_services import (
+        build_machine_type_filter,
+    )
+    machine_type_filter = build_machine_type_filter(
+        Machine,
+        PGUMachine,
+        filters.get("tes_machine_type_filter"),
+        filters.get("pgu_tes_machine_type_filter"),
+    )
+    if machine_type_filter is not None:
+        machine_query = machine_query.filter(machine_type_filter)
 
     if filters.get("fuel_type_filter"):
         machine_query = machine_query.join(Machine.machine_fuels).join(MachineFuel.fuel).filter(
@@ -1628,11 +1693,8 @@ def get_stations_list_with_pgu_machines(
 
     print("Все электростанции с ПГУ:", sorted(set(pgu_station_ids)))
 
-    # 3. Объединяем station_ids
-    if filters.get("pgu_tes_machine_type_filter"):
-        combined_station_ids = list(set(pgu_station_ids))
-    else:
-        combined_station_ids = list(set(machine_station_ids).union(set(pgu_station_ids)))
+    # Include selected machine types and stations with matching PGU components.
+    combined_station_ids = list(set(machine_station_ids).union(set(pgu_station_ids)))
 
     combined_station_ids = sorted([sid for sid in combined_station_ids if sid is not None])
 
@@ -1977,6 +2039,12 @@ def get_regional_districts_with_stations_per_res(filters=None):
             condition = _station_energy_system_type_sql_filter(filters["energy_system_type_filter"])
             query = query.filter(condition)
     
+        energy_zone_condition = _station_energy_zone_number_sql_filter(
+            filters.get("energy_zone_number_filter")
+        )
+        if energy_zone_condition is not None:
+            query = query.filter(energy_zone_condition)
+
     rows = query.all()
     
     res_to_rd_count = defaultdict(int)
@@ -2424,6 +2492,11 @@ def get_next_station_info(current_page, per_page, filters):
         machine_subquery = machine_query.subquery()
         station_ids_query = db.session.query(machine_subquery.c.id_station).distinct()
         station_ids_query = station_ids_query.join(Station, Station.id == machine_subquery.c.id_station)
+        energy_zone_condition = _station_energy_zone_number_sql_filter(
+            filters.get("energy_zone_number_filter")
+        )
+        if energy_zone_condition is not None:
+            station_ids_query = station_ids_query.filter(energy_zone_condition)
         
         # 3. Применяем фильтры по электростанции (как в get_stations_list)
         if filters.get("station_type_filter"):
@@ -2637,10 +2710,17 @@ def get_filtered_station_ids(filters):
             )
         )
 
-    if filters.get("tes_machine_type_filter"):
-        machine_query = machine_query.filter(
-            Machine.id_tes_machine_type.in_(filters["tes_machine_type_filter"])
-        )
+    from app.generation.services.station_services.pgu_filter_services import (
+        build_machine_type_filter,
+    )
+    machine_type_filter = build_machine_type_filter(
+        Machine,
+        PGUMachine,
+        filters.get("tes_machine_type_filter"),
+        filters.get("pgu_tes_machine_type_filter"),
+    )
+    if machine_type_filter is not None:
+        machine_query = machine_query.filter(machine_type_filter)
 
     if filters.get("fuel_type_filter"):
         machine_query = machine_query.join(Machine.machine_fuels).join(MachineFuel.fuel).filter(
@@ -2654,19 +2734,32 @@ def get_filtered_station_ids(filters):
         build_date_modernization_filter,
         build_date_modernization_no_power_filter,
         build_relabing_outcome_filter,
+        get_pgu_date_cond_for_filter,
         build_machine_note_search_condition,
     )
-    for build_fn in (
-        build_date_commission_filter,
-        build_date_exploitation_filter,
-        build_date_decompressing_filter,
-        build_date_modernization_filter,
-        build_date_modernization_no_power_filter,
-        build_relabing_outcome_filter,
-    ):
-        cond = build_fn(Machine, filters)
-        if cond is not None:
-            machine_query = machine_query.filter(cond)
+    date_filter_pairs = (
+        (build_date_commission_filter, "date_commission_filter"),
+        (build_date_exploitation_filter, "date_exploitation_filter"),
+        (build_date_decompressing_filter, "date_decompressing_expected_filter"),
+        (build_date_modernization_filter, "date_modernization_expected_filter"),
+        (build_date_modernization_no_power_filter, "date_modernization_no_power_expected_filter"),
+    )
+    for build_fn, filter_key in date_filter_pairs:
+        if not filters.get(filter_key):
+            continue
+        machine_cond = build_fn(Machine, filters)
+        pgu_cond = get_pgu_date_cond_for_filter(PGUMachine, filters, filter_key)
+        if pgu_cond is not None:
+            pgu_parent_query = db.session.query(PGUMachine.id_parent_machine).filter(pgu_cond)
+            pgu_parent_query = filter_by_db_version(pgu_parent_query, PGUMachine)
+            pgu_machine_cond = Machine.id.in_(pgu_parent_query)
+            machine_cond = or_(machine_cond, pgu_machine_cond) if machine_cond is not None else pgu_machine_cond
+        if machine_cond is not None:
+            machine_query = machine_query.filter(machine_cond)
+
+    relabing_cond = build_relabing_outcome_filter(Machine, filters)
+    if relabing_cond is not None:
+        machine_query = machine_query.filter(relabing_cond)
 
     note_machine_cond = build_machine_note_search_condition(
         Machine, PGUMachine, filters.get("note_filter")
@@ -2680,6 +2773,11 @@ def get_filtered_station_ids(filters):
     station_ids_query = db.session.query(machine_subquery.c.id_station).distinct()
     station_ids_query = station_ids_query.join(Station, Station.id == machine_subquery.c.id_station)
     station_ids_query = filter_by_db_version(station_ids_query, Station)
+    energy_zone_condition = _station_energy_zone_number_sql_filter(
+        filters.get("energy_zone_number_filter")
+    )
+    if energy_zone_condition is not None:
+        station_ids_query = station_ids_query.filter(energy_zone_condition)
 
     if filters.get("station_type_filter"):
         station_ids_query = station_ids_query.filter(
@@ -2772,6 +2870,7 @@ def get_filtered_station_ids(filters):
         [
             filters.get("tes_type_filter"),
             filters.get("tes_machine_type_filter"),
+            filters.get("pgu_tes_machine_type_filter"),
             filters.get("fuel_type_filter"),
             filters.get("fuel_check"),
             filters.get("date_commission_filter"),
@@ -2787,6 +2886,11 @@ def get_filtered_station_ids(filters):
     extra_station_ids = []
     if not machine_filters_present:
         station_query = filter_by_db_version(Station.query, Station)
+        energy_zone_condition = _station_energy_zone_number_sql_filter(
+            filters.get("energy_zone_number_filter")
+        )
+        if energy_zone_condition is not None:
+            station_query = station_query.filter(energy_zone_condition)
         if not any(filters.get(key) for key in ("station_name_filter", "note_filter", "external_code_filter")):
             station_query = station_query.filter(Station.created_as_generation_only.is_(True))
             if filters.get("um_gt_100"):
@@ -3388,6 +3492,14 @@ def get_station_list_template_context(form, data, rounding_digits, filters, show
     regional_energy_system_objects = get_regional_energy_system_list_full()
     regional_energy_system_list = [{"id": res.id, "name": res.name} for res in regional_energy_system_objects]
     regional_energy_system_names = get_regional_energy_systems_map()
+    from app.common.services.get_services.energy_systems.energy_zone_get_services import (
+        get_energy_zone_list_full,
+    )
+    energy_zone_number_list = list(dict.fromkeys(
+        str(zone.number).strip()
+        for zone in get_energy_zone_list_full()
+        if zone.number is not None and str(zone.number).strip()
+    ))
     regional_energy_system_mapping = get_ues_to_res_ids_map()
     ues_to_res_mapping = regional_energy_system_mapping  # это get_ues_to_res_ids_map()
 
@@ -3610,6 +3722,7 @@ def get_station_list_template_context(form, data, rounding_digits, filters, show
             "union_energy_system_names": union_energy_system_names,
             "regional_energy_system_list": regional_energy_system_list,
             "regional_energy_system_names": regional_energy_system_names,
+            "energy_zone_number_list": energy_zone_number_list,
             "regional_energy_system_mapping": regional_energy_system_mapping,
             "federal_district_list": federal_district_list,
             "federal_district_names": federal_district_names,
@@ -3658,11 +3771,15 @@ def get_station_list_template_context(form, data, rounding_digits, filters, show
             "station_sign_filter": filters.get("station_sign_filter") or [],
             "station_sign_filter_choices": station_sign_filter_choices,
             "tes_type_filter": filters.get("tes_type_filter"),
+            "ved_type_filter": filters.get("ved_type_filter") or [],
+            "ved_tes_mismatch": bool(filters.get("ved_tes_mismatch")),
+            "ved_tes_mismatch_year": get_current_year() - 1,
             "tes_machine_type_filter": filters.get("tes_machine_type_filter"),
             "pgu_tes_machine_type_filter": filters.get("pgu_tes_machine_type_filter"),
             "energy_system_type_filter": filters.get("energy_system_type_filter"),
             "union_energy_system_filter": filters.get("union_energy_system_filter"),
             "regional_energy_system_filter": filters.get("regional_energy_system_filter"),
+            "energy_zone_number_filter": filters.get("energy_zone_number_filter") or [],
             "federal_district_filter": filters.get("federal_district_filter"),
             "regional_district_filter": filters.get("regional_district_filter"),
             "fuel_type_filter": filters.get("fuel_type_filter"),
@@ -3811,7 +3928,19 @@ def assign_machine_powers_by_year(machine, start_year, end_year, rounding_digits
             "p_rasp": getattr(mp, "p_rasp", None),
         }
 
-        # fuel_type_by_year вычисляется автоматически через @property в модели Machine
+    if getattr(machine, "pgu_components_only", False):
+        component_totals = defaultdict(Decimal)
+        for pgu_machine in getattr(machine, "pgu_machines", []) or []:
+            for year, value in (getattr(pgu_machine, "powers_by_year", {}) or {}).items():
+                if not start_year <= year <= end_year:
+                    continue
+                p_ust = value.get("p_ust") if isinstance(value, Mapping) else value
+                if p_ust is not None:
+                    component_totals[year] += Decimal(str(p_ust))
+        machine.powers_by_year = {
+            year: {"p_ust": total, "p_ogr": None, "p_rasp": None}
+            for year, total in component_totals.items()
+        }
 
 
 def build_energy_unit_aggregates(data):

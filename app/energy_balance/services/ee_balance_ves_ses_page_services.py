@@ -81,6 +81,7 @@ from app.generation.services.station_services.ves_ses_plan_generation_services i
     compute_ves_ses_plan_generation,
     load_station_commission_years,
     load_station_exploitation_dates,
+    plan_generation_capacity_years,
     seven_year_sample_window,
     ves_ses_type_key,
 )
@@ -1050,7 +1051,14 @@ def build_ves_ses_page_rows(
     )
     commission_by_station = load_station_commission_years(station_ids, version_id)
     exploitation_date_by_station = load_station_exploitation_dates(station_ids, version_id)
-    p_ust_by_station = _load_stations_p_ust(station_ids, years, version_id)
+    capacity_years = (
+        plan_generation_capacity_years(years, current_year)
+        if calculate_plan
+        else years
+    )
+    p_ust_by_station = _load_stations_p_ust(
+        station_ids, capacity_years, version_id
+    )
 
     page_key = "ses-ves" if calculate_plan else (
         "aes" if russia_total_name == AES_RUSSIA_TOTAL_NAME else coefficient_type_key
@@ -1497,6 +1505,7 @@ def _has_ves_ses_list_filters(filters: dict[str, Any] | None) -> bool:
         "energy_system_type_filter",
         "union_energy_system_filter",
         "regional_energy_system_filter",
+        "energy_unit_filter",
         "federal_district_filter",
         "regional_district_filter",
     ):
@@ -1531,6 +1540,7 @@ def _ves_ses_list_filter_context(filters: dict[str, Any] | None = None) -> dict[
         "energy_system_type_filter",
         "union_energy_system_filter",
         "regional_energy_system_filter",
+        "energy_unit_filter",
         "federal_district_filter",
         "regional_district_filter",
     ):

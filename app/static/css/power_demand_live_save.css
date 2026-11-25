@@ -86,3 +86,26 @@
 #power-demand-edit-table td:has(textarea[name="dt[]"]) {
     height: auto !important;
 }
+
+/* Reserve two date lines; filling a rowspan-stretched cell must not resize its row. */
+#powerDemandSummaryTable.pd-coeff-year-seg-table tbody td:has(> textarea.power-demand-summary-datetime-field) {
+    position: relative;
+    padding: 0 !important;
+}
+
+#powerDemandSummaryTable.pd-coeff-year-seg-table tbody td:has(> textarea.power-demand-summary-datetime-field)::before {
+    content: "00.00.0000\A 00:00";
+    display: block;
+    visibility: hidden;
+    white-space: pre;
+    line-height: 1.25;
+    padding: 0.2rem 0.35rem;
+    border: 1px solid transparent;
+}
+
+#powerDemandSummaryTable.pd-coeff-year-seg-table tbody td > textarea.power-demand-summary-datetime-field {
+    position: absolute !important;
+    inset: 0;
+    height: 100% !important;
+    field-sizing: fixed;
+}

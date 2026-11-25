@@ -1245,6 +1245,7 @@ def find_demand_row_for_summary_slice_resolving_pvc(
     year_n: Optional[int],
     database_version_id: Optional[int] = None,
     perimeter_variant_code: Any = _UNSET,
+    reassign_variant: bool = True,
 ) -> Any:
     """Поиск строки среза; legacy-строка без pvc может быть назначена целевому варианту.
 
@@ -1288,7 +1289,7 @@ def find_demand_row_for_summary_slice_resolving_pvc(
             perimeter_variant_code=alt_pvc,
         )
         if row is not None:
-            if getattr(row, "perimeter_variant_code", None) != target_pvc:
+            if reassign_variant and getattr(row, "perimeter_variant_code", None) != target_pvc:
                 row.perimeter_variant_code = target_pvc
             return row
     unassigned = find_demand_row_for_summary_slice(
@@ -1307,7 +1308,7 @@ def find_demand_row_for_summary_slice_resolving_pvc(
         )
         if target_group == CODE_WITH_NT:
             return None
-        if target_pvc is not None:
+        if reassign_variant and target_pvc is not None:
             unassigned.perimeter_variant_code = target_pvc
         return unassigned
     return None
@@ -1478,7 +1479,7 @@ def _apply_summary_field_to_row(
     elif parameter_key == "note":
         if "note" not in row.__table__.columns:
             raise ValueError("Это поле не относится к данной строке параметров.")
-        s = str(raw_value or "").strip()
+        s = "" if raw_value is None else str(raw_value)
         row.note = s if s else None
     elif str(parameter_key or "").startswith("coeff_k_"):
         if parameter_key not in row.__table__.columns:
@@ -1497,6 +1498,20 @@ def _apply_summary_field_to_row(
             parameter_key,
             resolve_coeff_k_for_save(raw_value, old_shown, rounding_digits),
         )
+
+
+def _update_plan_combined_from_coefficients(row: Any) -> None:
+    for column in row.__table__.columns:
+        if not column.name.startswith("coeff_k_combined_on_"):
+            continue
+        coefficient = getattr(row, column.name)
+        if coefficient is not None:
+            maximum = row.max_power_consumption_mw
+            setattr(
+                row,
+                column.name.removeprefix("coeff_k_"),
+                coefficient * maximum if maximum is not None else None,
+            )
 
 
 _PD_SUMMARY_PARAM_LABELS: dict[str, str] = {
@@ -1606,7 +1621,11 @@ def _fmt_pd_snap_val(
         return s if s else "–"
     if key == "avg_temp":
         return format_decimal_trim_for_display(val, digits=0) or "–"
-    if key.startswith("coeff_k_") or key in (
+    if key.startswith("coeff_k_"):
+        return format_decimal_trim_for_display(
+            val, digits=COEFF_K_DECIMAL_PLACES
+        ) or "–"
+    if key in (
         "max_power",
         "combined_on_oes",
         "combined_on_ees",
@@ -1903,6 +1922,8 @@ def save_demand_summary_cell(
     parent_id: Optional[int] = None,
     perimeter_variant_code: Any = _UNSET,
     summary_log_scope: Optional[str] = None,
+    commit: bool = True,
+    coefficient_origin: Optional[dict[str, Any]] = None,
 ) -> str:
     """
     Создает или обновляет одно поле строки параметров нагрузки (сводная таблица).
@@ -1921,6 +1942,10 @@ def save_demand_summary_cell(
         "combined_on_cz",
         "coeff_k_combined_on_oes",
         "coeff_k_combined_on_ees",
+        "coeff_k_combined_on_es",
+        "coeff_k_combined_on_fo",
+        "coeff_k_combined_on_cz",
+        "coeff_k_combined_on_ez",
         "coeff_k_calculated_max_power_mw",
         "coeff_k_calculated_combined_on_ees_mw",
         "entity_note",
@@ -1986,7 +2011,7 @@ def save_demand_summary_cell(
                 perimeter_variant_code=pvc,
             )
             if erow is None:
-                if not str(raw_value or "").strip():
+                if raw_value is None or raw_value == "":
                     continue
                 erow = create_demand_row_for_summary_slice(
                     model,
@@ -2138,7 +2163,21 @@ def save_demand_summary_cell(
         if vid == display_vid:
             snap_before_main = _summary_row_pd_snapshot(row)
         _apply_summary_field_to_row(row, parameter_key, raw_value, rounding_digits=rounding_digits)
+        if (
+            (parameter_key == "max_power" or parameter_key.startswith("coeff_k_combined_on_"))
+            and not is_hist
+            and year_n is not None
+            and _year_number_has_plan_feature(year_n)
+        ):
+            _update_plan_combined_from_coefficients(row)
+            if parameter_key.startswith("coeff_k_combined_on_") and getattr(row, parameter_key) is None:
+                setattr(row, parameter_key.removeprefix("coeff_k_"), None)
         row.modified_by = user
+        if coefficient_origin is not None:
+            from app.power_demand.services.pd_coefficient_selection_services import record_coefficient_origin
+
+            db.session.flush()
+            record_coefficient_origin(demand_model_name, row, parameter_key, coefficient_origin)
         if (
             demand_model_name == "RegionalEnergySystemDemandParameter"
             and parent_fk_column == "id_regional_energy_system"
@@ -2157,9 +2196,12 @@ def save_demand_summary_cell(
             display_row_main = row
 
     try:
-        db.session.commit()
-        if display_row_main is not None:
-            db.session.refresh(display_row_main)
+        if commit:
+            db.session.commit()
+            if display_row_main is not None:
+                db.session.refresh(display_row_main)
+        else:
+            db.session.flush()
     except IntegrityError:
         db.session.rollback()
         raise ValueError("Не удалось сохранить (конфликт данных).") from None
@@ -2177,16 +2219,17 @@ def save_demand_summary_cell(
             )
         return "–"
 
-    _maybe_log_pd_summary_cell(
-        summary_log_scope,
-        demand_model_name=demand_model_name,
-        parameter_key=parameter_key,
-        parent_fk_column=parent_fk_column,
-        parent_id=anchor_parent_id,
-        row=display_row_main,
-        snap_before=snap_before_main,
-        rounding_digits=rounding_digits,
-    )
+    if commit:
+        _maybe_log_pd_summary_cell(
+            summary_log_scope,
+            demand_model_name=demand_model_name,
+            parameter_key=parameter_key,
+            parent_fk_column=parent_fk_column,
+            parent_id=anchor_parent_id,
+            row=display_row_main,
+            snap_before=snap_before_main,
+            rounding_digits=rounding_digits,
+        )
 
     return summary_cell_display_value(display_row_main, parameter_key, rounding_digits)
 

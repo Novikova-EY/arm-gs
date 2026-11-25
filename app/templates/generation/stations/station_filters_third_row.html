@@ -51,6 +51,17 @@
                 <!-- Горизонтальное размещение блоков -->
                 <div class="d-flex align-items-center flex-wrap gap-2 justify-content-end">
                     {% if not external_code_check_mode %}
+                    {% if request.endpoint != 'fuel_bp.stations_without_equipment_group' %}
+                    <button type="button"
+                            id="ved-tes-mismatch-toggle"
+                            class="btn {% if request.args.get('ved_tes_mismatch') == '1' %}btn-primary{% else %}btn-outline-secondary{% endif %} text-nowrap flex-shrink-0"
+                            aria-pressed="{{ 'true' if request.args.get('ved_tes_mismatch') == '1' else 'false' }}"
+                            title="Показать агрегаты, у которых Тип VED не совпадает с Тип ТЭС">
+                        VED ≠ ТЭС
+                        {% if request.args.get('ved_tes_mismatch') == '1' %}<i class="bi bi-funnel-fill ms-1" aria-hidden="true"></i>{% endif %}
+                    </button>
+                    {% endif %}
+
                     <!-- Станции > 100 МВт -->
                     <input type="checkbox" class="btn-check" id="um_gt_100_switch" autocomplete="off"
                         {% if request.args.get('um_gt_100') == '1' or (um_gt_100 is defined and um_gt_100) %}checked{% endif %}>

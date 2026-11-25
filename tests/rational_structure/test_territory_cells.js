@@ -18,7 +18,9 @@ function element(properties = {}) {
             contains: name => classes.has(name),
         },
         addEventListener: (event, handler) => { handlers[event] = handler; },
-        emit(event) { return handlers[event]?.({currentTarget: this, preventDefault() {}}); },
+        emit(event, details = {}) { return handlers[event]?.({currentTarget: this, preventDefault() {}, ...details}); },
+        dispatchEvent(event) { return this.emit(event.type); },
+        matches: () => false,
         getAttribute: name => attributes[name],
         setAttribute: (name, value) => { attributes[name] = value; },
     }, properties);
@@ -27,7 +29,7 @@ function element(properties = {}) {
 function fixture(fetcher = async () => ({ok: true, json: async () => ({ok: true, value: '25.5'})}),
     {transferButtons = [], transferRows = [], extraCells = [], countButton = null, emptyButton = null,
         countRows = [], valueRows = [], rollupRows = [], equipmentRows = [], checkButton = null,
-        checkRows = [], sourceRows = [], exportLink = null, savedExportLink = null} = {}) {
+        checkRows = [], sourceRows = [], exportLink = null, priceInputs = []} = {}) {
     let retry;
     const td = element({hasAttribute: () => false});
     const cell = element({value: '12,346', dataset: {field: 'value', rowKey: '0', year: '2025', raw: '12.3456789'}, closest: () => td});
@@ -35,14 +37,12 @@ function fixture(fetcher = async () => ({ok: true, json: async () => ({ok: true,
     const calls = [];
     const mirrors = [];
     const windowHandlers = {};
-    const downloads = [];
     const editor = element({
         dataset: {saveUrl: '/cell', versionId: '1', zoneId: '10', sheet: 'years', rounding: '3'},
         querySelector: selector => ({
             '[data-save-status]': status, '[name="csrf_token"]': {value: 'token'},
             '#territory-equipment-counts': countButton, '#territory-empty-rows': emptyButton,
             '#territory-equipment-verification': checkButton, '[data-territory-export]': exportLink,
-            '[data-export-saved-cells]': savedExportLink,
         })[selector] || null,
         querySelectorAll: selector => ({
             '.rs-cell-input': [cell, ...extraCells], '[data-limit-row-id]': mirrors,
@@ -50,20 +50,64 @@ function fixture(fetcher = async () => ({ok: true, json: async () => ({ok: true,
             '[data-equipment-count-row]': countRows, '[data-value-row]': valueRows,
             '[data-equipment-rollup]': rollupRows, '[data-equipment-group]': equipmentRows,
             '[data-equipment-row-key]': sourceRows, '[data-equipment-check-sources]': checkRows,
-            '[data-equipment-verification]': checkRows,
+            '[data-equipment-verification]': checkRows, '[data-price-row-input]': priceInputs,
         })[selector] || [],
     });
     const document = {activeElement: null, querySelector: () => editor, createElement: () => element()};
     vm.runInNewContext(source, {
-        document, window: {location: {href: 'http://localhost/territory_inputs', assign: href => downloads.push(href)},
+        document, window: {location: {href: 'http://localhost/territory_inputs', assign() {}},
             addEventListener: (event, handler) => { windowHandlers[event] = handler; }},
-        Intl, URL, setTimeout: () => 1, clearTimeout: () => {},
+        Intl, URL, Event: class { constructor(type, options) { this.type = type; this.bubbles = options?.bubbles; } },
+        setTimeout: () => 1, clearTimeout: () => {},
         fetch: async (url, options) => { calls.push({url, options, body: JSON.parse(options.body)}); return fetcher(calls.length); },
     });
-    return {cell, td, calls, status, retry, document, editor, windowHandlers, mirrors, downloads,
+    return {cell, td, calls, status, retry, document, editor, windowHandlers, mirrors,
         edit(value) { document.activeElement = cell; cell.emit('focus'); cell.value = value; cell.emit('input'); cell.emit('change'); },
     };
 }
+
+test('pasting a tab-separated price row saves only gas and coal year cells', async () => {
+    const gasRow = element();
+    const coalRow = element();
+    const makePriceInput = (row, rowKey, year) => {
+        const cell = element({value: '', dataset: {field: 'value', rowKey, year, raw: ''},
+            closest: selector => selector === 'tr' ? row : selector === 'td' ? cell.td : null,
+            matches: selector => selector === '[data-price-row-input]'});
+        cell.td = element({hasAttribute: () => true, dataset: {rawValue: ''}});
+        return cell;
+    };
+    const gas2025 = makePriceInput(gasRow, '11', '2025');
+    const gas2026 = makePriceInput(gasRow, '11', '2026');
+    const coal2025 = makePriceInput(coalRow, '12', '2025');
+    const coal2026 = makePriceInput(coalRow, '12', '2026');
+    gasRow.querySelectorAll = () => [gas2025, gas2026];
+    coalRow.querySelectorAll = () => [coal2025, coal2026];
+    const ui = fixture(async attempt => ({ok: true, json: async () => ({
+        ok: true, value: ['10.5', '20.5', '30.5', '40.5'][attempt - 1],
+    })}), {extraCells: [gas2025, gas2026, coal2025, coal2026],
+        priceInputs: [gas2025, gas2026, coal2025, coal2026]});
+    Object.assign(gas2025, {dataset: {field: 'value', rowKey: '11', year: '2025', raw: ''},
+        closest: selector => selector === 'tr' ? gasRow : selector === 'td' ? gas2025.td : null,
+        matches: selector => selector === '[data-price-row-input]'});
+    ui.editor.emit('paste', {target: gas2025, clipboardData: {getData: () => '10,5\t20,5\n30,5\t40,5\n'}});
+
+    await tick();
+    await tick();
+    assert.deepEqual([gas2025.value, gas2026.value, coal2025.value, coal2026.value],
+        ['10,500', '20,500', '30,500', '40,500']);
+    assert.deepEqual(ui.calls.map(call => call.body.row_key), ['11', '11', '12', '12']);
+    assert.deepEqual(ui.calls.map(call => call.body.value), ['10,5', '20,5', '30,5', '40,5']);
+});
+
+test('empty-row filtering keeps price inputs visible', () => {
+    const emptyButton = element();
+    emptyButton.setAttribute('aria-pressed', 'true');
+    const priceRow = element({dataset: {priceInputRow: ''}, querySelectorAll: () => [], querySelector: () => null});
+    const ui = fixture(undefined, {emptyButton, valueRows: [priceRow]});
+    emptyButton.emit('click');
+    assert.equal(priceRow.hidden, false);
+    assert.equal(ui.calls.length, 0);
+});
 
 test('focusing a rounded cell without editing does not save or lose full precision', async () => {
     const ui = fixture();
@@ -126,47 +170,6 @@ test('rapid edits are saved sequentially and an older response does not overwrit
     assert.equal(ui.calls.length, 2);
     assert.equal(ui.cell.value, '30');
     assert.equal(ui.cell.dataset.raw, '30');
-});
-
-test('Excel download waits for pending cell changes to be saved', async () => {
-    let release;
-    const link = element({href: '/territory_technologies/export?rounding_digits=3'});
-    const ui = fixture(async () => {
-        await new Promise(resolve => { release = resolve; });
-        return {ok: true, json: async () => ({ok: true, value: '25.5'})};
-    }, {savedExportLink: link});
-    ui.cell.value = '25,5';
-    ui.cell.emit('input');
-    const download = link.emit('click');
-    await tick();
-    assert.equal(ui.calls[0].body.value, '25,5');
-    assert.deepEqual(ui.downloads, []);
-    release();
-    await download;
-    assert.deepEqual(ui.downloads, [link.href]);
-    assert.equal(ui.cell.dataset.raw, '25.5');
-});
-
-test('Excel download is blocked when cell saving fails and can be retried', async () => {
-    const link = element({href: '/territory_technologies/export'});
-    const ui = fixture(async attempt => attempt === 1
-        ? {ok: false, json: async () => ({ok: false, error: 'storage unavailable'})}
-        : {ok: true, json: async () => ({ok: true, value: '25.5'})}, {savedExportLink: link});
-    ui.cell.value = '25,5';
-    ui.cell.emit('input');
-    await link.emit('click');
-    assert.deepEqual(ui.downloads, []);
-    assert.match(ui.status.textContent, /несохраненные/);
-    await link.emit('click');
-    assert.deepEqual(ui.downloads, [link.href]);
-});
-
-test('Excel download without edits does not save cells', async () => {
-    const link = element({href: '/territory_technologies/export'});
-    const ui = fixture(undefined, {savedExportLink: link});
-    await link.emit('click');
-    assert.equal(ui.calls.length, 0);
-    assert.deepEqual(ui.downloads, [link.href]);
 });
 
 test('transfer totals expand and collapse only their own detail rows without saving', () => {
@@ -394,6 +397,22 @@ test('verification aggregation collapses only its children and survives the veri
     assert.equal(count.classList.contains('territory-transfer-hidden'), false);
     assert.ok(count.classList.contains('territory-count-hidden'));
     assert.equal(ui.calls.length, 0);
+});
+
+test('verification treats an absent aggregate row as zero when refreshing', async () => {
+    const checkCell = element({dataset: {rawValue: 'old'}});
+    const check = element({dataset: {equipmentCheckSources: '["total",null,"second","after"]', equipmentUnit: 'МВт'},
+        querySelectorAll: () => [checkCell]});
+    const row = (key, value) => element({dataset: {equipmentRowKey: key}, querySelectorAll: () => [
+        element({dataset: {rawValue: value}}),
+    ]});
+    const ui = fixture(async () => ({ok: true, json: async () => ({ok: true, value: '25'})}),
+        {checkRows: [check], sourceRows: [row('total', '100'), row('second', '20'), row('after', '80')]});
+    ui.td.hasAttribute = name => name === 'data-raw-value';
+    ui.edit('25');
+    await tick();
+    assert.equal(checkCell.dataset.rawValue, '0');
+    assert.equal(checkCell.classList.contains('territory-verification-error'), false);
 });
 
 for (const [before, remaining, expected] of [

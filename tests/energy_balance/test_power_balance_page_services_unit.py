@@ -2090,6 +2090,30 @@ def test_export_inputs_fill_row_and_demand_total(monkeypatch):
     assert _row_display(tables, "centr", "demand_total", 2026) == "15"
 
 
+def test_ees_balance_build_only_loads_formula_dependencies():
+    sheets = [
+        {
+            "slug": "ees-rossii",
+            "sheet_name": "Р•Р­РЎ Р РѕСЃСЃРёРё",
+            "layout": "ees_rossii",
+            "source_slugs": ("centr",),
+            "skip_direct_capacity": True,
+        },
+        {"slug": "centr", "sheet_name": "Р¦РµРЅС‚СЂ", "layout": "oes_standard"},
+        {"slug": "unrelated", "sheet_name": "РЈРі", "layout": "oes_standard"},
+    ]
+
+    tables = build_power_balance_tables(
+        [2026],
+        inputs={},
+        custom_flows={},
+        sheets=sheets,
+        target_slug="ees-rossii",
+    )
+
+    assert set(tables) == {"ees-rossii", "centr"}
+
+
 def test_demand_mode_toggle_in_power_balance_template():
     from pathlib import Path
 

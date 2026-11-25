@@ -23,6 +23,7 @@ from app.electrical_intensity.services.electrical_intensity_services import (
     _graph_point_source_year,
     _compute_pop_per_capita_consumption,
     _enrich_ei_computed_rows,
+    _graph_point_db_years_from_fd_ved_map,
     _graph_point_db_years_from_kind_year_map,
     _graph_point_excluded_years_from_kind_year_map,
     _enrich_population_household_plan_years,
@@ -48,20 +49,29 @@ def test_population_graph_point_formula_matches_excel_log():
     assert abs(result - Decimal("0.136424785064")) < Decimal("0.000000001")
 
 
-def test_only_explicit_exclusion_marker_suppresses_a_null_graph_point():
-    deleted = ElectricalIntensityYearValues({(ROW_KIND_GRAPH_POINT, 2023): None})
+def test_saved_empty_graph_point_stays_empty_without_being_excluded():
+    deleted = ElectricalIntensityYearValues()
+    cleared = ElectricalIntensityYearValues({(ROW_KIND_GRAPH_POINT, 2023): None})
     excluded = ElectricalIntensityYearValues(
         {(ROW_KIND_GRAPH_POINT, 2023): None}, excluded_years={2023}
     )
 
     deleted_db_years = _graph_point_db_years_from_kind_year_map(deleted)
+    cleared_db_years = _graph_point_db_years_from_kind_year_map(cleared)
     excluded_db_years = _graph_point_db_years_from_kind_year_map(excluded)
     assert deleted_db_years == frozenset()
-    assert _graph_point_excluded_years_from_kind_year_map(deleted) == frozenset()
+    assert cleared_db_years == frozenset({2023})
     assert excluded_db_years == frozenset({2023})
+    assert _graph_point_excluded_years_from_kind_year_map(cleared) == frozenset()
     assert _graph_point_excluded_years_from_kind_year_map(excluded) == frozenset({2023})
+    assert _graph_point_db_years_from_fd_ved_map(
+        5, {(5, ROW_KIND_GRAPH_POINT, 2023): None}
+    ) == frozenset({2023})
     assert _should_autofill_graph_point_cell(
         {"cells": {2023: None}, "db_years": deleted_db_years}, 2023
+    )
+    assert not _should_autofill_graph_point_cell(
+        {"cells": {2023: None}, "db_years": cleared_db_years}, 2023
     )
     assert not _should_autofill_graph_point_cell(
         {"cells": {2023: None}, "db_years": excluded_db_years}, 2023
@@ -326,10 +336,17 @@ def test_save_graph_point_exclusion_persists_null_marker(app, monkeypatch):
     assert saved_row.is_excluded_from_calculation is True
 
 
-def test_save_graph_point_clear_deletes_saved_row(app, monkeypatch):
-    """Обычное удаление очищает запись, не помечая год исключенным."""
-    saved_row = type("Row", (), {"parameter_value": Decimal("1.2"), "modified_by": None})()
-    deleted_rows = []
+def test_save_graph_point_clear_keeps_a_null_marker(app, monkeypatch):
+    """Очищенная точка остается пустой и не становится исключенной."""
+    saved_row = type(
+        "Row",
+        (),
+        {
+            "parameter_value": Decimal("1.2"),
+            "modified_by": None,
+            "is_excluded_from_calculation": False,
+        },
+    )()
 
     monkeypatch.setattr(eis, "get_current_version", lambda: 20)
     monkeypatch.setattr(eis, "_ei_current_year_number", lambda: 2025)
@@ -376,15 +393,67 @@ def test_save_graph_point_clear_deletes_saved_row(app, monkeypatch):
     )
 
     with app.app_context():
-        monkeypatch.setattr(
-            eis.db.session, "delete", deleted_rows.append, raising=False
-        )
         with app.test_request_context():
             updated, skipped = save_electrical_intensity_from_post(form)
 
     assert updated == 1
     assert skipped == 0
-    assert deleted_rows == [saved_row]
+    assert saved_row.parameter_value is None
+    assert saved_row.is_excluded_from_calculation is False
+
+
+def test_clearing_a_computed_graph_point_saves_a_null_row(app, monkeypatch):
+    saved_rows = []
+
+    class Row:
+        parameter_value = None
+        modified_by = None
+        is_excluded_from_calculation = False
+
+    def resolve_fd_year_row(cache, version_id, fd_id, ved_id, row_kind, year, user):
+        row = Row()
+        saved_rows.append((fd_id, ved_id, row_kind, year, row))
+        return row
+
+    monkeypatch.setattr(eis, "get_current_version", lambda: 20)
+    monkeypatch.setattr(eis, "_ei_current_year_number", lambda: 2025)
+    monkeypatch.setattr(eis, "_username", lambda: "tester")
+    monkeypatch.setattr(eis, "_refdata_ved_ids", lambda version_id: frozenset({1}))
+    monkeypatch.setattr(eis, "_refdata_ved_types_for_version", lambda version_id: [])
+    monkeypatch.setattr(eis, "_preload_rf_year_row_cache", lambda version_id: {})
+    monkeypatch.setattr(eis, "_preload_fd_year_row_cache", lambda version_id: {})
+    monkeypatch.setattr(eis, "_preload_population_year_row_cache", lambda version_id: {})
+    monkeypatch.setattr(eis, "_preload_rf_coef_row", lambda version_id: None)
+    monkeypatch.setattr(eis, "_preload_fd_coef_cache", lambda version_id: {})
+    monkeypatch.setattr(eis, "_preload_population_coef_cache", lambda version_id: {})
+    monkeypatch.setattr(eis, "_preload_fd_total_k_cache", lambda version_id: {})
+    monkeypatch.setattr(eis, "_resolve_fd_year_row", resolve_fd_year_row)
+    monkeypatch.setattr(eis, "queue_electrical_intensity_cell_change", lambda *a, **k: None)
+    monkeypatch.setattr(eis, "_territory_label_for_log", lambda kind, fd_id: f"fd:{fd_id}")
+    monkeypatch.setattr(eis, "_ved_label_for_log", lambda ved_id, **kwargs: f"ved:{ved_id}")
+
+    form = ImmutableMultiDict(
+        [
+            ("territory_kind[]", "fd"),
+            ("territory_id[]", "88"),
+            ("cell_ved_id[]", "1"),
+            ("row_kind[]", "graph_point"),
+            ("cell_year[]", "2023"),
+            ("cell_value[]", ""),
+            ("cell_orig_value[]", "0.04"),
+            ("cell_gp_had_display[]", "1"),
+        ]
+    )
+
+    with app.app_context(), app.test_request_context():
+        updated, skipped = save_electrical_intensity_from_post(form)
+
+    assert (updated, skipped) == (1, 0)
+    assert len(saved_rows) == 1
+    fd_id, ved_id, row_kind, year, row = saved_rows[0]
+    assert (fd_id, ved_id, row_kind, year) == (88, 1, "graph_point", 2023)
+    assert row.parameter_value is None
+    assert row.is_excluded_from_calculation is False
 
 
 def test_save_graph_point_not_skipped_when_ved_missing_from_cache(app, monkeypatch):

@@ -400,6 +400,9 @@
         longSegEnabled
     ) {
         var boot = global.__ltEiYearSegBoot;
+        if (boot && boot.n === n && boot.forceInitialReporting === true) {
+            return { mode: "segments", reporting: true, medium: false, long: false };
+        }
         if (boot && boot.n === n) {
             try {
                 var raw = sessionStorage.getItem(STORAGE_KEY);

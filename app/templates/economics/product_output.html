@@ -88,8 +88,15 @@
         <div class="col-12 mb-2">
             <div class="collapse mt-2 power-demand-import-export-collapse" id="ltPoImportExportCollapse">
                 <div class="d-flex justify-content-between align-items-center w-100 flex-wrap gap-2">
+                    <iframe name="economics-export-frame"
+                            title="Загрузка выгрузки в Excel"
+                            class="d-none"
+                            aria-hidden="true"
+                            tabindex="-1"></iframe>
                     <form method="GET"
                           action="{{ url_for('economics_bp.product_output_export_xlsx') }}"
+                          target="economics-export-frame"
+                          data-no-preloader
                           class="d-inline m-0">
                         {% for key, values in request.args.lists() %}
                             {% for value in values %}

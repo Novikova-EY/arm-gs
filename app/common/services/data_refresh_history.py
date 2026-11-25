@@ -335,10 +335,28 @@ def capture_history(module):
     return {"historyCursor": cursor, **page_context}
 
 
+def history_revision():
+    """Возвращает общий курсор журнала, используемый только для сравнения версии страницы."""
+    if not _enabled():
+        return 0
+    try:
+        with db.engine.connect() as connection:
+            return connection.execute(
+                select(DataRefreshState.__table__.c.revision)
+            ).scalar_one()
+    except SQLAlchemyError:
+        current_app.logger.exception("Cannot read data refresh revision")
+        return 0
+
+
 def _scope(module, version):
     table = DataRefreshEvent.__table__
+    if module == "generation":
+        module_changed = table.c.source == module
+    else:
+        module_changed = table.c[module].is_(True)
     return (
-        table.c[module].is_(True), table.c.scope_known.is_(True),
+        module_changed, table.c.scope_known.is_(True),
         table.c.database_version_id.is_not(None), table.c.database_version_id == version,
     )
 

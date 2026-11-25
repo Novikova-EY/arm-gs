@@ -5,34 +5,55 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync('app/static/js/rational_structure/technical_characteristics.js', 'utf8');
 
+function flushPromises() {
+    return new Promise((resolve) => setImmediate(resolve));
+}
+
 function element(properties = {}) {
     const handlers = {};
     return Object.assign({
-        dataset: {}, value: '', disabled: false,
+        dataset: {}, value: '', disabled: false, children: [], style: {},
         classList: { add() {}, remove() {} },
         addEventListener(event, handler) { handlers[event] = handler; },
-        emit(event) { return handlers[event]?.call(this, { preventDefault() {} }); },
+        append(...children) { this.children.push(...children); },
+        setAttribute() {},
+        matches(selector) { return selector === "input[name='technical_inspection_code']"; },
+        emit(event, target = this) { return handlers[event]?.call(this, { preventDefault() {}, target }); },
     }, properties);
 }
 
 function fixture({ card = false, importPage = false, fail = false, pgu = false, htmlStatus = null, redirected = false } = {}) {
-    const input = card ? element({ value: 'old-001', dataset: { machineId: '7', saveUrl: '/save' } }) : null;
+    const input = card ? element({ value: 'old-001', dataset: {} }) : null;
     if (pgu && input) {
         delete input.dataset.machineId;
         input.dataset.pguMachineId = '161';
     }
+    const list = { replaceChildren() {}, append(row) {
+        const renderedInput = row.children[0];
+        input.value = renderedInput.value;
+        input.dataset.original = renderedInput.value;
+    } };
+    const editor = card ? element({
+        dataset: { machineId: pgu ? '' : '7', pguMachineId: pgu ? '161' : '', saveUrl: '/save' },
+        querySelectorAll(selector) { return selector === 'input, button' ? [input] : [input]; },
+        querySelector() { return list; },
+    }) : null;
+    if (card) input.emit = (event) => editor.emit(event, input);
     const year = element({ value: '2024' });
     const hiddenYear = element();
     let submitted = false;
-    const form = importPage ? element({ requestSubmit() { submitted = true; } }) : null;
+    const form = importPage ? element({ action: '/rational_structure/technical_characteristics/import', requestSubmit() { submitted = true; } }) : null;
     const button = element();
     const file = element({ files: ['data.xlsx'], click() {} });
     const calls = [];
     const alerts = [];
     let ready;
+    let assignedUrl = null;
     const context = {
+        FormData: class { constructor(form) { this.form = form; } },
         document: {
             addEventListener(event, handler) { assert.equal(event, 'DOMContentLoaded'); ready = handler; },
+            createElement() { return element(); },
             getElementById(id) {
                 return { 'rs-year': year, rsImportForm: form, 'rs-import-year': hiddenYear,
                     'rs-import-button': button, 'rs-file': file }[id] || null;
@@ -42,10 +63,26 @@ function fixture({ card = false, importPage = false, fail = false, pgu = false, 
                 if (selector === 'meta[name="csrf-token"]') return { content: 'csrf' };
                 return null;
             },
-            querySelectorAll() { return [{}]; },
+            querySelectorAll(selector) { return selector === '.technical-inspection-codes-editor' ? (editor ? [editor] : []) : [{}]; },
         },
-        window: { alert(message) { alerts.push(message); } },
+        window: {
+            alert(message) { alerts.push(message); },
+            setTimeout(callback) { callback(); },
+            location: { assign(url) { assignedUrl = url; } },
+        },
         fetch: async (url, options) => {
+            if (importPage) {
+                calls.push({ url, options });
+                return url.endsWith('/import') ? {
+                    ok: true, status: 202, redirected: false,
+                    headers: { get: () => 'application/json' },
+                    json: async () => ({ job_id: 'job-1' }),
+                } : {
+                    ok: true, status: 200, redirected: false,
+                    headers: { get: () => 'application/json' },
+                    json: async () => ({ status: 'completed', redirect_url: '/technical_characteristics?year=2023' }),
+                };
+            }
             const body = JSON.parse(options.body);
             calls.push({ url, options, body });
             return {
@@ -55,7 +92,7 @@ function fixture({ card = false, importPage = false, fail = false, pgu = false, 
                 json: async () => {
                     assert.equal(htmlStatus, null, 'HTML must not be parsed as JSON');
                     return fail ? { ok: false, error: 'Ошибка' } :
-                        { ok: true, equipment_code: body.equipment_code };
+                        { ok: true, equipment_codes: body.equipment_codes };
                 },
             };
         },
@@ -64,8 +101,8 @@ function fixture({ card = false, importPage = false, fail = false, pgu = false, 
     // Bootstrap is loaded after the content block, before DOMContentLoaded.
     context.bootstrap = { Tooltip: function () {} };
     ready();
-    return { input, year, hiddenYear, form, button, file, calls, alerts,
-        submitted: () => submitted };
+    return { input, editor, year, hiddenYear, form, button, file, calls, alerts,
+        submitted: () => submitted, assignedUrl: () => assignedUrl };
 }
 
 test('machine card sends previous code and updates it after a successful save', async () => {
@@ -73,14 +110,16 @@ test('machine card sends previous code and updates it after a successful save', 
     assert.equal(ui.input.dataset.original, 'old-001');
     ui.input.value = 'new-002';
     await ui.input.emit('change');
+    await flushPromises();
     assert.equal(ui.calls.length, 1);
     assert.deepEqual(ui.calls[0].body, {
-        machine_id: '7', pgu_machine_id: null, equipment_code: 'new-002', previous_code: 'old-001',
+        machine_id: '7', pgu_machine_id: null, equipment_codes: ['new-002'],
     });
     assert.equal(ui.calls[0].options.headers['X-CSRFToken'], 'csrf');
     assert.equal(ui.input.dataset.original, 'new-002');
     assert.equal(ui.input.disabled, false);
     await ui.input.emit('change');
+    await flushPromises();
     assert.equal(ui.calls.length, 1);
 });
 
@@ -88,6 +127,7 @@ test('machine card restores the saved code after a failed request', async () => 
     const ui = fixture({ card: true, fail: true });
     ui.input.value = 'bad-code';
     await ui.input.emit('change');
+    await flushPromises();
     assert.equal(ui.input.value, 'old-001');
     assert.equal(ui.input.dataset.original, 'old-001');
     assert.equal(ui.input.disabled, false);
@@ -98,8 +138,9 @@ test('PGU card sends the component ID as provided by the HTML dataset', async ()
     const ui = fixture({ card: true, pgu: true });
     ui.input.value = 'new-002';
     await ui.input.emit('change');
+    await flushPromises();
     assert.deepEqual(ui.calls[0].body, {
-        machine_id: null, pgu_machine_id: '161', equipment_code: 'new-002', previous_code: 'old-001',
+        machine_id: null, pgu_machine_id: '161', equipment_codes: ['new-002'],
     });
     assert.equal(ui.input.value, 'new-002');
     assert.equal(ui.input.disabled, false);
@@ -111,6 +152,7 @@ for (const status of [403, 404, 500, 502]) {
         const ui = fixture({ card: true, htmlStatus: status });
         ui.input.value = 'new-002';
         await ui.input.emit('change');
+        await flushPromises();
         assert.equal(ui.input.value, 'old-001');
         assert.equal(ui.input.dataset.original, 'old-001');
         assert.equal(ui.input.disabled, false);
@@ -124,13 +166,14 @@ for (const options of [{ htmlStatus: 200, redirected: true }, { htmlStatus: 401 
         const ui = fixture({ card: true, ...options });
         ui.input.value = 'new-002';
         await ui.input.emit('change');
+        await flushPromises();
         assert.equal(ui.input.value, 'old-001');
         assert.equal(ui.input.disabled, false);
         assert.deepEqual(ui.alerts, ['Сессия истекла. Обновите страницу и войдите снова.']);
     });
 }
 
-test('import keeps the year only as a return filter and submits the selected file', () => {
+test('import keeps the year only as a return filter and tracks the background job', async () => {
     const ui = fixture({ importPage: true });
     assert.equal(ui.hiddenYear.value, '2024');
     ui.year.value = '2023';
@@ -138,6 +181,9 @@ test('import keeps the year only as a return filter and submits the selected fil
     assert.equal(ui.hiddenYear.value, '2023');
     ui.file.emit('change');
     assert.equal(ui.submitted(), true);
-    ui.form.emit('submit');
+    await ui.form.emit('submit');
     assert.equal(ui.button.disabled, true);
+    assert.equal(ui.calls.length, 2);
+    assert.equal(ui.calls[0].options.headers['X-Requested-With'], 'XMLHttpRequest');
+    assert.equal(ui.assignedUrl(), '/technical_characteristics?year=2023');
 });

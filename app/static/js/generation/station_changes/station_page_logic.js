@@ -273,19 +273,6 @@ document.addEventListener("DOMContentLoaded", () => {
         toggle.addEventListener('change', updateUrl);
     }
 
-    // === 6c. Режим факт / план (changes_mode)
-    function setupChangesModeButtons() {
-        document.querySelectorAll('[data-changes-mode]').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                const mode = btn.getAttribute('data-changes-mode') || 'plan';
-                const url = new URL(window.location.href);
-                url.searchParams.set('changes_mode', mode);
-                url.searchParams.set('page', '1');
-                window.location.href = url.toString();
-            });
-        });
-    }
-
     // === 6d. Пересечение годовых фильтров при смене Год начала/конца
     window.updateHiddenFields = function updateHiddenFields() {
         const form = document.getElementById('yearForm');
@@ -335,5 +322,4 @@ document.addEventListener("DOMContentLoaded", () => {
     setupPerPageToggle();
     setupRoundingDigits();
     setupShowTotalsToggle();
-    setupChangesModeButtons();
 });

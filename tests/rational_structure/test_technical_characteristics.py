@@ -16,7 +16,7 @@ for module in ("electrical_intensity", "economics", "energy_consumption", "energ
     import_module(f"app.{module}.models")
 
 from app.common.models.database_version_model import DatabaseVersion
-from app.extensions import db
+from app.extensions import cache, db
 from app.generation.models.machine.machine_model import Machine
 from app.generation.models.machine.machine_name_model import MachineName
 from app.generation.models.machine.machine_power_model import MachinePower
@@ -157,6 +157,7 @@ def database(monkeypatch):
     })
     monkeypatch.setattr(db, "session", REAL_SESSION)
     db.init_app(app)
+    cache.init_app(app, config={"CACHE_TYPE": "SimpleCache"})
     with app.app_context():
         for model in (DatabaseVersion, Year, GenCompany, Station, Machine, MachineName, MachinePower,
                       PGUMachine, PGUMachineName, PGUMachinePower, Turbine, TechnicalInspectionCode):
@@ -331,6 +332,100 @@ def test_http_page_renders_combined_table(http_client):
     assert 'Загрузить Excel' not in import_form
 
 
+def test_http_technical_characteristics_hub_shows_report_links(http_client):
+    client, _ = http_client
+    response = client.get("/rational_structure/technical_characteristics/hub")
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert "Технические характеристики энергооборудования" in html
+    assert "Отчетные данные" in html
+    assert 'href="/rational_structure/technical_characteristics"' in html
+    assert 'href="/rational_structure/technical_characteristics/hydro"' in html
+    assert 'href="/rational_structure/technical_characteristics/boilers/energy"' in html
+    assert 'href="/rational_structure/technical_characteristics/boilers/water"' in html
+
+
+def test_equipment_brand_links_to_machine_and_pgu_cards(http_client, monkeypatch):
+    monkeypatch.setattr(
+        "app.rational_structure.services.technical_characteristic_page_services.station_head_group_ids",
+        lambda rows, version_id: {},
+    )
+    client, _ = http_client
+    import_technical_characteristics(workbook_bytes(), 1, "tester", report_year=2023)
+    station_id, machine_id, pgu_machine_id = 301, 401, 501
+    db.session.execute(Station.__table__.insert().values(
+        id=station_id,
+        name="Тестовая станция",
+        database_version_id=1,
+        external_code="00000000-0000-0000-0000-000000000001",
+    ))
+    db.session.execute(Machine.__table__.insert().values(
+        id=machine_id,
+        id_station=station_id,
+        machine_number="1",
+        machine_name="Агрегат",
+        database_version_id=1,
+        external_code="00000000-0000-0000-0000-000000000002",
+    ))
+    db.session.execute(PGUMachine.__table__.insert().values(
+        id=pgu_machine_id,
+        id_parent_machine=machine_id,
+        machine_number="1.1",
+        machine_name="Часть ПГУ",
+        database_version_id=1,
+    ))
+    rows = list(db.session.scalars(select(Turbine).where(Turbine.database_version_id == 1)))
+    steam = next(row for row in rows if row.turbine_type == "steam")
+    gas = next(row for row in rows if row.turbine_type == "gas")
+    steam.equipment_brand = "Паровой агрегат"
+    steam.machine_id = machine_id
+    steam.match_status = "matched"
+    steam.match_details = {}
+    gas.equipment_brand = "Часть ПГУ"
+    gas.machine_id = machine_id
+    gas.pgu_machine_id = pgu_machine_id
+    gas.match_status = "matched"
+    gas.match_details = {}
+    db.session.commit()
+
+    response = client.get("/rational_structure/technical_characteristics", query_string={"year": 2023})
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert f'href="/stations/{station_id}/machines/{machine_id}"' in html
+    assert f'href="/stations/{station_id}/machines/{machine_id}/parts/{pgu_machine_id}"' in html
+
+
+@pytest.mark.parametrize("section", ["", "/hydro", "/boilers/energy", "/boilers/water"])
+@pytest.mark.parametrize("match_status", ["matched", "partial", "ambiguous", "unmatched", "not_checked"])
+def test_http_page_marks_only_current_navigation_and_selected_controls(http_client, section, match_status):
+    client, _ = http_client
+    path = "/rational_structure/technical_characteristics" + section
+    response = client.get(path, query_string={
+        "year": 2023, "rounding_digits": 2, "per_page": "50",
+        "equipment_type": "gas" if not section else "", "match_status": match_status,
+    })
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    navigation = re.search(r'<nav\b[^>]*class="[^"]*rs-page-nav"[^>]*>.*?</nav>', html, re.S).group()
+    current_links = re.findall(r'<a\b[^>]*aria-current="page"[^>]*>', navigation, re.S)
+    assert len(current_links) == 1
+    href = unescape(re.search(r'href="([^"]+)"', current_links[0]).group(1))
+    assert urlsplit(href).path == path
+
+    controls = {"rs-year": "2023", "rs-rounding": "2", "rs-per-page": "50"}
+    if section == "/hydro":
+        controls["rs-match-status"] = match_status
+    elif not section:
+        type_links = re.findall(r'<a\b[^>]*aria-current="page"[^>]*>', html, re.S)
+        assert len(type_links) == 2
+        href = unescape(re.search(r'href="([^"]+)"', type_links[1]).group(1))
+        assert parse_qs(urlsplit(href).query)["equipment_type"] == ["gas"]
+    for control_id, expected in controls.items():
+        select_html = re.search(rf'<select\b[^>]*id="{control_id}"[^>]*>.*?</select>', html, re.S).group()
+        selected_values = re.findall(r'<option\b[^>]*value="([^"]*)"[^>]*\bselected\b', select_html)
+        assert selected_values == [expected], control_id
+
+
 def test_http_upload_requires_admin(http_client):
     client, user = http_client
     user.has_admin = False
@@ -346,6 +441,34 @@ def test_http_upload_requires_csrf(http_client):
     })
     assert response.status_code == 302
     assert list(db.session.scalars(select(Turbine))) == []
+
+
+def test_async_http_upload_returns_job_and_flashes_result_when_finished(http_client, csrf_token, monkeypatch):
+    from app.rational_structure.services import technical_characteristic_import_jobs as jobs
+
+    monkeypatch.setattr(jobs._import_executor, "submit", lambda task: task())
+    monkeypatch.setattr(jobs, "import_technical_characteristics", lambda *args: {
+        "created": 2, "updated": 1, "steam": 1, "gas": 2,
+        "hydro": 0, "boiler_energy": 0, "boiler_water": 0,
+    })
+    client, _ = http_client
+    response = client.post(
+        "/rational_structure/technical_characteristics/import",
+        data={"csrf_token": csrf_token, "year": "2024", "file": (BytesIO(workbook_bytes()), "data.xlsx")},
+        headers={"X-Requested-With": "XMLHttpRequest"},
+    )
+    assert response.status_code == 202
+    job_id = response.json["job_id"]
+
+    status = client.get(f"/rational_structure/technical_characteristics/import/{job_id}")
+    assert status.status_code == 200
+    assert status.json == {
+        "status": "completed",
+        "redirect_url": "/rational_structure/technical_characteristics?year=2024",
+    }
+    with client.session_transaction() as session:
+        assert any(category == "success" and "Добавлено: 2, обновлено: 1" in message
+                   for category, message in session["_flashes"])
 
 
 def test_database_failure_rolls_back(database, monkeypatch):

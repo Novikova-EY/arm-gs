@@ -8,10 +8,12 @@
 
         <form method="GET" action="{{ _filters_action }}" class="d-flex flex-nowrap align-items-center w-100 gap-1">
             <!-- Вставляем скрытые input'ы, чтобы передавать уже выбранные фильтры -->
-            {% for key, value in request.args.items() %}
-                {% if key not in ["energy_system_type_filter", "union_energy_system_filter", "regional_energy_system_filter", "federal_district_filter", "regional_district_filter", "gen_company_filter", "station_name_filter", "external_code_filter", "ved_filter"]
+            {% for key, values in request.args.lists() %}
+                {% if key not in ["energy_system_type_filter", "union_energy_system_filter", "regional_energy_system_filter", "energy_zone_number_filter", "federal_district_filter", "regional_district_filter", "gen_company_filter", "station_name_filter", "external_code_filter", "ved_filter"]
                       and key not in (station_filters_hidden_skip_keys|default([])) %}
+                    {% for value in values %}
                     <input type="hidden" name="{{ key }}" value="{{ value }}">
+                    {% endfor %}
                 {% endif %}
             {% endfor %}
 
@@ -33,6 +35,20 @@
                 </select>
             </div>
     
+            <!-- № ЭЗ -->
+            <div class="filter-item" style="width: 10%;">
+                <select id="energy_zone_number_filter" name="energy_zone_number_filter" class="form-select select2"
+                        multiple data-placeholder="№ ЭЗ" title="№ ЭЗ">
+                    <option value=""></option>
+                    {% for number in energy_zone_number_list|default([]) %}
+                        <option value="{{ number }}"
+                            {% if number|string in (energy_zone_number_filter|default([]))|map('string') %}selected{% endif %}>
+                            {{ number }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
             <!-- ОЭС -->
             <div class="filter-item" style="width: {% if show_ved_filter|default(false) %}11%{% else %}15%{% endif %};">
                 <select id="union_energy_system" name="union_energy_system_filter" class="form-select select2" multiple>

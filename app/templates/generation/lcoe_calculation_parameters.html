@@ -1,0 +1,126 @@
+{% extends 'base.html' %}
+
+{% block title %}Исходные параметры для расчета{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/generation/lcoe_calculation_parameters.css') }}?v=22">
+<script src="{{ url_for('static', filename='js/generation/lcoe_calculation_parameters.js') }}?v=21" defer></script>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 lcoe-parameters-heading">
+        <span aria-hidden="true"></span>
+        <h1 class="text-center flex-grow-1 mb-0">Исходные параметры для расчета</h1>
+        <a href="{{ url_for('generation_bp.generation_start') }}" class="btn btn-secondary">Модуль «Генерация»</a>
+    </div>
+
+    <div id="lcoe-parameters-root"
+         data-save-url="{{ url_for('generation_bp.lcoe_calculation_parameters') }}"
+         data-csrf-token="{{ csrf_token }}">
+        <div class="table-responsive page-table-scroll lcoe-parameters-scroll">
+            <table id="lcoe-calculation-parameters-table" class="table table-hover table-striped table-bordered align-middle">
+                <thead>
+                    <tr class="text-center align-middle lcoe-parameter-equipment-row">
+                        <th scope="col" class="lcoe-parameter-indicator">
+                            <span class="lcoe-parameter-heading-label">Показатель</span>
+                            <div class="lcoe-parameter-filter-controls">
+                                <button type="button" class="btn btn-sm btn-outline-secondary lcoe-parameter-filter-button" hidden
+                                        data-filter-button="rows" aria-label="Фильтр по строкам" aria-expanded="false">
+                                    <i class="bi bi-funnel" aria-hidden="true"></i>
+                                    <span>Все строки</span>
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary lcoe-parameter-filter-button" hidden
+                                        data-filter-button="columns" aria-label="Фильтр по столбцам" aria-expanded="false">
+                                    <i class="bi bi-funnel" aria-hidden="true"></i>
+                                    <span>Все столбцы</span>
+                                </button>
+                            </div>
+                        </th>
+                        <th scope="col" class="lcoe-parameter-unit">Ед. изм.</th>
+                        {% for column in parameters.columns %}
+                        <th scope="col" class="lcoe-parameter-value-heading lcoe-availability-{{ column.availability }}"
+                            data-column-index="{{ loop.index0 }}"
+                            data-filter-text="{{ column.label }} {{ column.category }} {{ column.get('equipment_label', '') }} {{ column.get('fuel_label', '') }}"
+                            title="{{ column.availability_label }}">
+                            {{ column.label if column.category == 'АЭС' else column.get('equipment_label', column.label) }}
+                            {% if column.category != 'ТЭС' and column.get('group_columns') and column.group_columns|length > 1 %}
+                            <small class="lcoe-merged-group-label">{{ column.group_columns|map(attribute='equipment_label')|join(' + ') }}</small>
+                            {% endif %}
+                            {% if column.get('fuel_label') %}<span class="lcoe-fuel-label">{{ column.fuel_label }}</span>{% endif %}
+                        </th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in parameters.rows %}
+                    {% if row.type == 'section' %}
+                    <tr class="lcoe-parameter-section lcoe-scenario-{{ row.scenario }}">
+                        <th colspan="{{ 2 + parameters.columns|length }}">
+                            {% if row.get('collapsible') %}
+                            <button class="lcoe-parameter-group-toggle" type="button"
+                                    data-group-id="{{ row.group_id }}"
+                                    data-group-label="{{ row.indicator }}"
+                                    aria-expanded="false"
+                                    aria-label="Раскрыть строки: {{ row.indicator }}">+</button>
+                            {% endif %}
+                            {{ row.indicator }}
+                        </th>
+                    </tr>
+                    {% else %}
+                    <tr data-source-row="{{ row.key }}" class="lcoe-scenario-{{ row.scenario }}"
+                        {% if row.get('collapse_group') %}data-collapse-group="{{ row.collapse_group }}" hidden{% endif %}>
+                        <td class="lcoe-parameter-indicator-cell{% if row.key in ['1011', '1012', '1013'] %} lcoe-parameter-indicator-detail{% endif %}">
+                            {{ row.indicator }}
+                            {% if row.source_rows and ('1039' in row.source_rows.values() or '2055' in row.source_rows.values()) %}
+                            <button type="button" class="btn btn-link p-0 border-0 bi bi-info-circle text-primary lcoe-parameter-formula-info"
+                                    title="Удельные затраты на модернизацию (продление ресурса) = удельные капиталовложения × 0,6."
+                                    aria-label="Формула расчета удельных затрат на модернизацию"></button>
+                            {% endif %}
+                        </td>
+                        <td class="lcoe-parameter-unit-cell">{{ row.unit }}</td>
+                        {% for column in parameters.columns %}
+                        {% set source_row = row.get('source_rows', {}).get(column.availability) %}
+                        {% if source_row is none and column.availability == row.scenario %}
+                        {% set source_row = row.key %}
+                        {% endif %}
+                        {% if source_row is not none %}
+                        {% set equipment_columns = column.get('group_columns', [column]) %}
+                        {% set input_column = equipment_columns[0] %}
+                        {% set derived_capital_row = '1023' if source_row == '1039' else ('2049' if source_row == '2055' else '') %}
+                        <td class="lcoe-parameter-editable-cell lcoe-availability-{{ column.availability }}"
+                            data-column-index="{{ loop.index0 }}">
+                            <input class="form-control lcoe-parameter-input"
+                                   type="text"
+                                   aria-label="{{ row.indicator or row.unit }} – {{ column.label }}"
+                                   data-source-row="{{ source_row }}"
+                                   {% if derived_capital_row %}data-derived-from-row="{{ derived_capital_row }}" readonly{% endif %}
+                                   data-source-column="{{ input_column.get('group_id', input_column.key) }}"
+                                   data-source-columns="{{ equipment_columns|map(attribute='group_id')|join(',') }}"
+                                   data-energy-zone-id="{{ input_column.get('energy_zone_id', '') }}"
+                                   data-power-range="{{ input_column.get('power_range', '') }}"
+                                   data-initial="{{ row['display_values'].get(column.key, row['display_values'].get(input_column.key, '')) }}"
+                                   data-raw-value="{{ row.get('source_values', {}).get(column.key, row.get('source_values', {}).get(input_column.key, '')) }}"
+                                   value="{{ row['display_values'].get(column.key, row['display_values'].get(input_column.key, '')) }}"
+                                   maxlength="2000">
+                        </td>
+                        {% else %}
+                        <td class="lcoe-parameter-not-applicable lcoe-availability-{{ column.availability }}"
+                            data-column-index="{{ loop.index0 }}" aria-hidden="true"></td>
+                        {% endif %}
+                        {% endfor %}
+                    </tr>
+                    {% endif %}
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="lcoe-parameters-scrollbar" role="region" tabindex="0"
+             aria-label="Горизонтальная прокрутка таблицы" aria-controls="lcoe-calculation-parameters-table" hidden>
+            <div class="lcoe-parameters-scrollbar-spacer" aria-hidden="true"></div>
+        </div>
+        <div class="small text-muted mt-2" id="lcoe-parameters-status" role="status" aria-live="polite"></div>
+        {% for footnote in parameters.footnotes %}<p class="small text-muted mt-2 mb-0">{{ footnote }}</p>{% endfor %}
+    </div>
+</div>
+{% endblock %}

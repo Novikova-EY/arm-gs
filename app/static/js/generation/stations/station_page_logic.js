@@ -66,6 +66,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const instantApplyCheckboxFilters = [
             'station_type_filter',
             'tes_type_filter',
+            'ved_type_filter',
             'tes_machine_type_filter',
             'fuel_type_filter',
             'relabing_outcome_filter',
@@ -273,7 +274,9 @@ document.addEventListener("DOMContentLoaded", () => {
                 const baseRowsAttr = td.getAttribute('data-machine-base-rowspan');
                 const baseRows = parseInt(baseRowsAttr || '', 10);
                 if (Number.isFinite(baseRows) && baseRows > 0) {
-                    const extras = aggregatorRows - 1;
+                    const extras = td.getAttribute('data-rowspan-no-power-extras') === 'true'
+                        ? 0
+                        : aggregatorRows - 1;
                     td.setAttribute('rowspan', String(baseRows + extras));
                 } else {
                     td.setAttribute('rowspan', String(aggregatorRows));
@@ -286,12 +289,20 @@ document.addEventListener("DOMContentLoaded", () => {
             const rowMultiplier = aggregatorRows; // 1..3
             document.querySelectorAll('.fuel-cell').forEach(cell => {
                 const baseRows = parseInt(cell.getAttribute('data-base-rowspan') || '1', 10) || 1;
+                const extraRowMachineCount = parseInt(
+                    cell.getAttribute('data-extra-row-machine-count') || '',
+                    10,
+                );
                 const groupCount = parseInt(cell.getAttribute('data-group-machine-count') || '', 10);
                 const fuelCount = parseInt(cell.getAttribute('data-fuel-machine-count') || '', 10);
-                const machinesCount = Number.isFinite(groupCount) ? groupCount
+                const machinesCount = Number.isFinite(extraRowMachineCount)
+                    ? extraRowMachineCount
+                    : Number.isFinite(groupCount) ? groupCount
                     : Number.isFinite(fuelCount) ? fuelCount
                     : 1;
-                const extras = rowMultiplier - 1;
+                const extras = cell.getAttribute('data-rowspan-no-power-extras') === 'true'
+                    ? 0
+                    : rowMultiplier - 1;
                 const newRowspan = baseRows + machinesCount * extras;
                 cell.setAttribute('rowspan', String(newRowspan));
                 showEl(cell);
@@ -531,64 +542,50 @@ document.addEventListener("DOMContentLoaded", () => {
                 params.set('show_totals', showTotalsCheckbox.checked ? '1' : '0');
             }
             
-            // Формируем URL для экспорта
-            const exportUrl = '/generation/stations/export_station_full?' + params.toString();
-            
-            console.log('[EXPORT] Начало экспорта станций');
-            console.log('[EXPORT] URL:', exportUrl);
-            
-            // Пробуем использовать fetch для лучшей обработки ошибок
-            fetch(exportUrl, {
+            // Формируем URL для асинхронного экспорта с текущими параметрами
+            const exportUrl = new URL('/generation/stations/export_station_full', window.location.origin);
+            params.set('async_export', '1');
+            exportUrl.search = params.toString();
+
+            console.log('[EXPORT] Запуск фонового экспорта станций');
+            fetch(exportUrl.toString(), {
                 method: 'GET',
                 credentials: 'same-origin'
             })
-            .then(response => {
-                console.log('[EXPORT] Ответ получен, статус:', response.status);
-                
-                if (!response.ok) {
-                    // Если ошибка, пытаемся получить текст ошибки
-                    return response.text().then(text => {
-                        console.error('[EXPORT] Ошибка сервера:', text);
-                        throw new Error(`Ошибка сервера (${response.status}): ${text.substring(0, 200)}`);
-                    });
+            .then(async response => {
+                const payload = await response.json();
+                if (!response.ok || !payload.ok) {
+                    throw new Error(payload.error || `Ошибка сервера (${response.status})`);
                 }
-                
-                // Проверяем тип контента
-                const contentType = response.headers.get('content-type');
-                console.log('[EXPORT] Content-Type:', contentType);
-                
-                if (contentType && contentType.includes('application/vnd.openxmlformats')) {
-                    // Это Excel файл, скачиваем его
-                    return response.blob().then(blob => {
-                        const url = window.URL.createObjectURL(blob);
-                        const a = document.createElement('a');
-                        a.href = url;
-                        a.download = `stations_export_${new Date().toISOString().slice(0, 10)}.xlsx`;
-                        document.body.appendChild(a);
-                        a.click();
-                        window.URL.revokeObjectURL(url);
-                        document.body.removeChild(a);
-                        console.log('[EXPORT] Файл успешно скачан');
+                return payload;
+            })
+            .then(async payload => {
+                let pollDelay = 1500;
+                while (true) {
+                    await new Promise(resolve => window.setTimeout(resolve, pollDelay));
+                    const statusResponse = await fetch(payload.status_url, {
+                        method: 'GET',
+                        credentials: 'same-origin'
                     });
-                } else {
-                    // Возможно, это редирект с сообщением об ошибке
-                    return response.text().then(text => {
-                        console.warn('[EXPORT] Неожиданный тип ответа:', contentType);
-                        // Пробуем открыть как HTML (может быть страница с ошибкой)
-                        const newWindow = window.open();
-                        if (newWindow) {
-                            newWindow.document.write(text);
-                        }
-                        throw new Error('Получен неожиданный тип ответа от сервера');
-                    });
+                    const status = await statusResponse.json();
+                    if (!statusResponse.ok || !status.ok) {
+                        throw new Error(status.error || `Ошибка проверки экспорта (${statusResponse.status})`);
+                    }
+                    if (status.status === 'done') {
+                        window.location.assign(status.download_url);
+                        return;
+                    }
+                    if (status.status !== 'running') {
+                        throw new Error('Неизвестный статус экспорта.');
+                    }
+                    pollDelay = Math.min(Math.round(pollDelay * 1.5), 10000);
                 }
             })
             .catch(error => {
                 console.error('[EXPORT] Ошибка при экспорте:', error);
-                alert('Ошибка при экспорте данных: ' + error.message + '\n\nПроверьте консоль браузера (F12) для подробностей.');
+                alert('Не удалось выгрузить Excel: ' + error.message);
             })
             .finally(() => {
-                // Возвращаем состояние кнопки
                 this.innerHTML = originalText;
                 this.disabled = false;
             });
@@ -610,20 +607,51 @@ document.addEventListener("DOMContentLoaded", () => {
             this.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status"></span>Экспорт...';
             this.disabled = true;
             
-            // Собираем URL из формы (action + все hidden поля)
-            const formAction = exportSiprForm.action;
-            const formData = new FormData(exportSiprForm);
-            const params = new URLSearchParams(formData);
-            const exportUrl = formAction + '?' + params.toString();
-            
-            // Открываем в новой вкладке - файл скачается, страница не зависнет
-            window.open(exportUrl, '_blank');
-            
-            // Возвращаем состояние кнопки
-            setTimeout(() => {
+            const exportUrl = new URL(exportSiprForm.action);
+            exportUrl.search = window.location.search;
+            exportUrl.searchParams.set('async_export', '1');
+
+            fetch(exportUrl.toString(), {
+                method: 'GET',
+                credentials: 'same-origin'
+            })
+            .then(async response => {
+                const payload = await response.json();
+                if (!response.ok || !payload.ok) {
+                    throw new Error(payload.error || `Ошибка сервера (${response.status})`);
+                }
+                return payload;
+            })
+            .then(async payload => {
+                let pollDelay = 1500;
+                while (true) {
+                    await new Promise(resolve => window.setTimeout(resolve, pollDelay));
+                    const statusResponse = await fetch(payload.status_url, {
+                        method: 'GET',
+                        credentials: 'same-origin'
+                    });
+                    const status = await statusResponse.json();
+                    if (!statusResponse.ok || !status.ok) {
+                        throw new Error(status.error || `Ошибка проверки экспорта (${statusResponse.status})`);
+                    }
+                    if (status.status === 'done') {
+                        window.location.assign(status.download_url);
+                        return;
+                    }
+                    if (status.status !== 'running') {
+                        throw new Error('Неизвестный статус экспорта.');
+                    }
+                    pollDelay = Math.min(Math.round(pollDelay * 1.5), 10000);
+                }
+            })
+            .catch(error => {
+                console.error('[EXPORT] Ошибка при экспорте Приложения А:', error);
+                alert('Не удалось выгрузить Приложение А: ' + error.message);
+            })
+            .finally(() => {
                 this.innerHTML = originalText;
                 this.disabled = false;
-            }, 500);
+            });
         });
     }
 
@@ -645,6 +673,22 @@ document.addEventListener("DOMContentLoaded", () => {
     );
     setupDropdownCheckboxFilters();
     setupDateFilterDropdowns();
+
+    const vedMismatchToggle = document.getElementById('ved-tes-mismatch-toggle');
+    if (vedMismatchToggle) {
+        vedMismatchToggle.addEventListener('click', () => {
+            const url = new URL(window.location.href);
+            const isActive = vedMismatchToggle.getAttribute('aria-pressed') === 'true';
+            if (isActive) {
+                url.searchParams.delete('ved_tes_mismatch');
+            } else {
+                url.searchParams.set('ved_tes_mismatch', '1');
+            }
+            url.searchParams.delete('page');
+            vedMismatchToggle.setAttribute('aria-pressed', String(!isActive));
+            window.location.assign(`${url.pathname}${url.search}${url.hash}`);
+        });
+    }
     setupMachinePowerRows();
     setupPerPageToggle();
     setupHideAggregatesToggle();

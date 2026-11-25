@@ -41,15 +41,15 @@ from app.electrical_intensity.services.electrical_intensity_constants import (
 
 
 
-def _parse_period_flag_default_true(param: str) -> bool:
+def _parse_period_flag_default_false(param: str) -> bool:
 
-    """Флаг периода на электроемкости: включен, если параметр отсутствует или равен 1."""
+    """Флаг периода включен только при явном положительном значении."""
 
     raw = request.args.get(param)
 
     if raw is None or str(raw).strip() == "":
 
-        return True
+        return False
 
     return str(raw).strip().lower() in ("1", "true", "yes", "on")
 
@@ -59,16 +59,14 @@ def _parse_period_flag_default_true(param: str) -> bool:
 
 def parse_electrical_intensity_include_medium_years() -> bool:
 
-    return _parse_period_flag_default_true("pd_medium")
-
+    return _parse_period_flag_default_false("pd_medium")
 
 
 
 
 def parse_electrical_intensity_include_long_years() -> bool:
 
-    return _parse_period_flag_default_true("pd_long")
-
+    return _parse_period_flag_default_false("pd_long")
 
 
 
@@ -150,6 +148,33 @@ def parse_electrical_intensity_ved_filters() -> tuple[frozenset[int], bool]:
         except (TypeError, ValueError):
             continue
     return frozenset(ids), include_population
+
+
+def configure_electrical_intensity_initial_view(
+    page_kwargs: dict,
+    *,
+    has_explicit_year_selection: bool,
+) -> tuple[int, ...] | None:
+    """Для первого открытия показать отчетный период, сохранив все годы для расчета."""
+    if has_explicit_year_selection:
+        return None
+
+    base_year = page_kwargs["coeff_base_year"]
+    first_reporting_year = base_year - 9
+    reporting_years = tuple(
+        year
+        for year in page_kwargs["display_years"]
+        if first_reporting_year <= year <= base_year
+    )
+    if not reporting_years:
+        return None
+
+    page_kwargs["start_year"] = first_reporting_year
+    page_kwargs["end_year"] = base_year
+    page_kwargs["summary_include_medium_years"] = False
+    page_kwargs["summary_include_long_years"] = False
+    page_kwargs["lt_ei_initial_visible_years"] = frozenset(reporting_years)
+    return reporting_years
 
 
 def parse_electrical_intensity_page_kwargs(

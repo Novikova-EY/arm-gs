@@ -21,3 +21,4 @@ from app.power_demand.models.formula_text import (  # noqa: F401
     power_demand_summary_formula_text_model,
 )
 from app.power_demand.models import ozp_max_power_parameter_model  # noqa: F401
+from app.power_demand.models import coefficient_selection_model  # noqa: F401

@@ -364,7 +364,7 @@ def _equipment_group_payload(group: EquipmentGroupType) -> dict[str, Any]:
     return {
         "name": group.name,
         "display_order": group.display_order,
-        "id_technology_type": group.id_technology_type,
+        "id_station_type": group.id_station_type,
         "id_technology_availability": group.id_technology_availability,
     }
 

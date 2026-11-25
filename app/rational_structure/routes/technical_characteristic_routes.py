@@ -9,6 +9,11 @@ from app.rational_structure.routes import rational_structure_module_bp
 from app.rational_structure.equipment_types import DEFAULT_PAGE, EQUIPMENT_TYPES, MATCHABLE_TYPES, PAGES
 from app.rational_structure.services.technical_characteristic_export_services import export_technical_characteristics
 from app.rational_structure.services.technical_characteristic_import_services import import_technical_characteristics
+from app.rational_structure.services.technical_characteristic_import_jobs import (
+    get_technical_characteristic_import_job,
+    mark_technical_characteristic_import_notified,
+    start_technical_characteristic_import,
+)
 from app.rational_structure.services.technical_characteristic_page_services import build_technical_characteristic_context
 from app.rational_structure.services.technical_characteristic_machine_services import (
     get_machine_station_id, get_machine_technical_inspection_codes, get_pgu_machine_technical_inspection_codes,
@@ -24,6 +29,12 @@ from app.extensions import db
 @login_required
 def hub():
     return render_template("rational_structure/rational_structure_start.html")
+
+
+@rational_structure_module_bp.route("/technical_characteristics/hub")
+@login_required
+def technical_characteristics_hub():
+    return render_template("rational_structure/technical_characteristics_start.html")
 
 
 @rational_structure_module_bp.route(
@@ -79,6 +90,12 @@ def import_technical_characteristics_excel():
     if not raw or len(raw) > 30 * 1024 * 1024:
         flash("Файл пуст или превышает 30 МБ.", "danger")
         return redirect(target)
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        job_id = start_technical_characteristic_import(
+            current_app._get_current_object(), raw, get_current_db_version_id(),
+            current_user.username, upload.filename, target,
+        )
+        return jsonify({"job_id": job_id}), 202
     try:
         counts = import_technical_characteristics(raw, get_current_db_version_id(), current_user.username)
     except ValueError as exc:
@@ -92,6 +109,44 @@ def import_technical_characteristics_excel():
     summary = ", ".join(f"{label}: {counts.get(kind, 0)}" for kind, label in EQUIPMENT_TYPES.items())
     flash(f"Загрузка за все годы файла завершена. Добавлено: {counts['created']}, обновлено: {counts['updated']}. {summary}.", "success")
     return redirect(target)
+
+
+@rational_structure_module_bp.route("/technical_characteristics/import/<job_id>")
+@login_required
+def technical_characteristic_import_status(job_id):
+    if not current_user.has_admin:
+        abort(403)
+    job = get_technical_characteristic_import_job(job_id)
+    if job is None or job.get("username") != current_user.username:
+        abort(404)
+    if job["status"] in ("queued", "running"):
+        return jsonify({"status": job["status"]})
+    if job.get("status") not in ("completed", "failed"):
+        abort(404)
+
+    if not job.get("notified"):
+        if job["status"] == "completed":
+            counts = job["counts"]
+            try:
+                log_to_db(
+                    current_user.username,
+                    "Импорт технических характеристик оборудования",
+                    f"{job['filename']}, все годы файла: {counts}",
+                    entity_type="rational_structure",
+                )
+            except Exception:
+                current_app.logger.exception("Не удалось записать в журнал завершение импорта технических характеристик")
+            summary = ", ".join(f"{label}: {counts.get(kind, 0)}" for kind, label in EQUIPMENT_TYPES.items())
+            flash(
+                f"Загрузка за все годы файла завершена. Добавлено: {counts['created']}, "
+                f"обновлено: {counts['updated']}. {summary}.",
+                "success",
+            )
+        else:
+            flash(job.get("message", "Не удалось загрузить данные."), "danger")
+        mark_technical_characteristic_import_notified(job_id)
+
+    return jsonify({"status": "completed", "redirect_url": job["redirect_url"]})
 
 
 @rational_structure_module_bp.route("/technical_characteristics/save_machine_id", methods=["PATCH"])
@@ -192,10 +247,26 @@ def save_technical_inspection_code():
     data = request.get_json()
     machine_id = data.get("machine_id")
     pgu_machine_id = data.get("pgu_machine_id")
-    equipment_code = data.get("equipment_code") or ""
-    if not isinstance(equipment_code, str) or len(equipment_code.strip()) > 100:
-        return jsonify({"ok": False, "error": "Код Техинспекции должен содержать не более 100 символов"}), 400
-    equipment_code = equipment_code.strip()
+    multi_code_update = "equipment_codes" in data
+    if multi_code_update:
+        raw_codes = data.get("equipment_codes")
+        if not isinstance(raw_codes, list):
+            return jsonify({"ok": False, "error": "\u0421\u043f\u0438\u0441\u043e\u043a \u043a\u043e\u0434\u043e\u0432 \u0434\u043e\u043b\u0436\u0435\u043d \u0431\u044b\u0442\u044c \u0441\u043f\u0438\u0441\u043a\u043e\u043c"}), 400
+        equipment_codes = []
+        for value in raw_codes:
+            if not isinstance(value, str):
+                return jsonify({"ok": False, "error": "\u041a\u043e\u0434 \u0422\u0435\u0445\u0438\u043d\u0441\u043f\u0435\u043a\u0446\u0438\u0438 \u0434\u043e\u043b\u0436\u0435\u043d \u0431\u044b\u0442\u044c \u0442\u0435\u043a\u0441\u0442\u043e\u043c"}), 400
+            code = value.strip()
+            if len(code) > 100:
+                return jsonify({"ok": False, "error": "\u041a\u043e\u0434 \u0422\u0435\u0445\u0438\u043d\u0441\u043f\u0435\u043a\u0446\u0438\u0438 \u0434\u043e\u043b\u0436\u0435\u043d \u0441\u043e\u0434\u0435\u0440\u0436\u0430\u0442\u044c \u043d\u0435 \u0431\u043e\u043b\u0435\u0435 100 \u0441\u0438\u043c\u0432\u043e\u043b\u043e\u0432"}), 400
+            if code and code not in equipment_codes:
+                equipment_codes.append(code)
+    else:
+        equipment_code = data.get("equipment_code") or ""
+        if not isinstance(equipment_code, str) or len(equipment_code.strip()) > 100:
+            return jsonify({"ok": False, "error": "\u041a\u043e\u0434 \u0422\u0435\u0445\u0438\u043d\u0441\u043f\u0435\u043a\u0446\u0438\u0438 \u0434\u043e\u043b\u0436\u0435\u043d \u0441\u043e\u0434\u0435\u0440\u0436\u0430\u0442\u044c \u043d\u0435 \u0431\u043e\u043b\u0435\u0435 100 \u0441\u0438\u043c\u0432\u043e\u043b\u043e\u0432"}), 400
+        equipment_code = equipment_code.strip()
+        equipment_codes = [equipment_code] if equipment_code else []
 
     if machine_id is None and pgu_machine_id is None:
         return jsonify({"ok": False, "error": "Не указан ID агрегата"}), 400
@@ -223,15 +294,29 @@ def save_technical_inspection_code():
             machine_id = machine.id
             existing_codes = get_machine_technical_inspection_codes(machine_id, version_id)
 
-        old_code = data.get("previous_code")
-        if old_code is None:
-            old_code = existing_codes[0] if len(existing_codes) == 1 else None
-        if old_code and old_code not in existing_codes:
-            return jsonify({"ok": False, "error": "Исходный код не связан с этим агрегатом"}), 400
-        TechnicalInspectionCodes().change_code(old_code, equipment_code, machine_id,
-                                               pgu_machine_id, current_user.username)
+        code_service = TechnicalInspectionCodes()
+        if multi_code_update:
+            desired_codes = set(equipment_codes)
+            for old_code in existing_codes:
+                if old_code not in desired_codes:
+                    code_service.change_code(old_code, "", machine_id,
+                                             pgu_machine_id, current_user.username)
+            for equipment_code in equipment_codes:
+                code_service.remember(equipment_code, machine_id, pgu_machine_id,
+                                      current_user.username, replace=True, sync_characteristics=True)
+        else:
+            old_code = data.get("previous_code")
+            if old_code is None:
+                old_code = existing_codes[0] if len(existing_codes) == 1 else None
+            if old_code and old_code not in existing_codes:
+                return jsonify({"ok": False, "error": "Исходный код не связан с этим агрегатом"}), 400
+            code_service.change_code(old_code, equipment_code, machine_id,
+                                     pgu_machine_id, current_user.username)
         db.session.commit()
-        return jsonify({"ok": True, "equipment_code": equipment_code})
+        result = {"ok": True, "equipment_code": equipment_codes[0] if len(equipment_codes) == 1 else ""}
+        if multi_code_update:
+            result["equipment_codes"] = equipment_codes
+        return jsonify(result)
     except SQLAlchemyError:
         db.session.rollback()
         current_app.logger.exception("Ошибка сохранения кода Техинспекции")

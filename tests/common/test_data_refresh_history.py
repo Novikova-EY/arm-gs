@@ -66,6 +66,7 @@ def history_app(monkeypatch):
     from app.energy_consumption.routes import data_refresh_routes as ec_routes
     from app.power_demand.routes import data_refresh_routes as pd_routes
     from app.energy_balance.routes import data_refresh_routes as eb_routes
+    from app.generation.routes.station_changes import station_changes_bp
     from app.energy_consumption.services import data_refresh_services as ec
     from app.power_demand.services import data_refresh_services as pd
     from app.energy_balance.services import energy_balance_cache as eb
@@ -100,10 +101,11 @@ def history_app(monkeypatch):
     app.register_blueprint(energy_consumption_bp, url_prefix="/energy_consumption")
     app.register_blueprint(power_demand_bp, url_prefix="/power_demand")
     app.register_blueprint(energy_balance_bp, url_prefix="/energy_balance")
+    app.register_blueprint(station_changes_bp, url_prefix="/generation/station_changes")
 
     def page(**_kwargs):
         return render_template_string('''<!doctype html><html><body>
-        {% set data_refresh = energy_consumption_refresh or power_demand_refresh or energy_balance_refresh %}
+        {% set data_refresh = energy_consumption_refresh or power_demand_refresh or energy_balance_refresh or station_changes_refresh %}
         {% set csrf_token = 'test-token' %}{% include 'common/_data_refresh.html' %}
         <h1 class="text-center mb-4">Данные модуля</h1>
         <table><tbody><tr><td><input id="test-value" value="100"></td></tr></tbody></table>
@@ -113,6 +115,7 @@ def history_app(monkeypatch):
         endpoints = routes._TABLE_ENDPOINTS if routes is eb_routes else routes._PAGE_ENDPOINTS
         for endpoint in endpoints:
             app.view_functions[endpoint] = page
+    app.view_functions["station_changes_bp.station_changes_list"] = page
     with app.app_context():
         Base.metadata.create_all(db.engine)
         DataRefreshState.__table__.create(db.engine)
@@ -280,6 +283,32 @@ def test_import_grouping_across_commits_and_pagination(history_app, history_db):
     assert second["nextBefore"] is None
     assert first["events"][0]["records"] == 3
     assert not ({item["id"] for item in first["events"]} & {item["id"] for item in second["events"]})
+
+
+def test_generation_refresh_tracks_station_edits_and_clears_station_caches(history_app, history_db, monkeypatch):
+    from app.generation.routes.station_changes import data_refresh_routes as generation_routes
+
+    client = history_app.test_client()
+    client.get("/login")
+    page = client.get("/generation/station_changes/station_changes_list?changes_mode=plan&page=1")
+    assert page.status_code == 200
+    assert "Обновить данные".encode("utf-8") in page.data
+    assert "Время формирования страницы".encode("utf-8") in page.data
+
+    token = cursor(history_app, "generation")
+    monkeypatch.setattr(Source, "__module__", "app.generation.models.station.station_model")
+    history_db.add(Source(value=10, database_version_id=7))
+    history_db.commit()
+    status = client.get("/generation/station_changes/data-revision/", query_string={"history_cursor": token})
+    assert status.status_code == 200
+    assert status.json["history"] == {"available": True, "count": 1}
+
+    cleared = []
+    monkeypatch.setattr(generation_routes, "clear_aggregation_cache", lambda: cleared.append(True))
+    refreshed = client.post("/generation/station_changes/refresh-data/")
+    assert refreshed.status_code == 200
+    assert refreshed.json["ok"] is True
+    assert cleared == [True]
 
 
 def test_cursor_epoch_auth_and_status(history_app, history_db):

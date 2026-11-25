@@ -1,186 +1,146 @@
 ﻿{% extends 'base.html' %}
 
-{% block title %} Справочники{% endblock %}
+{% block title %}Справочники{% endblock %}
+
+{% block body_class %}home-outline-page{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/refdata/refdata_home.css') }}?v=1">
+{% endblock %}
 
 {% block content %}
 {% if current_user.is_authenticated %}
-<div class="container-fluid mt-4">
+{% macro refdata_tile(endpoint, title) %}
+<a href="{{ url_for(endpoint) }}" class="home-outline__tile refdata-outline__tile">{{ title }}</a>
+{% endmacro %}
 
-    <div class="container mt-5 mb-5">
-        <h1 class="text-center align-middle"> Справочники</h1>
-        <div class="container mb-3">
-            <!-- Управление годами -->
-            <div class="row align-items-center g-3 mb-3">
-                <h4 class="text-center mt-4">Периоды планирования</h4>
-                <div class="col-12">
-                    <div class="d-flex flex-nowrap align-items-center gap-3 w-100">
-                        <form method="post" action="{{ url_for('refdata_bp.update_current_year_refdata') }}" class="d-flex align-items-center gap-2 mb-0 flex-fill">
-                            <span class="fw-bold text-nowrap">Текущий год:</span>
-                            <div class="input-group flex-grow-1">
-                                <select class="form-select" id="current-year-select" name="current_year"
-                                        {% if not current_user.has_admin %}disabled{% endif %}>
-                                    <option value="0" {% if year_info.current_year == 0 %}selected{% endif %}>
-                                        не установлен
-                                    </option>
-                                    {% for y in year_select_years %}
-                                        <option value="{{ y }}" {% if year_info.current_year == y %}selected{% endif %}>
-                                            {{ y }}
-                                        </option>
-                                    {% endfor %}
-                                </select>
-                                {% if current_user.has_admin %}
-                                    <button type="submit" class="btn btn-primary">
-                                        <i class="bi bi-check-lg"></i>
-                                    </button>
-                                {% endif %}
-                            </div>
-                        </form>
-                        <div class="d-flex align-items-center gap-2 flex-fill">
-                            <span class="fw-bold text-nowrap">СиПР:</span>
-                            <div class="input-group flex-grow-1">
-                                <div class="form-control bg-light fw-bold fs-5 text-center">
-                                    {{ year_info.sipr_start }}&nbsp;–&nbsp;{{ year_info.sipr_end }}
-                                </div>
-                            </div>
-                        </div>
-                        <div class="d-flex align-items-center gap-2 flex-fill">
-                            <span class="fw-bold text-nowrap">Генеральная схема:</span>
-                            <div class="input-group flex-grow-1">
-                                <div class="form-control bg-light fw-bold fs-5 text-center">
-                                    {% if general_scheme_end_year is not none %}
-                                        {{ year_info.sipr_start }}&nbsp;–&nbsp;{{ general_scheme_end_year }}
-                                    {% else %}
-                                        не установлен
-                                    {% endif %}
-                                </div>
-                            </div>
-                        </div>
-                        {% if current_user.has_admin %}
-                        <div class="flex-fill">
-                            <a href="{{ url_for('refdata_bp.years_list') }}" class="btn btn-outline-primary text-nowrap w-100">
-                                Годы
-                            </a>
-                        </div>
-                        {% endif %}
-                    </div>
-                </div>
-            </div>
-
-            <div class="row align-items-start mb-3">
-                <h4 class="text-center mt-4"> Справочники территорий РФ</h2>
-                <div class="col">
-                    <a href="{{ url_for('refdata_bp.federal_district_list') }}" class="btn btn-outline-primary fs-4 w-100">Федеральные округа</a>
-                </div>
-                <div class="col">
-                    <a href="{{ url_for('refdata_bp.regional_district_list') }}" class="btn btn-outline-primary fs-4 w-100">Субъекты РФ</a>
-                </div>
-            </div>
-
-            <div class="row align-items-start mb-3">
-                <div class="col">
-                    <a href="{{ url_for('refdata_bp.foreign_border_country_list') }}" class="btn btn-outline-primary fs-4 w-100">Зарубежные страны, имеющие общие границы с РФ</a>
-                </div>
-            </div>
-    
-            <div class="row align-items-start mb-3">
-                <h4 class="text-center mt-4"> Справочники энергосистем</h2>
-                <div class="col">
-                    <a href="{{ url_for('refdata_bp.union_energy_system_list') }}" class="btn btn-outline-primary fs-4 w-100">Объединенные энергосистемы</a>
-                </div>              
-                <div class="col">
-                    <a href="{{ url_for('refdata_bp.regional_energy_system_list') }}" class="btn btn-outline-primary fs-4 w-100">Региональные энергосистемы</a>
-                </div>
-            </div>
-
-            <div class="row align-items-start mb-3">
-                <div class="col">
-                    <a href="{{ url_for('refdata_bp.energy_unit_list') }}" class="btn btn-outline-primary fs-4 w-100">Энергорайоны</a>
-                </div>  
-                <div class="col">
-                    <a href="{{ url_for('refdata_bp.energy_area_list') }}" class="btn btn-outline-primary fs-4 w-100">Энергоузлы</a>
-                </div>  
-            </div>
-
-            <div class="row align-items-start mb-3">
-                <h4 class="text-center mt-4"> Справочники типов энергосистем/энергозон</h2>
-                <div class="col">
-                    <a href="{{ url_for('refdata_bp.energy_system_type_list') }}" class="btn btn-outline-primary fs-4 w-100">Типы энергосистем</a>
-                </div>  
-                <div class="col">
-                    <a href="{{ url_for('refdata_bp.synchronous_area_list') }}" class="btn btn-outline-primary fs-4 w-100">Синхронные зоны</a>
-                </div>  
-                <div class="col">
-                    <a href="{{ url_for('refdata_bp.energy_zone_list') }}" class="btn btn-outline-primary fs-4 w-100">Энергозоны</a>
-                </div>  
-            </div>
-
-            <div class="row align-items-start mb-3">
-                <h4 class="text-center mt-4">Справочник генерирующих компаний</h2>           
-                <div class="col">
-                    <a href="{{ url_for('refdata_bp.gen_company_list') }}" class="btn btn-outline-primary fs-4 w-100">Генерирующие компании</a>
-                </div>
-            </div>
-
-            <div class="row align-items-start mb-3">
-                <h4 class="text-center mt-4"> Справочники топлива</h2>           
-                <div class="col">
-                    <a href="{{ url_for('refdata_bp.fuel_type_list') }}" class="btn btn-outline-primary fs-4 w-100">Типы топлива</a>
-                </div>
-                <div class="col">
-                    <a href="{{ url_for('refdata_bp.fuel_list') }}" class="btn btn-outline-primary fs-4 w-100">Виды топлива</a>
-                </div>
-            </div>
-
-            <div class="row align-items-start mb-3">
-                <h4 class="text-center mt-4"> Справочники для станций</h2>
-                <div class="col">
-                    <a href="{{ url_for('refdata_bp.station_type_list') }}" class="btn btn-outline-primary fs-4 w-100">Типы электростанций</a>
-                </div>
-                <div class="col">
-                    <a href="{{ url_for('refdata_bp.condition_type_list') }}" class="btn btn-outline-primary fs-4 w-100">Типы состояния оборудования</a>
-                </div>
-                <div class="col">
-                    <a href="{{ url_for('refdata_bp.machine_type_list') }}" class="btn btn-outline-primary fs-4 w-100">Типы агрегатов</a>
-                </div>
-            </div>
-
-            <div class="row align-items-start mb-3">
-                <div class="col">
-                    <a href="{{ url_for('refdata_bp.tes_type_list') }}" class="btn btn-outline-primary fs-4 w-100">Типы ТЭС</a>
-                </div>
-                <div class="col">
-                    <a href="{{ url_for('refdata_bp.tes_machine_type_list') }}" class="btn btn-outline-primary fs-4 w-100">Типы агрегатов ТЭС</a>
-                </div>
-                <div class="col">
-                    <a href="{{ url_for('refdata_bp.pgu_tes_machine_type_list') }}" class="btn btn-outline-primary fs-4 w-100">Типы агрегатов ПГУ</a>
-                </div>
-            </div>
-
-            <div class="row align-items-start mb-3">
-                <h4 class="text-center mt-4"> Справочники технологий</h4>
-                    <div class="col">
-                        <a href="{{ url_for('refdata_bp.equipment_group_list') }}" class="btn btn-outline-primary fs-4 w-100">Типы групп оборудования</a>
-                    </div>                
-                    <div class="col">
-                        <a href="{{ url_for('refdata_bp.technology_type_list') }}" class="btn btn-outline-primary fs-4 w-100">Типы технологий</a>
-                    </div>
-                    <div class="col">
-                        <a href="{{ url_for('refdata_bp.technology_availability_list') }}" class="btn btn-outline-primary fs-4 w-100">Доступность технологии</a>
-                    </div>                
-            </div>
-
-            <div class="row align-items-start mb-3">
-                <h4 class="text-center mt-4"> Справочники прочие</h4>
-                <div class="col">
-                    <a href="{{ url_for('refdata_bp.electricity_production_cost_type_list') }}" class="btn btn-outline-primary fs-4 w-100">Типы затрат на производство ЭЭ и ТЭ</a>
-                </div>                
-                <div class="col">
-                    <a href="{{ url_for('refdata_bp.economic_activity_type_list') }}" class="btn btn-outline-primary fs-4 w-100">ВЭД</a>
-                </div>  
-            </div>
-        </div>
+<main class="home-outline refdata-outline">
+    <div class="home-outline__title-row">
+        <img src="{{ url_for('static', filename='images/ntc-ees_logo.png') }}"
+             alt=""
+             class="home-outline__title-logo"
+             width="56"
+             height="48">
+        <h1 class="home-outline__title">Справочники</h1>
     </div>
-</div>
+
+    <section class="home-outline__section refdata-outline__section" aria-label="Периоды планирования">
+        <h2 class="home-outline__section-title">Периоды планирования</h2>
+        <div class="refdata-outline__periods">
+            <form method="post" action="{{ url_for('refdata_bp.update_current_year_refdata') }}" class="refdata-outline__period-item">
+                <label class="refdata-outline__period-label" for="current-year-select">Текущий год</label>
+                <div class="input-group">
+                    <select class="form-select" id="current-year-select" name="current_year"
+                            {% if not current_user.has_admin %}disabled{% endif %}>
+                        <option value="0" {% if year_info.current_year == 0 %}selected{% endif %}>не установлен</option>
+                        {% for y in year_select_years %}
+                            <option value="{{ y }}" {% if year_info.current_year == y %}selected{% endif %}>{{ y }}</option>
+                        {% endfor %}
+                    </select>
+                    {% if current_user.has_admin %}
+                        <button type="submit" class="btn btn-primary" aria-label="Сохранить текущий год">
+                            <i class="bi bi-check-lg" aria-hidden="true"></i>
+                        </button>
+                    {% endif %}
+                </div>
+            </form>
+            <div class="refdata-outline__period-item">
+                <span class="refdata-outline__period-label">СиПР</span>
+                <div class="form-control bg-light fw-bold text-center">
+                    {{ year_info.sipr_start }}&nbsp;–&nbsp;{{ year_info.sipr_end }}
+                </div>
+            </div>
+            <div class="refdata-outline__period-item">
+                <span class="refdata-outline__period-label">Генеральная схема</span>
+                <div class="form-control bg-light fw-bold text-center">
+                    {% if general_scheme_end_year is not none %}
+                        {{ year_info.sipr_start }}&nbsp;–&nbsp;{{ general_scheme_end_year }}
+                    {% else %}
+                        не установлен
+                    {% endif %}
+                </div>
+            </div>
+            {% if current_user.has_admin %}
+            <div class="refdata-outline__period-item refdata-outline__years-link">
+                <span class="refdata-outline__period-label" aria-hidden="true">&nbsp;</span>
+                <a href="{{ url_for('refdata_bp.years_list') }}" class="home-outline__tile refdata-outline__tile">Годы</a>
+            </div>
+            {% endif %}
+        </div>
+    </section>
+
+    <section class="home-outline__section refdata-outline__section" aria-label="Справочники территорий РФ">
+        <h2 class="home-outline__section-title">Справочники территорий РФ</h2>
+        <div class="home-outline__tiles refdata-outline__tiles">
+            {{ refdata_tile('refdata_bp.federal_district_list', 'Федеральные округа') }}
+            {{ refdata_tile('refdata_bp.regional_district_list', 'Субъекты РФ') }}
+            {{ refdata_tile('refdata_bp.foreign_border_country_list', 'Зарубежные страны, имеющие общие границы с РФ') }}
+        </div>
+    </section>
+
+    <section class="home-outline__section refdata-outline__section" aria-label="Справочники энергосистем">
+        <h2 class="home-outline__section-title">Справочники энергосистем</h2>
+        <div class="home-outline__tiles refdata-outline__tiles">
+            {{ refdata_tile('refdata_bp.union_energy_system_list', 'Объединенные энергосистемы') }}
+            {{ refdata_tile('refdata_bp.regional_energy_system_list', 'Региональные энергосистемы') }}
+            {{ refdata_tile('refdata_bp.energy_unit_list', 'Энергорайоны') }}
+            {{ refdata_tile('refdata_bp.energy_area_list', 'Энергоузлы') }}
+        </div>
+    </section>
+
+    <section class="home-outline__section refdata-outline__section" aria-label="Справочники типов энергосистем и энергозон">
+        <h2 class="home-outline__section-title">Справочники типов энергосистем и энергозон</h2>
+        <div class="home-outline__tiles refdata-outline__tiles">
+            {{ refdata_tile('refdata_bp.energy_system_type_list', 'Типы энергосистем') }}
+            {{ refdata_tile('refdata_bp.synchronous_area_list', 'Синхронные зоны') }}
+            {{ refdata_tile('refdata_bp.energy_zone_list', 'Энергозоны') }}
+        </div>
+    </section>
+
+    <section class="home-outline__section refdata-outline__section" aria-label="Генерирующие компании">
+        <h2 class="home-outline__section-title">Генерирующие компании</h2>
+        <div class="home-outline__tiles refdata-outline__tiles">
+            {{ refdata_tile('refdata_bp.gen_company_list', 'Генерирующие компании') }}
+        </div>
+    </section>
+
+    <section class="home-outline__section refdata-outline__section" aria-label="Справочники для топлива">
+        <h2 class="home-outline__section-title">Справочники для топлива</h2>
+        <div class="home-outline__tiles refdata-outline__tiles">
+            {{ refdata_tile('refdata_bp.fuel_type_list', 'Типы топлива') }}
+            {{ refdata_tile('refdata_bp.fuel_list', 'Виды топлива') }}
+        </div>
+    </section>
+
+    <section class="home-outline__section refdata-outline__section" aria-label="Справочники для станций">
+        <h2 class="home-outline__section-title">Справочники для станций</h2>
+        <div class="home-outline__tiles refdata-outline__tiles">
+            {{ refdata_tile('refdata_bp.station_type_list', 'Типы электростанций') }}
+            {{ refdata_tile('refdata_bp.condition_type_list', 'Типы состояния оборудования') }}
+            {{ refdata_tile('refdata_bp.machine_type_list', 'Типы агрегатов') }}
+            {{ refdata_tile('refdata_bp.tes_type_list', 'Типы ТЭС') }}
+            {{ refdata_tile('refdata_bp.tes_machine_type_list', 'Типы агрегатов ТЭС') }}
+            {{ refdata_tile('refdata_bp.pgu_tes_machine_type_list', 'Типы агрегатов ПГУ') }}
+        </div>
+    </section>
+
+    <section class="home-outline__section refdata-outline__section" aria-label="Справочники технологий">
+        <h2 class="home-outline__section-title">Справочники технологий</h2>
+        <div class="home-outline__tiles refdata-outline__tiles">
+            {{ refdata_tile('refdata_bp.equipment_group_list', 'Типы групп оборудования') }}
+            {{ refdata_tile('refdata_bp.technology_type_list', 'Типы технологий') }}
+            {{ refdata_tile('refdata_bp.technology_availability_list', 'Доступность технологии') }}
+        </div>
+    </section>
+
+    <section class="home-outline__section refdata-outline__section" aria-label="Прочие справочники">
+        <h2 class="home-outline__section-title">Прочие справочники</h2>
+        <div class="home-outline__tiles refdata-outline__tiles">
+            {{ refdata_tile('refdata_bp.electricity_production_cost_type_list', 'Типы затрат на производство ЭЭ и ТЭ') }}
+            {{ refdata_tile('refdata_bp.economic_activity_type_list', 'ВЭД') }}
+        </div>
+    </section>
+</main>
 {% endif %}
 {% endblock %}
 

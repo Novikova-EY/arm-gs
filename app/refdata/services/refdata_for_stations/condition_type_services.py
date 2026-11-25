@@ -1,6 +1,7 @@
 """Сервисный модуль: Типы состояния (ConditionType)."""
 
 from app.extensions import db
+from app.refdata.services.column_filters import filter_refdata_query, paginate_refdata
 from sqlalchemy import or_, text
 from sqlalchemy.exc import IntegrityError
 import pandas as pd
@@ -31,6 +32,9 @@ from app.common.services.database_version_filter import (
 # Логирование
 from app.logs.services.logging_service import log_to_db
 from app.logs.services.field_names_ru import format_field_change, get_field_name_ru
+
+
+COLUMN_FILTER_FIELDS = ("name",)
 
 
 def condition_type_query(
@@ -78,7 +82,10 @@ def get_condition_type_list(
         sort_dir=sort_dir)
 
     # Пагинация
-    return query.paginate(page=page, per_page=per_page, error_out=False)
+    return paginate_refdata(
+        query, COLUMN_FILTER_FIELDS,
+        page=page, per_page=per_page,
+    )
 
 
 @no_autoflush
@@ -363,6 +370,7 @@ def export_condition_type_service(
         sort_dir=sort_dir)
     
     # Получение данных
+    query = filter_refdata_query(query, COLUMN_FILTER_FIELDS)
     items = query.all()
     log_to_db(
         user, 

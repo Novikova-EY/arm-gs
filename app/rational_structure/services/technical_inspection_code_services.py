@@ -53,18 +53,39 @@ class TechnicalInspectionCodes:
             EquipmentTechnicalCharacteristic.equipment_type.in_(MATCHABLE_TYPES),
         ))
         projected = defaultdict(set)
-        for row in [*stored, *legacy]:
-            machine = self._machines.get(row.machine_id)
-            part = self._parts.get(row.pgu_machine_id) if row.pgu_machine_id is not None else None
-            if not machine or machine["database_version_id"] != row.database_version_id:
+        valid_stored_keys = set()
+        canonical_rows = []
+        legacy_by_key = defaultdict(set)
+
+        for row in stored:
+            target = self._valid_target(row)
+            if target is None:
                 continue
-            if row.pgu_machine_id is not None and (not part or part["id_parent_machine"] != row.machine_id):
+            key = (row.database_version_id, row.equipment_code.strip())
+            if not key[1]:
                 continue
-            code = row.equipment_code.strip()
-            if code:
-                self._known[row.database_version_id, code].add((row.machine_id, row.pgu_machine_id))
-                for version, target in self._counterparts(row.machine_id, row.pgu_machine_id):
-                    projected[version, code].add(target)
+            valid_stored_keys.add(key)
+            self._known[key].add(target)
+            canonical_rows.append((key[1], row.database_version_id, target))
+
+        for row in legacy:
+            target = self._valid_target(row)
+            if target is None:
+                continue
+            key = (row.database_version_id, row.equipment_code.strip())
+            if key[1]:
+                legacy_by_key[key].add(target)
+
+        # РЎРІСЏР·СЊ РёР· РєР°СЂС‚РѕС‡РєРё Р°РіСЂРµРіР°С‚Р° РёРјРµРµС‚ РїСЂРёРѕСЂРёС‚РµС‚ РЅР°Рґ СѓСЃС‚Р°СЂРµРІС€РёРјРё РїРѕР»СЏРјРё СЃС‚Р°С‚СѓСЃР° РІ С‚Р°Р±Р»РёС†Рµ С…Р°СЂР°РєС‚РµСЂРёСЃС‚РёРє.
+        for key, targets in legacy_by_key.items():
+            if key in valid_stored_keys:
+                continue
+            self._known[key].update(targets)
+            canonical_rows.extend((key[1], key[0], target) for target in targets)
+
+        for code, version_id, target in canonical_rows:
+            for version, counterpart in self._counterparts(target[0], target[1]):
+                projected[version, code].add(counterpart)
         # Явная связь в версии имеет приоритет над переносом из другой версии.
         for key, targets in projected.items():
             if key not in self._known:
@@ -72,6 +93,15 @@ class TechnicalInspectionCodes:
             elif targets - self._known[key]:
                 self._conflicts.append({"version_id": key[0], "equipment_code": key[1],
                                         "reason": "Связь в версии отличается от связи по external_code"})
+
+    def _valid_target(self, row) -> tuple[int, int | None] | None:
+        machine = self._machines.get(row.machine_id)
+        part = self._parts.get(row.pgu_machine_id) if row.pgu_machine_id is not None else None
+        if not machine or machine["database_version_id"] != row.database_version_id:
+            return None
+        if row.pgu_machine_id is not None and (not part or part["id_parent_machine"] != row.machine_id):
+            return None
+        return row.machine_id, row.pgu_machine_id
 
     def _counterparts(self, machine_id: int, pgu_machine_id: int | None) -> list:
         key = (machine_id, pgu_machine_id)

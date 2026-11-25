@@ -1,4 +1,3 @@
-import re
 from collections import defaultdict
 from decimal import Decimal
 
@@ -24,9 +23,12 @@ from app.generation.services.station_services.station_power_aggregation import (
 )
 from app.rational_structure.services.equipment_runtime_services import build_equipment_runtime_context
 from app.rational_structure.services.territory_ungrouped_equipment_services import ungrouped_equipment_series
+from app.rational_structure.services.thermal_equipment_groups import (
+    thermal_equipment_group_label, thermal_equipment_row_label, thermal_fuel_category,
+)
 from app.rational_structure.services.territory_input_services import (
-    TERRITORY_STATION_POWER_LABELS, territory_nuclear_row_keys, territory_station_power_row_keys,
-    territory_thermal_row_keys,
+    TERRITORY_STATION_POWER_LABELS, territory_nuclear_row_keys,
+    territory_station_power_row_keys, territory_thermal_row_keys,
 )
 from app.refdata.models.energy_systems.energy_system_type_model import EnergySystemType
 from app.refdata.models.energy_systems.energy_zone_model import EnergyZone
@@ -68,12 +70,13 @@ def load_territory_equipment_sources(version_id):
     runtime = build_equipment_runtime_context(MultiDict({'per_page': 'all'}), version_id)
     # Топливо и мероприятия совпадают с расчетом наработки; базовый год Руст определяется отдельно.
     base_year = runtime['current_year'] or runtime['selected_year']
-    groups = list(db.session.scalars(select(EquipmentGroupType).where(
+    groups = list(db.session.scalars(select(EquipmentGroupType).options(
+        joinedload(EquipmentGroupType.station_type),
+    ).where(
         EquipmentGroupType.database_version_id == version_id).order_by(
             EquipmentGroupType.display_order.asc().nullslast(), EquipmentGroupType.id)))
     technologies = list(db.session.scalars(select(TechnologyType).where(
-        (TechnologyType.database_version_id == version_id) |
-        TechnologyType.id.in_({group.id_technology_type for group in groups})).order_by(
+        TechnologyType.database_version_id == version_id).order_by(
             TechnologyType.display_order.asc().nullslast(), TechnologyType.id)))
     rows = runtime['calculation_rows'] + load_territory_nuclear_rows(version_id)
     machine_ids = _territory_machine_ids(version_id)
@@ -145,19 +148,76 @@ def _aggregate_detail(row, year, power):
                 machine_id=row['machine_id'], pgu_machine_id=row['pgu_machine_id'])
 
 
+def _station_aggregate_details(records):
+    station_totals = defaultdict(Decimal)
+    normalized = []
+    for station_id, station_type, station_name, machine_id, machine_number, machine_name, year, power in records:
+        power = Decimal(str(power or 0))
+        station_totals[station_id, year] += power
+        if power > 0:
+            normalized.append((station_id, station_type, station_name, machine_id, machine_number,
+                               machine_name, year, power))
+
+    details = defaultdict(lambda: defaultdict(list))
+    for station_id, station_type, station_name, machine_id, machine_number, machine_name, year, power in normalized:
+        if station_type == 'ГЭС':
+            label = TERRITORY_STATION_POWER_LABELS[station_type][
+                1 if station_totals[station_id, year] >= 50 else 0]
+        else:
+            label = TERRITORY_STATION_POWER_LABELS[station_type][0]
+        details[label][year].append(dict(
+            year=None, station=station_name or '–', number=machine_number or '–',
+            name=machine_name or '–', power=power, station_id=station_id,
+            machine_id=machine_id, pgu_machine_id=None,
+        ))
+    return {label: dict(years) for label, years in details.items()}
+
+
+def load_territory_station_aggregate_details(version_id, zone_id, years):
+    if not years:
+        return {}
+    query = select(
+        Station.id, StationType.name, Station.name, Machine.id, Machine.machine_number,
+        Machine.machine_name, MachinePower.year_number, MachinePower.p_ust,
+    ).join(Machine, Machine.id_station == Station.id).join(
+        MachinePower, MachinePower.id_machine == Machine.id).join(
+        StationType, StationType.id == Station.id_station_type).where(
+            Station.database_version_id == version_id, Machine.database_version_id == version_id,
+            MachinePower.database_version_id == version_id, MachinePower.year_number.in_(years),
+            StationType.name.in_(TERRITORY_STATION_POWER_LABELS), machine_not_archived_clause())
+    if zone_id is None:
+        query = query.where(_ees_station_clause(version_id))
+    else:
+        query = query.join(RegionalDistrict, RegionalDistrict.id == Station.id_regional_district).where(
+            RegionalDistrict.id_energy_zone == zone_id, RegionalDistrict.database_version_id == version_id)
+    return _station_aggregate_details(db.session.execute(query).all())
+
+
 def equipment_series(runtime_rows, groups, technologies, powers, years, base_year, zone_id, *, total_years=None):
     group_by_id = {group.id: group for group in groups}
     technology_by_id = {technology.id: technology for technology in technologies}
-    nuclear_technology_ids = {technology.id for technology in technologies if technology.name == 'АЭС'}
-    nuclear_groups = [group for group in groups if group.id_technology_type in nuclear_technology_ids
+    nuclear_groups = [group for group in groups
+                      if (getattr(getattr(group, "station_type", None), "name", "") or "").strip() == "АЭС"
                       and group.id > 0 and group.name.strip().casefold() not in (
                           '', 'не указано', 'без группы оборудования')]
+    station_type_to_technology_id = {}
+    for technology in technologies:
+        technology_name = (technology.name or "").strip().casefold()
+        if technology_name == "накопитель (гаэс)":
+            station_names = {"гаэс"}
+        elif technology_name == "виэ":
+            station_names = {"вэс", "сэс"}
+        else:
+            station_names = {technology_name} if technology_name else set()
+        for station_name in station_names:
+            station_type_to_technology_id[station_name] = technology.id
     annual_powers = {(machine_id, part_id, year): power for machine_id, part_id, year, power in powers}
     thermal_technology_id = next((technology.id for technology in technologies if technology.name == 'ТЭС'), None)
     canonical = {group.name.strip(): group for group in groups}
-    group_labels = {group.id: re.sub(r'^(Блоки \d+)Т \(рек\)$', r'\1К',
-                                   re.sub(r'\s*\([Рр]\)\s*$', '', group.name).strip()) for group in groups}
-    for group in groups:
+    group_labels = {group.id: thermal_equipment_group_label(group.name) for group in groups}
+    for group in sorted(groups, key=lambda item: (
+            getattr(item, 'display_order', None) is None,
+            getattr(item, 'display_order', None) or 0, item.id)):
         canonical.setdefault(group_labels[group.id], group)
     events = {}
     for row in runtime_rows:
@@ -170,13 +230,17 @@ def equipment_series(runtime_rows, groups, technologies, powers, years, base_yea
             group = None
         if group is not None and not nuclear:
             group = canonical.get(group_labels[group.id], group)
-        fuel = {'GAZ': 'газ', 'ISK_GAZ': 'газ', 'UGOL': 'уголь', 'NUCLEAR': 'атом'}.get(row['fuel_code'], 'прочие')
+        fuel = {'gas': 'газ', 'coal': 'уголь'}.get(
+            thermal_fuel_category(row['fuel_code']),
+            {'NUCLEAR': 'атом'}.get(row['fuel_code'], 'прочие'),
+        )
         if nuclear:
             technology_id = None
         elif group is None:
             technology_id = thermal_technology_id
         else:
-            technology_id = group.id_technology_type or row['technology_type_id']
+            station_type_name = (getattr(getattr(group, "station_type", None), "name", "") or "").strip().casefold()
+            technology_id = station_type_to_technology_id.get(station_type_name, row["technology_type_id"])
         key = (technology_id, fuel, group.id if group else None) if fuel != 'прочие' else (None, fuel, None)
         # Несколько кодов ТО одного агрегата не должны повторно учитывать его мощность и количество.
         identity = row['machine_id'], row['pgu_machine_id']
@@ -195,13 +259,6 @@ def equipment_series(runtime_rows, groups, technologies, powers, years, base_yea
         # После первого мероприятия агрегат уже выбыл из базового состава: повторно его не вычитаем.
         withdrawal = min(scheduled) if scheduled else None
         for index, year in enumerate(years):
-            remaining_power = annual_powers.get((*identity, year))
-            if remaining_power is not None and remaining_power > 0:
-                values[key]['remaining'][index] += remaining_power
-                counts[key]['remaining'][index] += 1
-                aggregate = _aggregate_detail(row, None, remaining_power)
-                for metric in contributors:
-                    contributors[metric][key]['remaining'][index].append(aggregate)
             source_year = total_years[year] if total_years is not None else min(year, base_year)
             power = annual_powers.get((*identity, source_year))
             if power is not None and power > 0:
@@ -218,6 +275,14 @@ def equipment_series(runtime_rows, groups, technologies, powers, years, base_yea
                 resource_aggregate = _aggregate_detail(row, withdrawal[0], power)
                 contributors['series'][key][block][index].append(resource_aggregate)
                 contributors['counts'][key][block][index].append(resource_aggregate)
+    for metric, metric_values in metrics.items():
+        for key, blocks in metric_values.items():
+            blocks['remaining'] = [
+                total - first - second
+                for total, first, second in zip(
+                    blocks['total'], blocks['first'], blocks['second'],
+                )
+            ]
     fuels = defaultdict(set)
     for technology_id, fuel, _ in values:
         if fuel not in ('прочие', 'атом'):
@@ -258,9 +323,25 @@ def _equipment_rows(data, block, formula, *, metric='series', unit='МВт'):
             yield dict(_calculated_row(prefix, item['technology'], [], section=True), subsection=True)
         previous = parent
         label = 'Прочие' if fuel == 'прочие' else item['group']
+        if group_id is not None and family == 'tes' and fuel in ('газ', 'уголь'):
+            label = thermal_equipment_row_label(
+                label, {'газ': 'gas', 'уголь': 'coal'}[fuel],
+            )
         cells = [str(value) if value else '' for value in item[metric][block]]
-        cell_details = [[dict(label='', sign=1, aggregates=aggregates)] if aggregates else []
-                        for aggregates in item['contributors'][metric][block]]
+        if block == 'remaining':
+            cell_details = []
+            for index in range(len(item['contributors'][metric][block])):
+                components = []
+                for source_block, component_label, sign in (
+                        ('total', 'Всего', 1), ('first', '− Первый ресурс', -1),
+                        ('second', '− Второй ресурс', -1)):
+                    aggregates = item['contributors'][metric][source_block][index]
+                    if aggregates:
+                        components.append(dict(label=component_label, sign=sign, aggregates=aggregates))
+                cell_details.append(components)
+        else:
+            cell_details = [[dict(label='', sign=1, aggregates=aggregates)] if aggregates else []
+                            for aggregates in item['contributors'][metric][block]]
         result = dict(_calculated_row(f'{prefix}_{group_id}', label, cells, formula, unit=unit),
                       cell_details=cell_details, generation_type='АЭС' if family == 'aes' else 'ТЭС',
                       generation_fuel=fuel, equipment_identity=(family, technology_id, fuel, group_id, metric))
@@ -306,8 +387,10 @@ def populate_territory_equipment_rows(context):
     source_years = set(total_years.values())
     context['equipment_missing_years'] = (sorted(source_years - available_years) if identities else [])
     context['equipment_base_year'] = base_year
+    price_rows = [row for row in context['rows'] if row.get('price_input')]
+    equipment_rows = [row for row in context['rows'] if not row.get('price_input')]
     old_blocks = []
-    for row in context['rows']:
+    for row in equipment_rows:
         if str(row['number']).strip() == '18':
             old_blocks.append([])
         if old_blocks:
@@ -319,6 +402,8 @@ def populate_territory_equipment_rows(context):
     station_power_keys = territory_station_power_row_keys()
     station_years = sorted(set(context['years']) | set(total_years.values()))
     station_sources = load_territory_station_power_totals(context['version_id'], zone_id, station_years)
+    station_aggregate_details = load_territory_station_aggregate_details(
+        context['version_id'], zone_id, station_years)
     station_power_totals = {}
     initial_station_totals = {}
     for label, values in station_sources.items():
@@ -371,7 +456,13 @@ def populate_territory_equipment_rows(context):
                 if original['key'] in station_power_keys:
                     totals = initial_station_totals if block == 'total' else station_power_totals
                     cells = [str(value) if value else '' for value in totals[original['label']]]
-                    result.append(dict(original, cells=cells, readonly=True, formula=''))
+                    cell_details = []
+                    for year in context['years']:
+                        source_year = total_years[year] if block == 'total' else year
+                        aggregates = station_aggregate_details.get(original['label'], {}).get(source_year, [])
+                        cell_details.append([dict(label='', sign=1, aggregates=aggregates)] if aggregates else [])
+                    result.append(dict(original, cells=cells, cell_details=cell_details,
+                                       readonly=True, formula=''))
                 else:
                     result.append(original)
                 continue
@@ -379,7 +470,9 @@ def populate_territory_equipment_rows(context):
                 continue
             inserted = True
             result.extend(_paired_equipment_rows(thermal_data, block, formulas[block], count_formulas[block]))
-    context['rows'] = build_equipment_hierarchy(
+    hierarchy = build_equipment_hierarchy(
         result, load_territory_station_types(context['version_id']), station_power_totals, context['years'],
-        initial_station_totals, ungrouped=ungrouped)
-    context['equipment_verification_rows'] = build_equipment_verification_rows(context['rows'], context['years'])
+        initial_station_totals, ungrouped=ungrouped, station_aggregate_details=station_aggregate_details,
+        total_years=total_years)
+    context['rows'] = price_rows + hierarchy
+    context['equipment_verification_rows'] = build_equipment_verification_rows(hierarchy, context['years'])

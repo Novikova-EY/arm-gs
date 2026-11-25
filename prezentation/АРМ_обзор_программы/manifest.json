@@ -1,0 +1,3655 @@
+{
+  "generatedAt": "2026-11-23T11:16:03.744Z",
+  "generator": "scripts/editable-pptx/generate-editable-pptx.mjs",
+  "output": {
+    "pptx": "deck.pptx",
+    "assetsDir": "assets",
+    "previews": [
+      "preview-slide-01.svg",
+      "preview-slide-01.png",
+      "preview-slide-02.svg",
+      "preview-slide-02.png",
+      "preview-slide-03.svg",
+      "preview-slide-03.png",
+      "preview-slide-04.svg",
+      "preview-slide-04.png",
+      "preview-slide-05.svg",
+      "preview-slide-05.png",
+      "preview-slide-06.svg",
+      "preview-slide-06.png",
+      "preview-slide-07.svg",
+      "preview-slide-07.png",
+      "preview-slide-08.svg",
+      "preview-slide-08.png",
+      "preview-slide-09.svg",
+      "preview-slide-09.png",
+      "preview-slide-10.svg",
+      "preview-slide-10.png",
+      "preview-slide-11.svg",
+      "preview-slide-11.png",
+      "preview-slide-12.svg",
+      "preview-slide-12.png",
+      "preview-slide-13.svg",
+      "preview-slide-13.png"
+    ]
+  },
+  "deck": {
+    "projectName": "arm-general-scheme-overview",
+    "title": "АРМ «Генеральная схема» – функциональный обзор",
+    "subtitle": "Единая среда ведения, расчетов и анализа данных",
+    "audience": "Руководители и специалисты, которым нужно понять назначение, состав и логику работы АРМ.",
+    "ratio": "16:9"
+  },
+  "theme": {
+    "fonts": {
+      "heading": "Century Gothic",
+      "body": "Century Gothic",
+      "mono": "Consolas"
+    },
+    "colors": {
+      "background": "#FFFFFF",
+      "surface": "#FFFFFF",
+      "ink": "#242424",
+      "muted": "#566064",
+      "primary": "#007976",
+      "accent": "#AF985D",
+      "soft": "#EFF5F4",
+      "line": "#C8D5D4"
+    },
+    "radius": 0.03,
+    "margin": 0.42,
+    "iconStyle": "native-corporate-shapes"
+  },
+  "assets": [
+    {
+      "id": "cover-visual",
+      "type": "png",
+      "role": "cover main visual without text",
+      "file": "assets/cover-visual.png",
+      "width": 1600,
+      "height": 1200,
+      "prompt": "abstract layered presentation system, editable objects, clean warm workspace, no text",
+      "generator": "local-placeholder",
+      "note": "占位主视觉；正式接入 AI 生图时替换为透明或无文字图片素材。"
+    },
+    {
+      "id": "transparent-accent",
+      "type": "png",
+      "role": "transparent decorative visual asset",
+      "file": "assets/transparent-accent.png",
+      "width": 900,
+      "height": 900,
+      "prompt": "transparent abstract accent, layered circular motion, no text",
+      "generator": "local-placeholder"
+    },
+    {
+      "id": "native-layer",
+      "type": "svg",
+      "role": "editable deck icon asset",
+      "file": "assets/native-layer.svg",
+      "width": 36,
+      "height": 36,
+      "prompt": "thin-line native-layer icon",
+      "generator": "local-svg"
+    },
+    {
+      "id": "asset-layer",
+      "type": "svg",
+      "role": "editable deck icon asset",
+      "file": "assets/asset-layer.svg",
+      "width": 36,
+      "height": 36,
+      "prompt": "thin-line asset-layer icon",
+      "generator": "local-svg"
+    },
+    {
+      "id": "manifest-layer",
+      "type": "svg",
+      "role": "editable deck icon asset",
+      "file": "assets/manifest-layer.svg",
+      "width": 36,
+      "height": 36,
+      "prompt": "thin-line manifest-layer icon",
+      "generator": "local-svg"
+    }
+  ],
+  "slides": [
+    {
+      "index": 1,
+      "id": "slide-01-custom",
+      "kind": "custom",
+      "title": "АРМ «Генеральная схема»",
+      "notes": "Титульный слайд на оригинальном титульном макете корпоративного шаблона. Заголовок и подзаголовок останутся редактируемыми.",
+      "minObjects": 5,
+      "objectCount": 4,
+      "objectCountByType": {
+        "shape": 2,
+        "text": 2
+      },
+      "objectCountByRole": {
+        "background": 1,
+        "editable-text": 2,
+        "structure-shape": 1
+      },
+      "elements": [
+        {
+          "id": "s1-background",
+          "type": "shape",
+          "role": "background",
+          "x": 0,
+          "y": 0,
+          "w": 10,
+          "h": 5.625,
+          "zIndex": 0
+        },
+        {
+          "id": "custom-object-1",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.82,
+          "y": 0.92,
+          "w": 5.5,
+          "h": 0.25,
+          "zIndex": 62,
+          "content": "ФУНКЦИОНАЛЬНЫЙ ОБЗОР"
+        },
+        {
+          "id": "custom-object-2",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.82,
+          "y": 1.23,
+          "w": 1.05,
+          "h": 0.035,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-3",
+          "type": "text",
+          "role": "editable-text",
+          "x": 1.04,
+          "y": 3.46,
+          "w": 7.89,
+          "h": 0.3,
+          "zIndex": 62,
+          "content": "Функциональный обзор  •  Москва, 2026"
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "id": "slide-02-custom",
+      "kind": "custom",
+      "title": "АРМ – ЕДИНАЯ ИНФОРМАЦИОННО-РАСЧЕТНАЯ СРЕДА",
+      "notes": "Объясняет назначение продукта без неподтвержденных количественных обещаний: единые данные, предметные модули и аналитический результат.",
+      "minObjects": 8,
+      "objectCount": 34,
+      "objectCountByType": {
+        "shape": 14,
+        "text": 20
+      },
+      "objectCountByRole": {
+        "background": 1,
+        "editable-text": 20,
+        "structure-shape": 10,
+        "connector": 3
+      },
+      "elements": [
+        {
+          "id": "s2-background",
+          "type": "shape",
+          "role": "background",
+          "x": 0,
+          "y": 0,
+          "w": 10,
+          "h": 5.625,
+          "zIndex": 0
+        },
+        {
+          "id": "custom-object-1",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.42,
+          "y": 1.05,
+          "w": 9.1,
+          "h": 0.4,
+          "zIndex": 62,
+          "content": "Система связывает ведение исходных сведений с расчетной обработкой и подготовкой результатов."
+        },
+        {
+          "id": "custom-object-2",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.42,
+          "y": 1.67,
+          "w": 2.88,
+          "h": 1.4,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-3",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.42,
+          "y": 1.67,
+          "w": 0.065,
+          "h": 1.4,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-4",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.59,
+          "y": 1.79,
+          "w": 2.5999999999999996,
+          "h": 0.32,
+          "zIndex": 62,
+          "content": "ЕДИНЫЕ ДАННЫЕ"
+        },
+        {
+          "id": "custom-object-5",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.59,
+          "y": 2.1399999999999997,
+          "w": 2.58,
+          "h": 0.8499999999999999,
+          "zIndex": 62,
+          "content": "Справочники и связанные объекты формируют общую основу модулей."
+        },
+        {
+          "id": "custom-object-6",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 3.56,
+          "y": 1.67,
+          "w": 2.88,
+          "h": 1.4,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-7",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 3.56,
+          "y": 1.67,
+          "w": 0.065,
+          "h": 1.4,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-8",
+          "type": "text",
+          "role": "editable-text",
+          "x": 3.73,
+          "y": 1.79,
+          "w": 2.5999999999999996,
+          "h": 0.32,
+          "zIndex": 62,
+          "content": "ПРЕДМЕТНЫЕ МОДУЛИ"
+        },
+        {
+          "id": "custom-object-9",
+          "type": "text",
+          "role": "editable-text",
+          "x": 3.73,
+          "y": 2.1399999999999997,
+          "w": 2.58,
+          "h": 0.8499999999999999,
+          "zIndex": 62,
+          "content": "Работа с генерацией, спросом, балансами, топливом и другими разделами."
+        },
+        {
+          "id": "custom-object-10",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 6.7,
+          "y": 1.67,
+          "w": 2.88,
+          "h": 1.4,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-11",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 6.7,
+          "y": 1.67,
+          "w": 0.065,
+          "h": 1.4,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-12",
+          "type": "text",
+          "role": "editable-text",
+          "x": 6.87,
+          "y": 1.79,
+          "w": 2.5999999999999996,
+          "h": 0.32,
+          "zIndex": 62,
+          "content": "РАСЧЕТ И АНАЛИЗ"
+        },
+        {
+          "id": "custom-object-13",
+          "type": "text",
+          "role": "editable-text",
+          "x": 6.87,
+          "y": 2.1399999999999997,
+          "w": 2.58,
+          "h": 0.8499999999999999,
+          "zIndex": 62,
+          "content": "Проверка данных, вычисление показателей, сводные представления и выгрузки."
+        },
+        {
+          "id": "custom-object-14",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.45,
+          "y": 3.53,
+          "w": 2.1,
+          "h": 0.88,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-15",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.5700000000000001,
+          "y": 3.64,
+          "w": 0.4,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "01"
+        },
+        {
+          "id": "custom-object-16",
+          "type": "text",
+          "role": "editable-text",
+          "x": 1,
+          "y": 3.58,
+          "w": 1.42,
+          "h": 0.25,
+          "zIndex": 62,
+          "content": "ВЫБРАТЬ"
+        },
+        {
+          "id": "custom-object-17",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.5700000000000001,
+          "y": 3.91,
+          "w": 1.86,
+          "h": 0.36,
+          "zIndex": 62,
+          "content": "версию и срез данных"
+        },
+        {
+          "id": "custom-object-18",
+          "type": "shape",
+          "role": "connector",
+          "x": 2.5700000000000003,
+          "y": 3.96,
+          "w": 0.23,
+          "h": 0,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-19",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 2.83,
+          "y": 3.53,
+          "w": 2.1,
+          "h": 0.88,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-20",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.95,
+          "y": 3.64,
+          "w": 0.4,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "02"
+        },
+        {
+          "id": "custom-object-21",
+          "type": "text",
+          "role": "editable-text",
+          "x": 3.38,
+          "y": 3.58,
+          "w": 1.42,
+          "h": 0.25,
+          "zIndex": 62,
+          "content": "ОБРАБОТАТЬ"
+        },
+        {
+          "id": "custom-object-22",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.95,
+          "y": 3.91,
+          "w": 1.86,
+          "h": 0.36,
+          "zIndex": 62,
+          "content": "в профильном модуле"
+        },
+        {
+          "id": "custom-object-23",
+          "type": "shape",
+          "role": "connector",
+          "x": 4.95,
+          "y": 3.96,
+          "w": 0.23,
+          "h": 0,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-24",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 5.21,
+          "y": 3.53,
+          "w": 2.1,
+          "h": 0.88,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-25",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.33,
+          "y": 3.64,
+          "w": 0.4,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "03"
+        },
+        {
+          "id": "custom-object-26",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.76,
+          "y": 3.58,
+          "w": 1.42,
+          "h": 0.25,
+          "zIndex": 62,
+          "content": "СВЕСТИ"
+        },
+        {
+          "id": "custom-object-27",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.33,
+          "y": 3.91,
+          "w": 1.86,
+          "h": 0.36,
+          "zIndex": 62,
+          "content": "на нужном уровне"
+        },
+        {
+          "id": "custom-object-28",
+          "type": "shape",
+          "role": "connector",
+          "x": 7.33,
+          "y": 3.96,
+          "w": 0.23,
+          "h": 0,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-29",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 7.59,
+          "y": 3.53,
+          "w": 2.1,
+          "h": 0.88,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-30",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.71,
+          "y": 3.64,
+          "w": 0.4,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "04"
+        },
+        {
+          "id": "custom-object-31",
+          "type": "text",
+          "role": "editable-text",
+          "x": 8.14,
+          "y": 3.58,
+          "w": 1.42,
+          "h": 0.25,
+          "zIndex": 62,
+          "content": "ИСПОЛЬЗОВАТЬ"
+        },
+        {
+          "id": "custom-object-32",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.71,
+          "y": 3.91,
+          "w": 1.86,
+          "h": 0.36,
+          "zIndex": 62,
+          "content": "результат и выгрузку"
+        },
+        {
+          "id": "custom-object-33",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.46,
+          "y": 4.7,
+          "w": 8.9,
+          "h": 0.26,
+          "zIndex": 62,
+          "content": "АРМ – не один отчет, а рабочий контур, в котором данные переходят между связанными задачами."
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "id": "slide-03-custom",
+      "kind": "custom",
+      "title": "ФУНКЦИОНАЛЬНЫЙ СОСТАВ ОХВАТЫВАЕТ ОСНОВНЫЕ ЗАДАЧИ",
+      "notes": "Модули сгруппированы по предметной области; общие справочники, версии баз и доступ поддерживают их совместную работу.",
+      "minObjects": 8,
+      "objectCount": 37,
+      "objectCountByType": {
+        "shape": 18,
+        "text": 19
+      },
+      "objectCountByRole": {
+        "background": 1,
+        "editable-text": 19,
+        "structure-shape": 17
+      },
+      "elements": [
+        {
+          "id": "s3-background",
+          "type": "shape",
+          "role": "background",
+          "x": 0,
+          "y": 0,
+          "w": 10,
+          "h": 5.625,
+          "zIndex": 0
+        },
+        {
+          "id": "custom-object-1",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.44,
+          "y": 1.03,
+          "w": 9,
+          "h": 0.34,
+          "zIndex": 62,
+          "content": "Предметные разделы используют согласованные справочники и единые разрезы данных."
+        },
+        {
+          "id": "custom-object-2",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.43,
+          "y": 1.55,
+          "w": 2.18,
+          "h": 1.1,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-3",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.43,
+          "y": 1.55,
+          "w": 0.065,
+          "h": 1.1,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-4",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.6,
+          "y": 1.67,
+          "w": 1.9000000000000001,
+          "h": 0.32,
+          "zIndex": 62,
+          "content": "ГЕНЕРАЦИЯ"
+        },
+        {
+          "id": "custom-object-5",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.6,
+          "y": 2.02,
+          "w": 1.8800000000000001,
+          "h": 0.55,
+          "zIndex": 62,
+          "content": "Станции, агрегаты, мощности и перспективные объекты."
+        },
+        {
+          "id": "custom-object-6",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 2.8200000000000003,
+          "y": 1.55,
+          "w": 2.18,
+          "h": 1.1,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-7",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 2.8200000000000003,
+          "y": 1.55,
+          "w": 0.065,
+          "h": 1.1,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-8",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.99,
+          "y": 1.67,
+          "w": 1.9000000000000001,
+          "h": 0.32,
+          "zIndex": 62,
+          "content": "НАГРУЗКИ И СПРОС"
+        },
+        {
+          "id": "custom-object-9",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.99,
+          "y": 2.02,
+          "w": 1.8800000000000001,
+          "h": 0.55,
+          "zIndex": 62,
+          "content": "Параметры спроса, нагрузка и прогноз."
+        },
+        {
+          "id": "custom-object-10",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 5.21,
+          "y": 1.55,
+          "w": 2.18,
+          "h": 1.1,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-11",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 5.21,
+          "y": 1.55,
+          "w": 0.065,
+          "h": 1.1,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-12",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.38,
+          "y": 1.67,
+          "w": 1.9000000000000001,
+          "h": 0.32,
+          "zIndex": 62,
+          "content": "БАЛАНСЫ"
+        },
+        {
+          "id": "custom-object-13",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.38,
+          "y": 2.02,
+          "w": 1.8800000000000001,
+          "h": 0.55,
+          "zIndex": 62,
+          "content": "Выработка, перетоки, энергия и мощность."
+        },
+        {
+          "id": "custom-object-14",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 7.6,
+          "y": 1.55,
+          "w": 2.18,
+          "h": 1.1,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-15",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 7.6,
+          "y": 1.55,
+          "w": 0.065,
+          "h": 1.1,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-16",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.77,
+          "y": 1.67,
+          "w": 1.9000000000000001,
+          "h": 0.32,
+          "zIndex": 62,
+          "content": "ТОПЛИВО"
+        },
+        {
+          "id": "custom-object-17",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.77,
+          "y": 2.02,
+          "w": 1.8800000000000001,
+          "h": 0.55,
+          "zIndex": 62,
+          "content": "Виды топлива, формулы и сводные расчеты."
+        },
+        {
+          "id": "custom-object-18",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.43,
+          "y": 2.8600000000000003,
+          "w": 2.18,
+          "h": 1.1,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-19",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.43,
+          "y": 2.8600000000000003,
+          "w": 0.065,
+          "h": 1.1,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-20",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.6,
+          "y": 2.9800000000000004,
+          "w": 1.9000000000000001,
+          "h": 0.32,
+          "zIndex": 62,
+          "content": "ЭКОЛОГИЯ"
+        },
+        {
+          "id": "custom-object-21",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.6,
+          "y": 3.33,
+          "w": 1.8800000000000001,
+          "h": 0.55,
+          "zIndex": 62,
+          "content": "Экологические показатели и отраслевые расчеты."
+        },
+        {
+          "id": "custom-object-22",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 2.8200000000000003,
+          "y": 2.8600000000000003,
+          "w": 2.18,
+          "h": 1.1,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-23",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 2.8200000000000003,
+          "y": 2.8600000000000003,
+          "w": 0.065,
+          "h": 1.1,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-24",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.99,
+          "y": 2.9800000000000004,
+          "w": 1.9000000000000001,
+          "h": 0.32,
+          "zIndex": 62,
+          "content": "ТЕРРИТОРИИ"
+        },
+        {
+          "id": "custom-object-25",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.99,
+          "y": 3.33,
+          "w": 1.8800000000000001,
+          "h": 0.55,
+          "zIndex": 62,
+          "content": "Территориальные данные и характеристики объектов."
+        },
+        {
+          "id": "custom-object-26",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 5.21,
+          "y": 2.8600000000000003,
+          "w": 2.18,
+          "h": 1.1,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-27",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 5.21,
+          "y": 2.8600000000000003,
+          "w": 0.065,
+          "h": 1.1,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-28",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.38,
+          "y": 2.9800000000000004,
+          "w": 1.9000000000000001,
+          "h": 0.32,
+          "zIndex": 62,
+          "content": "РАЦ. СТРУКТУРА"
+        },
+        {
+          "id": "custom-object-29",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.38,
+          "y": 3.33,
+          "w": 1.8800000000000001,
+          "h": 0.55,
+          "zIndex": 62,
+          "content": "Рациональная структура, оборудование и сценарии."
+        },
+        {
+          "id": "custom-object-30",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 7.6,
+          "y": 2.8600000000000003,
+          "w": 2.18,
+          "h": 1.1,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-31",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 7.6,
+          "y": 2.8600000000000003,
+          "w": 0.065,
+          "h": 1.1,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-32",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.77,
+          "y": 2.9800000000000004,
+          "w": 1.9000000000000001,
+          "h": 0.32,
+          "zIndex": 62,
+          "content": "ЭКОНОМИКА"
+        },
+        {
+          "id": "custom-object-33",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.77,
+          "y": 3.33,
+          "w": 1.8800000000000001,
+          "h": 0.55,
+          "zIndex": 62,
+          "content": "Экономические данные и показатели электроемкости."
+        },
+        {
+          "id": "custom-object-34",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.43,
+          "y": 4.34,
+          "w": 9.13,
+          "h": 0.59,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-35",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.62,
+          "y": 4.42,
+          "w": 1.72,
+          "h": 0.25,
+          "zIndex": 62,
+          "content": "ОБЩИЙ СЛОЙ"
+        },
+        {
+          "id": "custom-object-36",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.35,
+          "y": 4.4,
+          "w": 6.95,
+          "h": 0.31,
+          "zIndex": 62,
+          "content": "Справочники  •  версии БД  •  роли доступа  •  история изменений  •  обмен данными"
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "id": "slide-04-custom",
+      "kind": "custom",
+      "title": "ДАННЫЕ ПРОХОДЯТ ПУТЬ ОТ ВВОДА ДО РЕЗУЛЬТАТА",
+      "notes": "Показывает общий принцип модульной работы. Конкретный набор операций зависит от предметного раздела.",
+      "minObjects": 8,
+      "objectCount": 29,
+      "objectCountByType": {
+        "shape": 16,
+        "text": 13
+      },
+      "objectCountByRole": {
+        "background": 1,
+        "structure-shape": 11,
+        "editable-text": 13,
+        "connector": 4
+      },
+      "elements": [
+        {
+          "id": "s4-background",
+          "type": "shape",
+          "role": "background",
+          "x": 0,
+          "y": 0,
+          "w": 10,
+          "h": 5.625,
+          "zIndex": 0
+        },
+        {
+          "id": "custom-object-1",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.4,
+          "y": 1.5,
+          "w": 1.72,
+          "h": 1.45,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-2",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.4,
+          "y": 1.5,
+          "w": 0.065,
+          "h": 1.45,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-3",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.5700000000000001,
+          "y": 1.62,
+          "w": 1.44,
+          "h": 0.32,
+          "zIndex": 62,
+          "content": "ИСТОЧНИКИ"
+        },
+        {
+          "id": "custom-object-4",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.5700000000000001,
+          "y": 1.97,
+          "w": 1.42,
+          "h": 0.8999999999999999,
+          "zIndex": 62,
+          "content": "Фактические и плановые значения, записи пользователей и загрузки."
+        },
+        {
+          "id": "custom-object-5",
+          "type": "shape",
+          "role": "connector",
+          "x": 2.15,
+          "y": 2.2,
+          "w": 0.18,
+          "h": 0,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-6",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 2.34,
+          "y": 1.5,
+          "w": 1.72,
+          "h": 1.45,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-7",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 2.34,
+          "y": 1.5,
+          "w": 0.065,
+          "h": 1.45,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-8",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.51,
+          "y": 1.62,
+          "w": 1.44,
+          "h": 0.32,
+          "zIndex": 62,
+          "content": "СТРУКТУРИРОВАНИЕ"
+        },
+        {
+          "id": "custom-object-9",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.51,
+          "y": 1.97,
+          "w": 1.42,
+          "h": 0.8999999999999999,
+          "zIndex": 62,
+          "content": "Привязка к объектам, справочникам, территории и периоду."
+        },
+        {
+          "id": "custom-object-10",
+          "type": "shape",
+          "role": "connector",
+          "x": 4.09,
+          "y": 2.2,
+          "w": 0.18,
+          "h": 0,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-11",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 4.28,
+          "y": 1.5,
+          "w": 1.72,
+          "h": 1.45,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-12",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 4.28,
+          "y": 1.5,
+          "w": 0.065,
+          "h": 1.45,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-13",
+          "type": "text",
+          "role": "editable-text",
+          "x": 4.45,
+          "y": 1.62,
+          "w": 1.44,
+          "h": 0.32,
+          "zIndex": 62,
+          "content": "ОБРАБОТКА"
+        },
+        {
+          "id": "custom-object-14",
+          "type": "text",
+          "role": "editable-text",
+          "x": 4.45,
+          "y": 1.97,
+          "w": 1.42,
+          "h": 0.8999999999999999,
+          "zIndex": 62,
+          "content": "Фильтры, проверки, формулы и предметные расчетные блоки."
+        },
+        {
+          "id": "custom-object-15",
+          "type": "shape",
+          "role": "connector",
+          "x": 6.03,
+          "y": 2.2,
+          "w": 0.18,
+          "h": 0,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-16",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 6.220000000000001,
+          "y": 1.5,
+          "w": 1.72,
+          "h": 1.45,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-17",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 6.220000000000001,
+          "y": 1.5,
+          "w": 0.065,
+          "h": 1.45,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-18",
+          "type": "text",
+          "role": "editable-text",
+          "x": 6.390000000000001,
+          "y": 1.62,
+          "w": 1.44,
+          "h": 0.32,
+          "zIndex": 62,
+          "content": "АГРЕГАЦИЯ"
+        },
+        {
+          "id": "custom-object-19",
+          "type": "text",
+          "role": "editable-text",
+          "x": 6.390000000000001,
+          "y": 1.97,
+          "w": 1.42,
+          "h": 0.8999999999999999,
+          "zIndex": 62,
+          "content": "Сведение показателей по выбранным уровням и разрезам."
+        },
+        {
+          "id": "custom-object-20",
+          "type": "shape",
+          "role": "connector",
+          "x": 7.970000000000001,
+          "y": 2.2,
+          "w": 0.18,
+          "h": 0,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-21",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 8.16,
+          "y": 1.5,
+          "w": 1.72,
+          "h": 1.45,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-22",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 8.16,
+          "y": 1.5,
+          "w": 0.065,
+          "h": 1.45,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-23",
+          "type": "text",
+          "role": "editable-text",
+          "x": 8.33,
+          "y": 1.62,
+          "w": 1.44,
+          "h": 0.32,
+          "zIndex": 62,
+          "content": "РЕЗУЛЬТАТ"
+        },
+        {
+          "id": "custom-object-24",
+          "type": "text",
+          "role": "editable-text",
+          "x": 8.33,
+          "y": 1.97,
+          "w": 1.42,
+          "h": 0.8999999999999999,
+          "zIndex": 62,
+          "content": "Таблицы, сводные представления и файлы для дальнейшей работы."
+        },
+        {
+          "id": "custom-object-25",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.48,
+          "y": 3.36,
+          "w": 8.9,
+          "h": 0.32,
+          "zIndex": 62,
+          "content": "На каждом шаге сохраняются связи между показателем, объектом, версией базы и расчетным срезом."
+        },
+        {
+          "id": "custom-object-26",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.48,
+          "y": 3.93,
+          "w": 9,
+          "h": 0.76,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-27",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.67,
+          "y": 4.04,
+          "w": 1.4,
+          "h": 0.25,
+          "zIndex": 62,
+          "content": "ПРИМЕР"
+        },
+        {
+          "id": "custom-object-28",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.05,
+          "y": 4.02,
+          "w": 7.12,
+          "h": 0.43,
+          "zIndex": 62,
+          "content": "Данные агрегата → электростанция → территориальный и энергетический разрез → сводный показатель мощности"
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "id": "slide-05-custom",
+      "kind": "custom",
+      "title": "АГРЕГАЦИЯ СОХРАНЯЕТ ОБЪЕКТ И КОНТЕКСТ",
+      "notes": "Иллюстрация построена по модели и SQL-агрегациям модуля Генерация в исходном коде. Территориальная связь учитывает доступные привязки объекта.",
+      "minObjects": 8,
+      "objectCount": 38,
+      "objectCountByType": {
+        "shape": 16,
+        "text": 22
+      },
+      "objectCountByRole": {
+        "background": 1,
+        "editable-text": 22,
+        "structure-shape": 11,
+        "connector": 4
+      },
+      "elements": [
+        {
+          "id": "s5-background",
+          "type": "shape",
+          "role": "background",
+          "x": 0,
+          "y": 0,
+          "w": 10,
+          "h": 5.625,
+          "zIndex": 0
+        },
+        {
+          "id": "custom-object-1",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.44,
+          "y": 1.05,
+          "w": 9,
+          "h": 0.3,
+          "zIndex": 62,
+          "content": "Сначала показатель связан с конкретным оборудованием и годом, затем группируется по нужным измерениям."
+        },
+        {
+          "id": "custom-object-2",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.38,
+          "y": 1.7,
+          "w": 1.69,
+          "h": 1.03,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-3",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.38,
+          "y": 1.7,
+          "w": 1.69,
+          "h": 0.12,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-4",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.48,
+          "y": 1.91,
+          "w": 1.48,
+          "h": 0.28,
+          "zIndex": 62,
+          "content": "ОБОРУДОВАНИЕ"
+        },
+        {
+          "id": "custom-object-5",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.48,
+          "y": 2.23,
+          "w": 1.48,
+          "h": 0.35,
+          "zIndex": 62,
+          "content": "агрегат / компонент ПГУ"
+        },
+        {
+          "id": "custom-object-6",
+          "type": "shape",
+          "role": "connector",
+          "x": 2.09,
+          "y": 2.2,
+          "w": 0.2,
+          "h": 0,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-7",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 2.32,
+          "y": 1.7,
+          "w": 1.69,
+          "h": 1.03,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-8",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 2.32,
+          "y": 1.7,
+          "w": 1.69,
+          "h": 0.12,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-9",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.42,
+          "y": 1.91,
+          "w": 1.48,
+          "h": 0.28,
+          "zIndex": 62,
+          "content": "СТАНЦИЯ"
+        },
+        {
+          "id": "custom-object-10",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.42,
+          "y": 2.23,
+          "w": 1.48,
+          "h": 0.35,
+          "zIndex": 62,
+          "content": "объект размещения"
+        },
+        {
+          "id": "custom-object-11",
+          "type": "shape",
+          "role": "connector",
+          "x": 4.029999999999999,
+          "y": 2.2,
+          "w": 0.2,
+          "h": 0,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-12",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 4.26,
+          "y": 1.7,
+          "w": 1.69,
+          "h": 1.03,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-13",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 4.26,
+          "y": 1.7,
+          "w": 1.69,
+          "h": 0.12,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-14",
+          "type": "text",
+          "role": "editable-text",
+          "x": 4.359999999999999,
+          "y": 1.91,
+          "w": 1.48,
+          "h": 0.28,
+          "zIndex": 62,
+          "content": "ТЕРРИТОРИЯ"
+        },
+        {
+          "id": "custom-object-15",
+          "type": "text",
+          "role": "editable-text",
+          "x": 4.359999999999999,
+          "y": 2.23,
+          "w": 1.48,
+          "h": 0.35,
+          "zIndex": 62,
+          "content": "субъект РФ / энергорайон"
+        },
+        {
+          "id": "custom-object-16",
+          "type": "shape",
+          "role": "connector",
+          "x": 5.97,
+          "y": 2.2,
+          "w": 0.2,
+          "h": 0,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-17",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 6.2,
+          "y": 1.7,
+          "w": 1.69,
+          "h": 1.03,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-18",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 6.2,
+          "y": 1.7,
+          "w": 1.69,
+          "h": 0.12,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-19",
+          "type": "text",
+          "role": "editable-text",
+          "x": 6.3,
+          "y": 1.91,
+          "w": 1.48,
+          "h": 0.28,
+          "zIndex": 62,
+          "content": "СИСТЕМА"
+        },
+        {
+          "id": "custom-object-20",
+          "type": "text",
+          "role": "editable-text",
+          "x": 6.3,
+          "y": 2.23,
+          "w": 1.48,
+          "h": 0.35,
+          "zIndex": 62,
+          "content": "РЭС → ОЭС"
+        },
+        {
+          "id": "custom-object-21",
+          "type": "shape",
+          "role": "connector",
+          "x": 7.91,
+          "y": 2.2,
+          "w": 0.2,
+          "h": 0,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-22",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 8.14,
+          "y": 1.7,
+          "w": 1.69,
+          "h": 1.03,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-23",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 8.14,
+          "y": 1.7,
+          "w": 1.69,
+          "h": 0.12,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-24",
+          "type": "text",
+          "role": "editable-text",
+          "x": 8.24,
+          "y": 1.91,
+          "w": 1.48,
+          "h": 0.28,
+          "zIndex": 62,
+          "content": "СВОД"
+        },
+        {
+          "id": "custom-object-25",
+          "type": "text",
+          "role": "editable-text",
+          "x": 8.24,
+          "y": 2.23,
+          "w": 1.48,
+          "h": 0.35,
+          "zIndex": 62,
+          "content": "тип энергосистемы"
+        },
+        {
+          "id": "custom-object-26",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.44,
+          "y": 3.16,
+          "w": 9.05,
+          "h": 0.76,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-27",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.62,
+          "y": 3.26,
+          "w": 1.5,
+          "h": 0.25,
+          "zIndex": 62,
+          "content": "ЧТО СВОДИТСЯ"
+        },
+        {
+          "id": "custom-object-28",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.17,
+          "y": 3.25,
+          "w": 6.95,
+          "h": 0.3,
+          "zIndex": 62,
+          "content": "Установленная  •  ограниченная  •  располагаемая мощность"
+        },
+        {
+          "id": "custom-object-29",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.17,
+          "y": 3.55,
+          "w": 6.95,
+          "h": 0.19,
+          "zIndex": 62,
+          "content": "Группировка учитывает год, версию базы и выбранные фильтры."
+        },
+        {
+          "id": "custom-object-30",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.47,
+          "y": 4.24,
+          "w": 2.05,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "ПЕРИОД"
+        },
+        {
+          "id": "custom-object-31",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.47,
+          "y": 4.48,
+          "w": 2.05,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "год планирования"
+        },
+        {
+          "id": "custom-object-32",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.75,
+          "y": 4.24,
+          "w": 2.05,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "ТЕХНОЛОГИЯ"
+        },
+        {
+          "id": "custom-object-33",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.75,
+          "y": 4.48,
+          "w": 2.05,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "тип и состав оборудования"
+        },
+        {
+          "id": "custom-object-34",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.029999999999999,
+          "y": 4.24,
+          "w": 2.05,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "ТОПЛИВО"
+        },
+        {
+          "id": "custom-object-35",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.029999999999999,
+          "y": 4.48,
+          "w": 2.05,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "вид и группа топлива"
+        },
+        {
+          "id": "custom-object-36",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.31,
+          "y": 4.24,
+          "w": 2.05,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "ВЕРСИЯ"
+        },
+        {
+          "id": "custom-object-37",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.31,
+          "y": 4.48,
+          "w": 2.05,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "актуальная БД"
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "id": "slide-06-custom",
+      "kind": "custom",
+      "title": "ВЕРСИЯ БАЗЫ И РАСЧЕТНЫЙ СРЕЗ ЗАДАЮТ КОНТЕКСТ",
+      "notes": "Объясняет фильтрацию данных по версии БД, реализованную в общих механизмах проекта; перечисленные фильтры зависят от модуля.",
+      "minObjects": 8,
+      "objectCount": 22,
+      "objectCountByType": {
+        "shape": 10,
+        "text": 12
+      },
+      "objectCountByRole": {
+        "background": 1,
+        "editable-text": 12,
+        "structure-shape": 7,
+        "connector": 2
+      },
+      "elements": [
+        {
+          "id": "s6-background",
+          "type": "shape",
+          "role": "background",
+          "x": 0,
+          "y": 0,
+          "w": 10,
+          "h": 5.625,
+          "zIndex": 0
+        },
+        {
+          "id": "custom-object-1",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.48,
+          "y": 1.06,
+          "w": 8.9,
+          "h": 0.34,
+          "zIndex": 62,
+          "content": "Один и тот же модуль может работать с разными согласованными срезами исходных данных."
+        },
+        {
+          "id": "custom-object-2",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.54,
+          "y": 1.73,
+          "w": 2.58,
+          "h": 1.52,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-3",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.54,
+          "y": 1.73,
+          "w": 0.065,
+          "h": 1.52,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-4",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.7100000000000001,
+          "y": 1.85,
+          "w": 2.3,
+          "h": 0.32,
+          "zIndex": 62,
+          "content": "1. ВЫБРАТЬ ВЕРСИЮ"
+        },
+        {
+          "id": "custom-object-5",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.7100000000000001,
+          "y": 2.2,
+          "w": 2.2800000000000002,
+          "h": 0.97,
+          "zIndex": 62,
+          "content": "Рабочая база задает набор записей для текущей задачи."
+        },
+        {
+          "id": "custom-object-6",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 3.72,
+          "y": 1.73,
+          "w": 2.58,
+          "h": 1.52,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-7",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 3.72,
+          "y": 1.73,
+          "w": 0.065,
+          "h": 1.52,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-8",
+          "type": "text",
+          "role": "editable-text",
+          "x": 3.89,
+          "y": 1.85,
+          "w": 2.3,
+          "h": 0.32,
+          "zIndex": 62,
+          "content": "2. ЗАДАТЬ СРЕЗ"
+        },
+        {
+          "id": "custom-object-9",
+          "type": "text",
+          "role": "editable-text",
+          "x": 3.89,
+          "y": 2.2,
+          "w": 2.2800000000000002,
+          "h": 0.97,
+          "zIndex": 62,
+          "content": "Период, территория и параметры расчета выбираются по контексту модуля."
+        },
+        {
+          "id": "custom-object-10",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 6.9,
+          "y": 1.73,
+          "w": 2.58,
+          "h": 1.52,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-11",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 6.9,
+          "y": 1.73,
+          "w": 0.065,
+          "h": 1.52,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-12",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.07,
+          "y": 1.85,
+          "w": 2.3,
+          "h": 0.32,
+          "zIndex": 62,
+          "content": "3. ПОЛУЧИТЬ ИТОГ"
+        },
+        {
+          "id": "custom-object-13",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.07,
+          "y": 2.2,
+          "w": 2.2800000000000002,
+          "h": 0.97,
+          "zIndex": 62,
+          "content": "Расчет использует связанные записи выбранной версии и отдает сводное представление."
+        },
+        {
+          "id": "custom-object-14",
+          "type": "shape",
+          "role": "connector",
+          "x": 3.15,
+          "y": 2.5,
+          "w": 0.48,
+          "h": 0,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-15",
+          "type": "shape",
+          "role": "connector",
+          "x": 6.33,
+          "y": 2.5,
+          "w": 0.48,
+          "h": 0,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-16",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.54,
+          "y": 3.7,
+          "w": 8.94,
+          "h": 0.55,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-17",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.7,
+          "y": 3.83,
+          "w": 1.93,
+          "h": 0.24,
+          "zIndex": 62,
+          "content": "ВЕРСИЯ БД"
+        },
+        {
+          "id": "custom-object-18",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.88,
+          "y": 3.83,
+          "w": 1.93,
+          "h": 0.24,
+          "zIndex": 62,
+          "content": "ПЕРИОД"
+        },
+        {
+          "id": "custom-object-19",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.0600000000000005,
+          "y": 3.83,
+          "w": 1.93,
+          "h": 0.24,
+          "zIndex": 62,
+          "content": "ТЕРРИТОРИЯ"
+        },
+        {
+          "id": "custom-object-20",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.240000000000001,
+          "y": 3.83,
+          "w": 1.93,
+          "h": 0.24,
+          "zIndex": 62,
+          "content": "ПАРАМЕТРЫ МОДУЛЯ"
+        },
+        {
+          "id": "custom-object-21",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.62,
+          "y": 4.56,
+          "w": 8.7,
+          "h": 0.3,
+          "zIndex": 62,
+          "content": "Это помогает сопоставлять расчеты, не смешивая записи разных информационных моделей."
+        }
+      ]
+    },
+    {
+      "index": 7,
+      "id": "slide-07-custom",
+      "kind": "custom",
+      "title": "ИНТЕРФЕЙС МОДУЛЯ ГЕНЕРАЦИЯ: ЭЛЕКТРОСТАНЦИИ РФ",
+      "notes": "На слайде использован реальный экран из «АРМ_результаты 2026». Пояснения справа остаются редактируемыми.",
+      "minObjects": 8,
+      "objectCount": 15,
+      "objectCountByType": {
+        "shape": 7,
+        "image": 1,
+        "text": 7
+      },
+      "objectCountByRole": {
+        "background": 1,
+        "program-screenshot": 1,
+        "structure-shape": 6,
+        "editable-text": 7
+      },
+      "elements": [
+        {
+          "id": "s7-background",
+          "type": "shape",
+          "role": "background",
+          "x": 0,
+          "y": 0,
+          "w": 10,
+          "h": 5.625,
+          "zIndex": 0
+        },
+        {
+          "id": "custom-object-1",
+          "type": "image",
+          "role": "program-screenshot",
+          "x": 0.42,
+          "y": 1.24,
+          "w": 6.4,
+          "h": 2.635,
+          "zIndex": 32,
+          "path": "assets/screens/generation_stations_rf.png"
+        },
+        {
+          "id": "custom-object-2",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 6.98,
+          "y": 1.24,
+          "w": 2.57,
+          "h": 0.78,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-3",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 6.98,
+          "y": 1.24,
+          "w": 0.06,
+          "h": 0.78,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-4",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.15,
+          "y": 1.34,
+          "w": 2.29,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "ФИЛЬТРЫ"
+        },
+        {
+          "id": "custom-object-5",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.15,
+          "y": 1.6,
+          "w": 2.27,
+          "h": 0.35000000000000003,
+          "zIndex": 62,
+          "content": "Период и территория задают срез отображения."
+        },
+        {
+          "id": "custom-object-6",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 6.98,
+          "y": 2.15,
+          "w": 2.57,
+          "h": 0.78,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-7",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 6.98,
+          "y": 2.15,
+          "w": 0.06,
+          "h": 0.78,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-8",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.15,
+          "y": 2.25,
+          "w": 2.29,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "ТАБЛИЦА"
+        },
+        {
+          "id": "custom-object-9",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.15,
+          "y": 2.51,
+          "w": 2.27,
+          "h": 0.35000000000000003,
+          "zIndex": 62,
+          "content": "Станции, агрегаты и группировки по системам."
+        },
+        {
+          "id": "custom-object-10",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 6.98,
+          "y": 3.06,
+          "w": 2.57,
+          "h": 0.78,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-11",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 6.98,
+          "y": 3.06,
+          "w": 0.06,
+          "h": 0.78,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-12",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.15,
+          "y": 3.16,
+          "w": 2.29,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "ПОКАЗАТЕЛИ"
+        },
+        {
+          "id": "custom-object-13",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.15,
+          "y": 3.42,
+          "w": 2.27,
+          "h": 0.35000000000000003,
+          "zIndex": 62,
+          "content": "Мощность и топливо сопоставляются по годам."
+        },
+        {
+          "id": "custom-object-14",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.44,
+          "y": 4.05,
+          "w": 9,
+          "h": 0.27,
+          "zIndex": 62,
+          "content": "Скриншот модуля «Генерация», «Электростанции РФ» из презентации «АРМ_результаты 2026», слайд 3."
+        }
+      ]
+    },
+    {
+      "index": 8,
+      "id": "slide-08-custom",
+      "kind": "custom",
+      "title": "КАРТОЧКА СТАНЦИИ И АГРЕГАТА: ПАРАМЕТРЫ И РЕДАКТИРОВАНИЕ",
+      "notes": "Реальные скриншоты станции и агрегата из «АРМ_результаты 2026». Подписи и пояснения в презентации редактируются отдельно.",
+      "minObjects": 8,
+      "objectCount": 20,
+      "objectCountByType": {
+        "shape": 9,
+        "image": 2,
+        "text": 9
+      },
+      "objectCountByRole": {
+        "background": 1,
+        "program-screenshot": 2,
+        "structure-shape": 8,
+        "editable-text": 9
+      },
+      "elements": [
+        {
+          "id": "s8-background",
+          "type": "shape",
+          "role": "background",
+          "x": 0,
+          "y": 0,
+          "w": 10,
+          "h": 5.625,
+          "zIndex": 0
+        },
+        {
+          "id": "custom-object-1",
+          "type": "image",
+          "role": "program-screenshot",
+          "x": 0.42,
+          "y": 1.2,
+          "w": 6.7,
+          "h": 2.686,
+          "zIndex": 32,
+          "path": "assets/screens/generation_station_card.png"
+        },
+        {
+          "id": "custom-object-2",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 7.27,
+          "y": 1.22,
+          "w": 2.28,
+          "h": 0.78,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-3",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 7.27,
+          "y": 1.22,
+          "w": 0.06,
+          "h": 0.78,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-4",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.4399999999999995,
+          "y": 1.32,
+          "w": 1.9999999999999998,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "СТАНЦИЯ"
+        },
+        {
+          "id": "custom-object-5",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.4399999999999995,
+          "y": 1.58,
+          "w": 1.9799999999999998,
+          "h": 0.35000000000000003,
+          "zIndex": 62,
+          "content": "Территория, энергосистема и основные реквизиты."
+        },
+        {
+          "id": "custom-object-6",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 7.27,
+          "y": 2.16,
+          "w": 2.28,
+          "h": 0.78,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-7",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 7.27,
+          "y": 2.16,
+          "w": 0.06,
+          "h": 0.78,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-8",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.4399999999999995,
+          "y": 2.2600000000000002,
+          "w": 1.9999999999999998,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "АГРЕГАТЫ"
+        },
+        {
+          "id": "custom-object-9",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.4399999999999995,
+          "y": 2.52,
+          "w": 1.9799999999999998,
+          "h": 0.35000000000000003,
+          "zIndex": 62,
+          "content": "Состав оборудования и параметры по годам."
+        },
+        {
+          "id": "custom-object-10",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 7.27,
+          "y": 3.1,
+          "w": 2.28,
+          "h": 0.78,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-11",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 7.27,
+          "y": 3.1,
+          "w": 0.06,
+          "h": 0.78,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-12",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.4399999999999995,
+          "y": 3.2,
+          "w": 1.9999999999999998,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "ИЗМЕНЕНИЯ"
+        },
+        {
+          "id": "custom-object-13",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.4399999999999995,
+          "y": 3.46,
+          "w": 1.9799999999999998,
+          "h": 0.35000000000000003,
+          "zIndex": 62,
+          "content": "Плановые и фактические атрибуты оборудования."
+        },
+        {
+          "id": "custom-object-14",
+          "type": "image",
+          "role": "program-screenshot",
+          "x": 0.42,
+          "y": 4.03,
+          "w": 4.35,
+          "h": 0.963,
+          "zIndex": 32,
+          "path": "assets/screens/generation_machine_card.png"
+        },
+        {
+          "id": "custom-object-15",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 4.98,
+          "y": 4.03,
+          "w": 4.57,
+          "h": 0.92,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-16",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 4.98,
+          "y": 4.03,
+          "w": 0.06,
+          "h": 0.92,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-17",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.15,
+          "y": 4.13,
+          "w": 4.29,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "РЕДАКТИРОВАНИЕ"
+        },
+        {
+          "id": "custom-object-18",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.15,
+          "y": 4.390000000000001,
+          "w": 4.2700000000000005,
+          "h": 0.49000000000000005,
+          "zIndex": 62,
+          "content": "Поля карточки меняются с учетом режима работы и прав пользователя."
+        },
+        {
+          "id": "custom-object-19",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.44,
+          "y": 5.02,
+          "w": 9.05,
+          "h": 0.17,
+          "zIndex": 62,
+          "content": "Скриншоты карточки станции и агрегата из «АРМ_результаты 2026», слайд 4."
+        }
+      ]
+    },
+    {
+      "index": 9,
+      "id": "slide-09-custom",
+      "kind": "custom",
+      "title": "ПОЛЬЗОВАТЕЛЬ ПРОХОДИТ ПОНЯТНЫЙ РАСЧЕТНЫЙ ЦИКЛ",
+      "notes": "Порядок обобщает общий поток приложения. Набор импорта, проверок и расчета зависит от конкретного модуля.",
+      "minObjects": 8,
+      "objectCount": 33,
+      "objectCountByType": {
+        "shape": 16,
+        "text": 17
+      },
+      "objectCountByRole": {
+        "background": 1,
+        "structure-shape": 11,
+        "editable-text": 17,
+        "connector": 4
+      },
+      "elements": [
+        {
+          "id": "s9-background",
+          "type": "shape",
+          "role": "background",
+          "x": 0,
+          "y": 0,
+          "w": 10,
+          "h": 5.625,
+          "zIndex": 0
+        },
+        {
+          "id": "custom-object-1",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.42,
+          "y": 1.62,
+          "w": 1.72,
+          "h": 2.1,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-2",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.42,
+          "y": 1.62,
+          "w": 1.72,
+          "h": 0.12,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-3",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.56,
+          "y": 1.88,
+          "w": 0.38,
+          "h": 0.38,
+          "zIndex": 62,
+          "content": "1"
+        },
+        {
+          "id": "custom-object-4",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.56,
+          "y": 2.42,
+          "w": 1.43,
+          "h": 0.46,
+          "zIndex": 62,
+          "content": "ВЫБРАТЬ КОНТЕКСТ"
+        },
+        {
+          "id": "custom-object-5",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.56,
+          "y": 2.99,
+          "w": 1.43,
+          "h": 0.57,
+          "zIndex": 62,
+          "content": "Версия базы, модуль и расчетный срез."
+        },
+        {
+          "id": "custom-object-6",
+          "type": "shape",
+          "role": "connector",
+          "x": 2.17,
+          "y": 2.6,
+          "w": 0.17,
+          "h": 0,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-7",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 2.36,
+          "y": 1.62,
+          "w": 1.72,
+          "h": 2.1,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-8",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 2.36,
+          "y": 1.62,
+          "w": 1.72,
+          "h": 0.12,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-9",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.5,
+          "y": 1.88,
+          "w": 0.38,
+          "h": 0.38,
+          "zIndex": 62,
+          "content": "2"
+        },
+        {
+          "id": "custom-object-10",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.5,
+          "y": 2.42,
+          "w": 1.43,
+          "h": 0.46,
+          "zIndex": 62,
+          "content": "ВНЕСТИ ДАННЫЕ"
+        },
+        {
+          "id": "custom-object-11",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.5,
+          "y": 2.99,
+          "w": 1.43,
+          "h": 0.57,
+          "zIndex": 62,
+          "content": "Редактирование формы или загрузка файла."
+        },
+        {
+          "id": "custom-object-12",
+          "type": "shape",
+          "role": "connector",
+          "x": 4.109999999999999,
+          "y": 2.6,
+          "w": 0.17,
+          "h": 0,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-13",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 4.3,
+          "y": 1.62,
+          "w": 1.72,
+          "h": 2.1,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-14",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 4.3,
+          "y": 1.62,
+          "w": 1.72,
+          "h": 0.12,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-15",
+          "type": "text",
+          "role": "editable-text",
+          "x": 4.4399999999999995,
+          "y": 1.88,
+          "w": 0.38,
+          "h": 0.38,
+          "zIndex": 62,
+          "content": "3"
+        },
+        {
+          "id": "custom-object-16",
+          "type": "text",
+          "role": "editable-text",
+          "x": 4.4399999999999995,
+          "y": 2.42,
+          "w": 1.43,
+          "h": 0.46,
+          "zIndex": 62,
+          "content": "ПРОВЕРИТЬ СВЯЗИ"
+        },
+        {
+          "id": "custom-object-17",
+          "type": "text",
+          "role": "editable-text",
+          "x": 4.4399999999999995,
+          "y": 2.99,
+          "w": 1.43,
+          "h": 0.57,
+          "zIndex": 62,
+          "content": "Справочники, обязательные поля и коды объектов."
+        },
+        {
+          "id": "custom-object-18",
+          "type": "shape",
+          "role": "connector",
+          "x": 6.05,
+          "y": 2.6,
+          "w": 0.17,
+          "h": 0,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-19",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 6.24,
+          "y": 1.62,
+          "w": 1.72,
+          "h": 2.1,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-20",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 6.24,
+          "y": 1.62,
+          "w": 1.72,
+          "h": 0.12,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-21",
+          "type": "text",
+          "role": "editable-text",
+          "x": 6.38,
+          "y": 1.88,
+          "w": 0.38,
+          "h": 0.38,
+          "zIndex": 62,
+          "content": "4"
+        },
+        {
+          "id": "custom-object-22",
+          "type": "text",
+          "role": "editable-text",
+          "x": 6.38,
+          "y": 2.42,
+          "w": 1.43,
+          "h": 0.46,
+          "zIndex": 62,
+          "content": "ВЫПОЛНИТЬ РАСЧЕТ"
+        },
+        {
+          "id": "custom-object-23",
+          "type": "text",
+          "role": "editable-text",
+          "x": 6.38,
+          "y": 2.99,
+          "w": 1.43,
+          "h": 0.57,
+          "zIndex": 62,
+          "content": "Запустить доступный расчет и просмотреть свод."
+        },
+        {
+          "id": "custom-object-24",
+          "type": "shape",
+          "role": "connector",
+          "x": 7.99,
+          "y": 2.6,
+          "w": 0.17,
+          "h": 0,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-25",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 8.18,
+          "y": 1.62,
+          "w": 1.72,
+          "h": 2.1,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-26",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 8.18,
+          "y": 1.62,
+          "w": 1.72,
+          "h": 0.12,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-27",
+          "type": "text",
+          "role": "editable-text",
+          "x": 8.32,
+          "y": 1.88,
+          "w": 0.38,
+          "h": 0.38,
+          "zIndex": 62,
+          "content": "5"
+        },
+        {
+          "id": "custom-object-28",
+          "type": "text",
+          "role": "editable-text",
+          "x": 8.32,
+          "y": 2.42,
+          "w": 1.43,
+          "h": 0.46,
+          "zIndex": 62,
+          "content": "ПЕРЕДАТЬ ИТОГ"
+        },
+        {
+          "id": "custom-object-29",
+          "type": "text",
+          "role": "editable-text",
+          "x": 8.32,
+          "y": 2.99,
+          "w": 1.43,
+          "h": 0.57,
+          "zIndex": 62,
+          "content": "Использовать таблицу или экспортировать данные."
+        },
+        {
+          "id": "custom-object-30",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.46,
+          "y": 4.13,
+          "w": 9.02,
+          "h": 0.61,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-31",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.64,
+          "y": 4.29,
+          "w": 1.48,
+          "h": 0.23,
+          "zIndex": 62,
+          "content": "ФОРМАТЫ ОБМЕНА"
+        },
+        {
+          "id": "custom-object-32",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.2,
+          "y": 4.25,
+          "w": 6.95,
+          "h": 0.28,
+          "zIndex": 62,
+          "content": "В проекте реализованы выгрузки и передача данных, в том числе XLSX и JSON."
+        }
+      ]
+    },
+    {
+      "index": 10,
+      "id": "slide-10-custom",
+      "kind": "custom",
+      "title": "ПРОВЕРКА И ОБМЕН ВСТРОЕНЫ В РАБОЧИЙ ЦИКЛ",
+      "notes": "Сводит реальные возможности: версии БД, справочники, проверки, ролевой доступ, журналы изменений и функции экспорта.",
+      "minObjects": 8,
+      "objectCount": 26,
+      "objectCountByType": {
+        "shape": 13,
+        "text": 13
+      },
+      "objectCountByRole": {
+        "background": 1,
+        "structure-shape": 12,
+        "editable-text": 13
+      },
+      "elements": [
+        {
+          "id": "s10-background",
+          "type": "shape",
+          "role": "background",
+          "x": 0,
+          "y": 0,
+          "w": 10,
+          "h": 5.625,
+          "zIndex": 0
+        },
+        {
+          "id": "custom-object-1",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.48,
+          "y": 1.39,
+          "w": 4.35,
+          "h": 0.82,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-2",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.48,
+          "y": 1.39,
+          "w": 0.08,
+          "h": 0.82,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-3",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.6699999999999999,
+          "y": 1.5,
+          "w": 3.95,
+          "h": 0.24,
+          "zIndex": 62,
+          "content": "СВЯЗИ СО СПРАВОЧНИКАМИ"
+        },
+        {
+          "id": "custom-object-4",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.6699999999999999,
+          "y": 1.79,
+          "w": 3.96,
+          "h": 0.31,
+          "zIndex": 62,
+          "content": "Территории, энергосистемы, технологии и виды топлива."
+        },
+        {
+          "id": "custom-object-5",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 5.109999999999999,
+          "y": 1.39,
+          "w": 4.35,
+          "h": 0.82,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-6",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 5.109999999999999,
+          "y": 1.39,
+          "w": 0.08,
+          "h": 0.82,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-7",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.3,
+          "y": 1.5,
+          "w": 3.95,
+          "h": 0.24,
+          "zIndex": 62,
+          "content": "КОНТРОЛЬ ВВОДА"
+        },
+        {
+          "id": "custom-object-8",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.3,
+          "y": 1.79,
+          "w": 3.96,
+          "h": 0.31,
+          "zIndex": 62,
+          "content": "Проверки полей и сопоставление внешних кодов объектов."
+        },
+        {
+          "id": "custom-object-9",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.48,
+          "y": 2.41,
+          "w": 4.35,
+          "h": 0.82,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-10",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.48,
+          "y": 2.41,
+          "w": 0.08,
+          "h": 0.82,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-11",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.6699999999999999,
+          "y": 2.52,
+          "w": 3.95,
+          "h": 0.24,
+          "zIndex": 62,
+          "content": "РАЗГРАНИЧЕНИЕ ДОСТУПА"
+        },
+        {
+          "id": "custom-object-12",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.6699999999999999,
+          "y": 2.81,
+          "w": 3.96,
+          "h": 0.31,
+          "zIndex": 62,
+          "content": "Роли задают чтение и редактирование разделов."
+        },
+        {
+          "id": "custom-object-13",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 5.109999999999999,
+          "y": 2.41,
+          "w": 4.35,
+          "h": 0.82,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-14",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 5.109999999999999,
+          "y": 2.41,
+          "w": 0.08,
+          "h": 0.82,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-15",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.3,
+          "y": 2.52,
+          "w": 3.95,
+          "h": 0.24,
+          "zIndex": 62,
+          "content": "ИСТОРИЯ И ВЕРСИИ"
+        },
+        {
+          "id": "custom-object-16",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.3,
+          "y": 2.81,
+          "w": 3.96,
+          "h": 0.31,
+          "zIndex": 62,
+          "content": "Версия БД и история действий пользователей."
+        },
+        {
+          "id": "custom-object-17",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.48,
+          "y": 3.4299999999999997,
+          "w": 4.35,
+          "h": 0.82,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-18",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.48,
+          "y": 3.4299999999999997,
+          "w": 0.08,
+          "h": 0.82,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-19",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.6699999999999999,
+          "y": 3.5399999999999996,
+          "w": 3.95,
+          "h": 0.24,
+          "zIndex": 62,
+          "content": "ОБМЕН ДАННЫМИ"
+        },
+        {
+          "id": "custom-object-20",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.6699999999999999,
+          "y": 3.8299999999999996,
+          "w": 3.96,
+          "h": 0.31,
+          "zIndex": 62,
+          "content": "Выгрузки таблиц и структурированных JSON-данных."
+        },
+        {
+          "id": "custom-object-21",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 5.109999999999999,
+          "y": 3.4299999999999997,
+          "w": 4.35,
+          "h": 0.82,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-22",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 5.109999999999999,
+          "y": 3.4299999999999997,
+          "w": 0.08,
+          "h": 0.82,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-23",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.3,
+          "y": 3.5399999999999996,
+          "w": 3.95,
+          "h": 0.24,
+          "zIndex": 62,
+          "content": "ПЕРЕСЧЕТ И ОБНОВЛЕНИЕ"
+        },
+        {
+          "id": "custom-object-24",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.3,
+          "y": 3.8299999999999996,
+          "w": 3.96,
+          "h": 0.31,
+          "zIndex": 62,
+          "content": "Повторный расчет после изменения исходных записей."
+        },
+        {
+          "id": "custom-object-25",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.53,
+          "y": 4.67,
+          "w": 8.8,
+          "h": 0.24,
+          "zIndex": 62,
+          "content": "Права, проверки и операции конкретизируются на уровне соответствующего модуля."
+        }
+      ]
+    },
+    {
+      "index": 11,
+      "id": "slide-11-custom",
+      "kind": "custom",
+      "title": "ТЕХНИЧЕСКАЯ ОСНОВА ПОДДЕРЖИВАЕТ МОДУЛЬНУЮ РАБОТУ",
+      "notes": "Технические технологии перечислены по исходному коду и конфигурации. Redis используется как инфраструктурный компонент с резервным режимом.",
+      "minObjects": 8,
+      "objectCount": 25,
+      "objectCountByType": {
+        "shape": 12,
+        "text": 13
+      },
+      "objectCountByRole": {
+        "background": 1,
+        "structure-shape": 8,
+        "editable-text": 13,
+        "connector": 3
+      },
+      "elements": [
+        {
+          "id": "s11-background",
+          "type": "shape",
+          "role": "background",
+          "x": 0,
+          "y": 0,
+          "w": 10,
+          "h": 5.625,
+          "zIndex": 0
+        },
+        {
+          "id": "custom-object-1",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.62,
+          "y": 1.28,
+          "w": 8.72,
+          "h": 0.68,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-2",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.62,
+          "y": 1.28,
+          "w": 0.6,
+          "h": 0.68,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-3",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.73,
+          "y": 1.45,
+          "w": 0.36,
+          "h": 0.27,
+          "zIndex": 62,
+          "content": "1"
+        },
+        {
+          "id": "custom-object-4",
+          "type": "text",
+          "role": "editable-text",
+          "x": 1.48,
+          "y": 1.36,
+          "w": 2.7,
+          "h": 0.23,
+          "zIndex": 62,
+          "content": "ПОЛЬЗОВАТЕЛЬСКИЙ ИНТЕРФЕЙС"
+        },
+        {
+          "id": "custom-object-5",
+          "type": "text",
+          "role": "editable-text",
+          "x": 4.12,
+          "y": 1.36,
+          "w": 4.92,
+          "h": 0.45,
+          "zIndex": 62,
+          "content": "Веб-страницы, формы, таблицы и браузерные сценарии."
+        },
+        {
+          "id": "custom-object-6",
+          "type": "shape",
+          "role": "connector",
+          "x": 4.96,
+          "y": 1.97,
+          "w": 0,
+          "h": 0.12,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-7",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.62,
+          "y": 2.1,
+          "w": 8.72,
+          "h": 0.68,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-8",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.62,
+          "y": 2.1,
+          "w": 0.6,
+          "h": 0.68,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-9",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.73,
+          "y": 2.27,
+          "w": 0.36,
+          "h": 0.27,
+          "zIndex": 62,
+          "content": "2"
+        },
+        {
+          "id": "custom-object-10",
+          "type": "text",
+          "role": "editable-text",
+          "x": 1.48,
+          "y": 2.18,
+          "w": 2.7,
+          "h": 0.23,
+          "zIndex": 62,
+          "content": "ПРИКЛАДНОЙ СЛОЙ"
+        },
+        {
+          "id": "custom-object-11",
+          "type": "text",
+          "role": "editable-text",
+          "x": 4.12,
+          "y": 2.18,
+          "w": 4.92,
+          "h": 0.45,
+          "zIndex": 62,
+          "content": "Flask и Python-модули: проверки, бизнес-логика, расчеты и экспорт."
+        },
+        {
+          "id": "custom-object-12",
+          "type": "shape",
+          "role": "connector",
+          "x": 4.96,
+          "y": 2.79,
+          "w": 0,
+          "h": 0.12,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-13",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.62,
+          "y": 2.92,
+          "w": 8.72,
+          "h": 0.68,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-14",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.62,
+          "y": 2.92,
+          "w": 0.6,
+          "h": 0.68,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-15",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.73,
+          "y": 3.09,
+          "w": 0.36,
+          "h": 0.27,
+          "zIndex": 62,
+          "content": "3"
+        },
+        {
+          "id": "custom-object-16",
+          "type": "text",
+          "role": "editable-text",
+          "x": 1.48,
+          "y": 3,
+          "w": 2.7,
+          "h": 0.23,
+          "zIndex": 62,
+          "content": "МОДЕЛЬ ДАННЫХ"
+        },
+        {
+          "id": "custom-object-17",
+          "type": "text",
+          "role": "editable-text",
+          "x": 4.12,
+          "y": 3,
+          "w": 4.92,
+          "h": 0.45,
+          "zIndex": 62,
+          "content": "SQLAlchemy связывает объекты и версии данных с реляционным хранилищем."
+        },
+        {
+          "id": "custom-object-18",
+          "type": "shape",
+          "role": "connector",
+          "x": 4.96,
+          "y": 3.61,
+          "w": 0,
+          "h": 0.12,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-19",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.62,
+          "y": 3.74,
+          "w": 8.72,
+          "h": 0.68,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-20",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.62,
+          "y": 3.74,
+          "w": 0.6,
+          "h": 0.68,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-21",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.73,
+          "y": 3.91,
+          "w": 0.36,
+          "h": 0.27,
+          "zIndex": 62,
+          "content": "4"
+        },
+        {
+          "id": "custom-object-22",
+          "type": "text",
+          "role": "editable-text",
+          "x": 1.48,
+          "y": 3.8200000000000003,
+          "w": 2.7,
+          "h": 0.23,
+          "zIndex": 62,
+          "content": "ХРАНЕНИЕ И СЕРВИСЫ"
+        },
+        {
+          "id": "custom-object-23",
+          "type": "text",
+          "role": "editable-text",
+          "x": 4.12,
+          "y": 3.8200000000000003,
+          "w": 4.92,
+          "h": 0.45,
+          "zIndex": 62,
+          "content": "PostgreSQL; Redis для кэша и сессий при доступной конфигурации."
+        },
+        {
+          "id": "custom-object-24",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.68,
+          "y": 4.78,
+          "w": 8.5,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "Компоненты разделены по ответственности: интерфейс → логика модулей → данные и инфраструктура."
+        }
+      ]
+    },
+    {
+      "index": 12,
+      "id": "slide-12-custom",
+      "kind": "custom",
+      "title": "ЕДИНЫЙ КОНТУР СВЯЗЫВАЕТ ДАННЫЕ, РАСЧЕТЫ И РЕЗУЛЬТАТ",
+      "notes": "Сводный вывод по функциональности: единая модель предметных записей, многомодульная обработка и проверяемый путь к итогам.",
+      "minObjects": 8,
+      "objectCount": 18,
+      "objectCountByType": {
+        "shape": 9,
+        "text": 9
+      },
+      "objectCountByRole": {
+        "background": 1,
+        "structure-shape": 8,
+        "editable-text": 9
+      },
+      "elements": [
+        {
+          "id": "s12-background",
+          "type": "shape",
+          "role": "background",
+          "x": 0,
+          "y": 0,
+          "w": 10,
+          "h": 5.625,
+          "zIndex": 0
+        },
+        {
+          "id": "custom-object-1",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.57,
+          "y": 1.52,
+          "w": 4.18,
+          "h": 1.12,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-2",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.57,
+          "y": 1.52,
+          "w": 0.065,
+          "h": 1.12,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-3",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.74,
+          "y": 1.6400000000000001,
+          "w": 3.8999999999999995,
+          "h": 0.32,
+          "zIndex": 62,
+          "content": "ЕДИНАЯ ОСНОВА"
+        },
+        {
+          "id": "custom-object-4",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.74,
+          "y": 1.99,
+          "w": 3.88,
+          "h": 0.5700000000000001,
+          "zIndex": 62,
+          "content": "Объекты и справочники связывают предметные сведения."
+        },
+        {
+          "id": "custom-object-5",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 5.140000000000001,
+          "y": 1.52,
+          "w": 4.18,
+          "h": 1.12,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-6",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 5.140000000000001,
+          "y": 1.52,
+          "w": 0.065,
+          "h": 1.12,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-7",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.3100000000000005,
+          "y": 1.6400000000000001,
+          "w": 3.8999999999999995,
+          "h": 0.32,
+          "zIndex": 62,
+          "content": "МОДУЛЬНАЯ РАБОТА"
+        },
+        {
+          "id": "custom-object-8",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.3100000000000005,
+          "y": 1.99,
+          "w": 3.88,
+          "h": 0.5700000000000001,
+          "zIndex": 62,
+          "content": "Каждый раздел решает свою задачу, используя общие разрезы."
+        },
+        {
+          "id": "custom-object-9",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.57,
+          "y": 2.92,
+          "w": 4.18,
+          "h": 1.12,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-10",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.57,
+          "y": 2.92,
+          "w": 0.065,
+          "h": 1.12,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-11",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.74,
+          "y": 3.04,
+          "w": 3.8999999999999995,
+          "h": 0.32,
+          "zIndex": 62,
+          "content": "ЯВНАЯ АГРЕГАЦИЯ"
+        },
+        {
+          "id": "custom-object-12",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.74,
+          "y": 3.3899999999999997,
+          "w": 3.88,
+          "h": 0.5700000000000001,
+          "zIndex": 62,
+          "content": "Показатели можно сводить по территории, системе и периоду."
+        },
+        {
+          "id": "custom-object-13",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 5.140000000000001,
+          "y": 2.92,
+          "w": 4.18,
+          "h": 1.12,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-14",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 5.140000000000001,
+          "y": 2.92,
+          "w": 0.065,
+          "h": 1.12,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-15",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.3100000000000005,
+          "y": 3.04,
+          "w": 3.8999999999999995,
+          "h": 0.32,
+          "zIndex": 62,
+          "content": "ПЕРЕДАВАЕМЫЕ ИТОГИ"
+        },
+        {
+          "id": "custom-object-16",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.3100000000000005,
+          "y": 3.3899999999999997,
+          "w": 3.88,
+          "h": 0.5700000000000001,
+          "zIndex": 62,
+          "content": "Таблицы и файлы продолжают работу за пределами формы."
+        },
+        {
+          "id": "custom-object-17",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.64,
+          "y": 4.67,
+          "w": 8.65,
+          "h": 0.28,
+          "zIndex": 62,
+          "content": "АРМ переводит разрозненные операции в последовательную работу с общим контекстом данных."
+        }
+      ]
+    },
+    {
+      "index": 13,
+      "id": "slide-13-custom",
+      "kind": "custom",
+      "title": "СПАСИБО ЗА ВНИМАНИЕ!",
+      "notes": "Заключительный слайд в стиле шаблона; завершающее сообщение и элементы фирменных цветов редактируются отдельно.",
+      "minObjects": 8,
+      "objectCount": 8,
+      "objectCountByType": {
+        "shape": 3,
+        "text": 5
+      },
+      "objectCountByRole": {
+        "background": 1,
+        "editable-text": 5,
+        "structure-shape": 2
+      },
+      "elements": [
+        {
+          "id": "s13-background",
+          "type": "shape",
+          "role": "background",
+          "x": 0,
+          "y": 0,
+          "w": 10,
+          "h": 5.625,
+          "zIndex": 0
+        },
+        {
+          "id": "custom-object-1",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.62,
+          "y": 1.38,
+          "w": 8.7,
+          "h": 0.44,
+          "zIndex": 62,
+          "content": "АРМ «ГЕНЕРАЛЬНАЯ СХЕМА»"
+        },
+        {
+          "id": "custom-object-2",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.62,
+          "y": 2.02,
+          "w": 1.25,
+          "h": 0.05,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-3",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.62,
+          "y": 2.26,
+          "w": 8.8,
+          "h": 0.48,
+          "zIndex": 62,
+          "content": "ЕДИНАЯ МОДЕЛЬ ДАННЫХ"
+        },
+        {
+          "id": "custom-object-4",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.62,
+          "y": 2.83,
+          "w": 8.8,
+          "h": 0.42,
+          "zIndex": 62,
+          "content": "МОДУЛЬНЫЕ РАСЧЕТЫ"
+        },
+        {
+          "id": "custom-object-5",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.62,
+          "y": 3.4,
+          "w": 8.8,
+          "h": 0.42,
+          "zIndex": 62,
+          "content": "ПРОЗРАЧНЫЕ СВЯЗИ И РЕЗУЛЬТАТЫ"
+        },
+        {
+          "id": "custom-object-6",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.62,
+          "y": 4.16,
+          "w": 8.3,
+          "h": 0.015,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-7",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.62,
+          "y": 4.43,
+          "w": 8.5,
+          "h": 0.32,
+          "zIndex": 62,
+          "content": "Функциональный обзор по исходному коду проекта и предоставленным презентациям."
+        }
+      ]
+    }
+  ],
+  "validationRules": {
+    "coverMinObjects": 5,
+    "contentSlideMinObjects": 8,
+    "requiredNativeText": true,
+    "forbidSingleRasterSlide": true,
+    "expectedLayerOrder": [
+      "background",
+      "structure-shape",
+      "visual-asset",
+      "data-object",
+      "editable-text"
+    ]
+  }
+}

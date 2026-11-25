@@ -1079,7 +1079,7 @@ def _copy_version_data_staged(source_version_id, target_version_id, user, do_com
             'table': 'gs_sys_equipment_groups',
             'dependencies': [
                 {'fk': 'id_technology_availability', 'ref_table': f'{ref_schema}.gs_sys_technology_availabilities'},
-                {'fk': 'id_technology_type', 'ref_table': f'{ref_schema}.gs_sys_technology_types'}
+                {'fk': 'id_station_type', 'ref_table': f'{ref_schema}.gs_sys_station_types'}
             ]
         },
         {

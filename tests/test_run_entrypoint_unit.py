@@ -11,7 +11,7 @@ RUN_PATH = Path(__file__).resolve().parents[1] / "run.py"
 
 @pytest.mark.parametrize("debug", [False, True])
 @pytest.mark.parametrize("custom_address", [False, True])
-def test_direct_start_keeps_debug_without_reloader(monkeypatch, debug, custom_address):
+def test_direct_start_enables_reloader_only_in_debug_mode(monkeypatch, debug, custom_address):
     application = SimpleNamespace(config={"DEBUG": debug}, run=Mock())
     monkeypatch.setattr("app.create_app", lambda: application)
     monkeypatch.delenv("FLASK_ENV", raising=False)
@@ -25,7 +25,7 @@ def test_direct_start_keeps_debug_without_reloader(monkeypatch, debug, custom_ad
     runpy.run_path(str(RUN_PATH), run_name="__main__")
 
     options = application.run.call_args.kwargs
-    assert options["use_reloader"] is False
+    assert options["use_reloader"] is debug
     assert options["debug"] is debug
     assert options["threaded"] is True
     assert options["host"] == ("0.0.0.0" if custom_address else "127.0.0.1")

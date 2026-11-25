@@ -6,6 +6,7 @@ from werkzeug.datastructures import MultiDict
 
 from app.common.services.help_services import format_decimal_for_display
 from app.extensions import db
+from app.generation.models.machine.machine_model import Machine
 from app.rational_structure.models import TurbineTechnicalCharacteristic
 from app.rational_structure.equipment_types import DEFAULT_PAGE, EQUIPMENT_TYPES, MATCHABLE_TYPES, PAGES
 from app.rational_structure.services.technical_characteristic_columns import TURBINE_TYPES, columns_for_equipment
@@ -136,6 +137,15 @@ def build_technical_characteristic_context(args: MultiDict, version_id: int | No
         page_size = max(db.session.scalar(statement.with_only_columns(func.count(model.id))), 1)
     statement = statement.order_by(model.station_name, model.station_number, model.turbine_type, model.equipment_code)
     pagination = db.paginate(statement, page=page, per_page=page_size, max_per_page=None, error_out=False)
+    machine_ids = {row.machine_id for row in pagination.items if row.machine_id is not None}
+    machine_station_ids = {}
+    if version_id is not None and machine_ids:
+        machine_station_ids = dict(db.session.execute(
+            select(Machine.id, Machine.id_station).where(
+                Machine.database_version_id == version_id,
+                Machine.id.in_(machine_ids),
+            )
+        ).all())
     return {
         "page_key": page_key,
         "page_config": page_config,
@@ -143,6 +153,7 @@ def build_technical_characteristic_context(args: MultiDict, version_id: int | No
         "matchable": matchable,
         "equipment_type_choices": {key: EQUIPMENT_TYPES[key] for key in equipment_types},
         "pagination": pagination,
+        "machine_station_ids": machine_station_ids,
         "station_head_group_ids": station_head_group_ids(pagination.items, version_id),
         "current_page": pagination.page,
         "total_pages": max(pagination.pages, 1),

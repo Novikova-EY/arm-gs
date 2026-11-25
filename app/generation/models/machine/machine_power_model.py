@@ -4,7 +4,7 @@ MachinePower model (Мощности агрегатов).
 - Связи сохранены: year (Year.machine_powers), machine_power (Machine.machine_powers).
 """
 from sqlalchemy.sql import func
-from sqlalchemy import Numeric
+from sqlalchemy import Numeric, text as sql_text
 from sqlalchemy.schema import Index
 from app.extensions import db
 from config import SCHEMA_GENERATION, SCHEMA_REFDATA
@@ -46,6 +46,11 @@ class MachinePower(db.Model, AuditMixin):
     p_ust = db.Column(Numeric(25, 16))
     p_ogr = db.Column(Numeric(25, 16))
     p_rasp = db.Column(Numeric(25, 16))
+
+    # Мощность для этого года распределена из введенного итога электростанции.
+    station_total_p_ust = db.Column(db.Boolean, nullable=False, default=False, server_default=sql_text("false"))
+    station_total_p_ogr = db.Column(db.Boolean, nullable=False, default=False, server_default=sql_text("false"))
+    station_total_p_rasp = db.Column(db.Boolean, nullable=False, default=False, server_default=sql_text("false"))
 
     # timestamps (UTC, server-side)
     created_at = db.Column(db.DateTime(timezone=True), server_default=func.now(), nullable=False)

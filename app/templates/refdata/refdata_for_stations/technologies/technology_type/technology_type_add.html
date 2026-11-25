@@ -2,12 +2,17 @@
 
 {% block title %}Добавить новый тип технологии{% endblock %}
 
+{% block extra_head %}
+    {{ super() }}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/refdata/technology_type_station_picker.css') }}?v=1">
+{% endblock %}
+
 {% block content %}
 {% if current_user.is_authenticated %}
   <div class="container mt-5">
       <h1 class="mb-4"><i class="fas fa-plus-circle"></i> Добавить тип технологии</h1>
 
-      <form action="{{ url_for('refdata_bp.add_technology_type') }}" method="POST">
+      <form action="{{ url_for('refdata_bp.add_technology_type') }}" method="POST" id="addTechnologyTypeForm">
         {{ form.hidden_tag() }}
 
         <!-- Скрытые поля возврата -->
@@ -23,6 +28,35 @@
             {% if form.name.errors %}
                 <div class="text-danger">{{ form.name.errors|join(', ') }}</div>
             {% endif %}
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Типы станций</label>
+            {% set selected_station_type_names = namespace(items=[]) %}
+            {% for station_type in station_types %}
+                {% if station_type.id in (form.station_type_ids.data or []) %}
+                    {% set _ = selected_station_type_names.items.append(station_type.name) %}
+                {% endif %}
+            {% endfor %}
+            <div class="station-type-picker station-type-picker-add" data-station-type-picker>
+                <button type="button" class="form-select station-type-picker-toggle" aria-label="Выбрать типы станций" aria-controls="add-technology-station-types-menu" aria-expanded="false" aria-haspopup="true">
+                    <span class="station-type-picker-label" data-empty-label="Выбрать типы станций">{{ selected_station_type_names.items | join(', ') or 'Выбрать типы станций' }}</span>
+                </button>
+                <div id="add-technology-station-types-menu" class="station-type-picker-menu" hidden>
+                    <div class="station-type-picker-options" role="group" aria-label="Типы станций">
+                        {% for station_type in station_types %}
+                        <label class="station-type-picker-option" for="add-technology-station-type-{{ station_type.id }}">
+                            <input id="add-technology-station-type-{{ station_type.id }}" type="checkbox" class="form-check-input" name="station_type_ids" value="{{ station_type.id }}" form="addTechnologyTypeForm" {% if station_type.id in (form.station_type_ids.data or []) %}checked{% endif %}>
+                            <span>{{ station_type.name }}</span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            {% if form.station_type_ids.errors %}
+                <div class="text-danger">{{ form.station_type_ids.errors|join(', ') }}</div>
+            {% endif %}
+            <div class="form-text">Выбранные типы отображаются через запятую.</div>
         </div>
 
         <div class="mb-3">
@@ -49,5 +83,6 @@
         </div>
       </form>
   </div>
+  <script src="{{ url_for('static', filename='js/refdata/technology_type_station_picker.js') }}?v=1" defer></script>
 {% endif %}
 {% endblock %}

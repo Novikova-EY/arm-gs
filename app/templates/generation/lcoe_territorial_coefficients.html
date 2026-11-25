@@ -1,0 +1,97 @@
+{% extends 'base.html' %}
+
+{% block title %}Территориальные коэффициенты{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/generation/lcoe_territorial_coefficients.css') }}?v=1">
+<script src="{{ url_for('static', filename='js/energy_consumption/consumption_live_save.js') }}?v=2" defer></script>
+<script src="{{ url_for('static', filename='js/generation/lcoe_territorial_coefficients.js') }}?v=1" defer></script>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 lcoe-heading-row">
+        <a href="{{ url_for('generation_bp.generation_start') }}" class="btn btn-secondary">Модуль «Генерация»</a>
+        <h1 class="text-center flex-grow-1 mb-0">Территориальные коэффициенты</h1>
+        <span class="lcoe-header-spacer" aria-hidden="true"></span>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <div class="alert alert-{{ category }}" role="alert">{{ message }}</div>
+        {% endfor %}
+    {% endwith %}
+
+    <div id="lcoe-coefficients-root"
+         data-save-url="{{ url_for('generation_bp.lcoe_territorial_coefficients') }}"
+         data-csrf-token="{{ csrf_token }}">
+        <div class="table-responsive page-table-scroll">
+            <table id="lcoe-territorial-coefficients-table" class="table table-hover table-striped table-bordered align-middle">
+                <thead class="table-success">
+                    <tr class="text-center align-middle">
+                        <th scope="col" data-refdata-filter-key="lcoe_zone_number" data-refdata-filter-options="{{ filter_options.zone_number|tojson|forceescape }}">№ зоны</th>
+                        <th scope="col" data-refdata-filter-key="lcoe_zone_name" data-refdata-filter-options="{{ filter_options.zone_name|tojson|forceescape }}">Наименование</th>
+                        <th scope="col" data-refdata-filter-key="lcoe_district_name" data-refdata-filter-options="{{ filter_options.district_name|tojson|forceescape }}">Территория субъекта Российской Федерации</th>
+                        <th scope="col" data-refdata-filter-key="lcoe_gas_coefficient" data-refdata-filter-options="{{ filter_options.gas_coefficient|tojson|forceescape }}">Общий территориальный коэффициент<br>Газ</th>
+                        <th scope="col" data-refdata-filter-key="lcoe_coal_coefficient" data-refdata-filter-options="{{ filter_options.coal_coefficient|tojson|forceescape }}">Общий территориальный коэффициент<br>Уголь</th>
+                        <th scope="col" data-refdata-filter-key="lcoe_gas_average" data-refdata-filter-options="{{ filter_options.gas_average|tojson|forceescape }}">Усредненный территориальный коэффициент<br>Газ</th>
+                        <th scope="col" data-refdata-filter-key="lcoe_coal_average" data-refdata-filter-options="{{ filter_options.coal_average|tojson|forceescape }}">Усредненный территориальный коэффициент<br>Уголь</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for group in coefficient_groups %}
+                        {% for item in group.rows %}
+                            <tr data-zone-id="{{ group.energy_zone.id }}"
+                                data-zone-number="{{ group.energy_zone.number }}"
+                                data-zone-name="{{ group.energy_zone.name }}"
+                                data-district-name="{{ item.district.name_full or item.district.name }}"
+                                data-gas-coefficient="{{ '{:.3f}'.format(item.gas_coefficient).replace('.', ',') }}"
+                                data-coal-coefficient="{{ '{:.3f}'.format(item.coal_coefficient).replace('.', ',') }}"
+                                data-gas-average="{{ '{:.3f}'.format(group.gas_average).replace('.', ',') }}"
+                                data-coal-average="{{ '{:.3f}'.format(group.coal_average).replace('.', ',') }}">
+                                <td data-merge-cell="zone-number" rowspan="{{ group.rows|length if loop.first else 1 }}" {% if not loop.first %}hidden{% endif %} class="text-center align-middle">{{ group.energy_zone.number }}</td>
+                                <td data-merge-cell="zone-name" rowspan="{{ group.rows|length if loop.first else 1 }}" {% if not loop.first %}hidden{% endif %} class="align-middle">{{ group.energy_zone.name }}</td>
+                                <td>{{ item.district.name_full or item.district.name }}</td>
+                                <td>
+                                    <label class="visually-hidden" for="coefficient-gas-{{ item.district.id }}">Общий коэффициент газа: {{ item.district.name_full or item.district.name }}</label>
+                                    <input
+                                        id="coefficient-gas-{{ item.district.id }}"
+                                        class="form-control text-center lcoe-coefficient-input"
+                                        type="text"
+                                        inputmode="decimal"
+                                        data-district-id="{{ item.district.id }}"
+                                        data-coefficient-field="gas"
+                                        data-initial="{{ '{:.3f}'.format(item.gas_coefficient).replace('.', ',') }}"
+                                        value="{{ '{:.3f}'.format(item.gas_coefficient).replace('.', ',') }}"
+                                        required
+                                    >
+                                </td>
+                                <td>
+                                    <label class="visually-hidden" for="coefficient-coal-{{ item.district.id }}">Общий коэффициент угля: {{ item.district.name_full or item.district.name }}</label>
+                                    <input
+                                        id="coefficient-coal-{{ item.district.id }}"
+                                        class="form-control text-center lcoe-coefficient-input"
+                                        type="text"
+                                        inputmode="decimal"
+                                        data-district-id="{{ item.district.id }}"
+                                        data-coefficient-field="coal"
+                                        data-initial="{{ '{:.3f}'.format(item.coal_coefficient).replace('.', ',') }}"
+                                        value="{{ '{:.3f}'.format(item.coal_coefficient).replace('.', ',') }}"
+                                        required
+                                    >
+                                </td>
+                                <td data-merge-cell="gas-average" rowspan="{{ group.rows|length if loop.first else 1 }}" {% if not loop.first %}hidden{% endif %} class="text-center align-middle">{{ '{:.3f}'.format(group.gas_average).replace('.', ',') }}</td>
+                                <td data-merge-cell="coal-average" rowspan="{{ group.rows|length if loop.first else 1 }}" {% if not loop.first %}hidden{% endif %} class="text-center align-middle">{{ '{:.3f}'.format(group.coal_average).replace('.', ',') }}</td>
+                            </tr>
+                        {% endfor %}
+                    {% else %}
+                        <tr>
+                            <td colspan="7" class="text-center text-muted">Нет субъектов, связанных с энергозонами в текущей версии справочника.</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="small text-muted mt-2" role="status" aria-live="polite" id="lcoe-save-status"></div>
+</div>
+{% endblock %}

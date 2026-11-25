@@ -49,6 +49,8 @@ class EnergyZoneDemandParameter(db.Model, AuditMixin, PerimeterVariantColumnMixi
     # Совмещенный максимум на ЕЭС, МВт
     combined_on_ees = db.Column(Numeric(25, 3), nullable=True)
 
+    coeff_k_combined_on_ees = db.Column(Numeric(25, 6), nullable=True)
+
     # Примечание
     note = db.Column(db.Text, nullable=True)
 

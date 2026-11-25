@@ -10,6 +10,7 @@ _SOURCE_MODULES = (
     "app.generation.models.",
     "app.energy_consumption.models.",
     "app.power_demand.models.",
+    "app.fuel.models.",
 )
 _tracker = DataChangeTracker(
     _SOURCE_MODULES,

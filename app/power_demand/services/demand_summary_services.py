@@ -505,6 +505,8 @@ class SummaryEntity:
     # РЭС на сводке ЭЗ: True, если все субъекты РЭС входят в эту энергозону.
     # False – частичное пересечение: полный показатель РЭС в агрегат зоны не берем.
     ez_res_fully_in_zone: bool | None = None
+    # Для многосубъектной РЭС: сумма combined_on_es по годам и историческому срезу.
+    res_max_power_from_subject_combined_on_es: dict[int | str, Decimal] | None = None
 
 
 def _synchronous_area_display_label(sa: SynchronousArea) -> str:
@@ -1646,6 +1648,19 @@ def _oes_page_formula_dependency_entities(
         and entity.id_union_energy_system is not None
     }
     required_ues_ids: set[int] = set()
+    has_ees_max_power = any(
+        entity.demand_model_name == EnergySystemTypeDemandParameter.__name__
+        and any(key == "max_power" for key, _ in entity.parameters)
+        for entity in _iter_summary_entity_tree(visible_entities)
+    )
+    if has_ees_max_power:
+        required_ues_ids.update(
+            int(entity.id_union_energy_system)
+            for entity in _iter_summary_entity_tree(source_entities)
+            if entity.demand_model_name == UnionEnergySystemDemandParameter.__name__
+            and entity.id_union_energy_system is not None
+        )
+
     east_id = _resolve_union_energy_system_id_by_name_cf(_UES_EAST_NAME_CF)
     if east_id is not None:
         required_ues_ids.add(int(east_id))
@@ -1787,6 +1802,7 @@ def _finalize_oes_summary_context(
     _tag_common_power_demand_summary_rows(rows, oes_summary=True)
     # До формул ЭЭС/ТИТЭС: Западный/Центральный Саха – ≤2018 под ТИТЭС, ≥2019 под ОЭС Востока.
     mask_sakha_yakutia_tites_oes_east_year_membership(rows, years)
+    _enrich_ees_russia_max_power_from_oes_max_power(rows, years, rounding_digits)
 
     need_calc_max_enrichment = _summary_data_segments_requested(
         data_segments, PD_SUMMARY_SEGMENT_CALC_MAX
@@ -1882,6 +1898,9 @@ def _finalize_fo_summary_context(
         enrich_calculated=need_calc_max or need_verify,
     )
     _tag_common_power_demand_summary_rows(rows, oes_summary=True)
+    _enrich_ees_russia_max_power_from_oes_max_power(
+        rows, years, rounding_digits, source_rows=oes_sources or rows
+    )
     if need_verify:
         _inject_oes_summary_verification_rows(rows, years)
         tag_power_demand_summary_rows_for_territory_compact(rows)
@@ -1964,6 +1983,9 @@ def _finalize_ez_summary_context(
     )
     # Префикс ЦЗ→ЭЭС→ЕЭС→СЗ есть и на max, и на coeff.
     _tag_common_power_demand_summary_rows(rows, oes_summary=True)
+    _enrich_ees_russia_max_power_from_oes_max_power(
+        rows, years, rounding_digits, source_rows=oes_sources or rows
+    )
     tag_power_demand_ez_summary_group_rows_skip_empty_hide(rows)
     if need_verify:
         _inject_oes_summary_verification_rows(rows, years)
@@ -2551,6 +2573,31 @@ def _inject_oes_summary_verification_rows(
         i += max(span, 1)
 
 
+def _build_fo_coeff_cz_total_source_rows(
+    entities: list[SummaryEntity],
+    years: list[int],
+    rounding_digits: int,
+) -> list[dict[str, Any]]:
+    """Flatten only source parameters used by the national coefficient totals."""
+    source_keys = {"max_power", "combined_on_cz"}
+
+    def filtered_entity(entity: SummaryEntity) -> SummaryEntity:
+        return replace(
+            entity,
+            parameters=tuple(
+                parameter for parameter in entity.parameters if parameter[0] in source_keys
+            ),
+            children=[filtered_entity(child) for child in entity.children],
+        )
+
+    return _flatten_entities(
+        [filtered_entity(entity) for entity in entities],
+        years,
+        rounding_digits,
+        avg_temp_uses_global_rounding=True,
+    )
+
+
 def build_federal_district_summary_context(
     rounding_digits: int,
     *,
@@ -2566,6 +2613,7 @@ def build_federal_district_summary_context(
     for_client_render_shell: bool = False,
     data_segments: frozenset[str] | None = None,
     entity_pagination: tuple[int, int] | None = None,
+    fo_coeff_cz_total_sources: bool = False,
 ) -> dict[str, Any]:
     """Сводка по ФО и РЭС (GET ds_fd, ds_res).
 
@@ -2632,6 +2680,30 @@ def build_federal_district_summary_context(
         if f_fd or f_res:
             entities = prune_summary_entities_fo(entities, f_fd, f_res)
 
+    fo_coeff_total_source_rows = None
+    if (
+        fo_coeff_cz_total_sources
+        and _is_core_page_build(entity_pagination, data_segments)
+        and entity_pagination[0] == 1
+    ):
+        dsy, dey = _effective_data_year_bounds(
+            start_year, end_year, data_start_year, data_end_year
+        )
+        aggregate_entities = _expand_summary_entities_perimeter_variants(entities)
+        fo_coeff_total_source_rows = _build_fo_coeff_cz_total_source_rows(
+            aggregate_entities,
+            list(range(dsy, dey + 1)),
+            rounding_digits,
+        )
+        fo_coeff_total_source_rows = exclude_o1_perimeter_variant_summary_rows(
+            fo_coeff_total_source_rows
+        )
+        mask_power_demand_summary_rows_perimeter_variant_year_display(
+            fo_coeff_total_source_rows,
+            list(range(dsy, dey + 1)),
+            unrestricted_perimeter_variant_input=True,
+        )
+
     entities, pagination_meta = _paginate_summary_entities_for_page(
         entities, "fo", entity_pagination, data_segments
     )
@@ -2649,6 +2721,8 @@ def build_federal_district_summary_context(
         avg_temp_uses_global_rounding=avg_temp_uses_global_rounding,
     )
     ctx["fo_max_extended_parameters"] = fo_max_extended_parameters
+    if fo_coeff_total_source_rows is not None:
+        ctx["pd_fo_coeff_cz_total_source_rows"] = fo_coeff_total_source_rows
     _attach_prebuilt_entity_pagination(ctx, pagination_meta)
     _finalize_fo_summary_context(ctx, rounding_digits, data_segments)
     return ctx
@@ -2912,6 +2986,7 @@ def build_oes_summary_context_coeff(
     oes_territory_ordered: tuple[list[int], list[int], list[int], list[int]] | None = None,
     for_client_render_shell: bool = False,
     data_segments: frozenset[str] | None = None,
+    entity_pagination: tuple[int, int] | None = None,
 ) -> dict[str, Any]:
     """Коэффициенты по ОЭС: тот же префикс «Сводной таблицы» (ЦЗ→ЭЭС→ЕЭС→СЗ), что на max."""
     ctx = build_oes_summary_context(
@@ -2923,6 +2998,7 @@ def build_oes_summary_context_coeff(
         avg_temp_uses_global_rounding=True,
         for_client_render_shell=for_client_render_shell,
         data_segments=data_segments,
+        entity_pagination=entity_pagination,
     )
     ctx["page_title"] = "Коэффициенты и совмещенные максимумы по энергосистемам"
     # Подписи – как на /summary/oes/ и coeff ФО/ЭЗ (кнопка «+ НТ»), без полного «без ГАЭС».
@@ -2933,6 +3009,8 @@ def _inject_fo_coeff_cz_total_rows(
     summary_rows: list[dict[str, Any]],
     years: list[int],
     rounding_digits: int,
+    *,
+    total_source_rows: list[dict[str, Any]] | None = None,
 ) -> None:
     """Три вычисляемые строки сразу под параметрами «ЦЗ России» на сводке coeff по ФО (дерево ФО→РЭС)."""
     if not summary_rows or not years:
@@ -2960,7 +3038,8 @@ def _inject_fo_coeff_cz_total_rows(
     sum_res = [0.0] * n_y
     sum_res_any = [False] * n_y
 
-    for r in summary_rows:
+    rows_for_totals = total_source_rows if total_source_rows is not None else summary_rows
+    for r in rows_for_totals:
         dm = str(r.get("demand_model_name") or "")
         pk = str(r.get("parameter_key") or "")
         yv = r.get("year_values") or []
@@ -3113,6 +3192,7 @@ def build_federal_district_summary_context_coeff(
     fo_filter_sets: tuple[frozenset[int], frozenset[int]] | None = None,
     for_client_render_shell: bool = False,
     data_segments: frozenset[str] | None = None,
+    entity_pagination: tuple[int, int] | None = None,
 ) -> dict[str, Any]:
     """Коэффициенты по ФО: префикс «Сводной таблицы» (ЦЗ→ЭЭС→ЕЭС→СЗ) + дерево ФО→РЭС.
 
@@ -3130,6 +3210,8 @@ def build_federal_district_summary_context_coeff(
         fo_max_extended_parameters=True,
         for_client_render_shell=for_client_render_shell,
         data_segments=data_segments,
+        entity_pagination=entity_pagination,
+        fo_coeff_cz_total_sources=True,
     )
     ctx["page_title"] = "Коэффициенты и совмещенные максимумы по ФО"
     if not for_client_render_shell:
@@ -3137,6 +3219,7 @@ def build_federal_district_summary_context_coeff(
             ctx["summary_rows"],
             list(ctx["years"]),
             int(ctx["rounding_digits"]),
+            total_source_rows=ctx.pop("pd_fo_coeff_cz_total_source_rows", None),
         )
         # Строки вставлены после tag_summary_rows_before_section_blocks – пометить снова.
         from app.power_demand.services.pd_summary_entity_pagination import (
@@ -3208,6 +3291,7 @@ def build_energy_zones_summary_context_coeff(
     ez_territory_ordered: tuple[list[int], list[int]] | None = None,
     for_client_render_shell: bool = False,
     data_segments: frozenset[str] | None = None,
+    entity_pagination: tuple[int, int] | None = None,
 ) -> dict[str, Any]:
     """Коэффициенты по энергозонам: префикс «Сводной таблицы» (ЦЗ→ЭЭС→ЕЭС→СЗ) + дерево ЭЗ.
 
@@ -3225,6 +3309,7 @@ def build_energy_zones_summary_context_coeff(
         ez_max_extended_parameters=True,
         for_client_render_shell=for_client_render_shell,
         data_segments=data_segments,
+        entity_pagination=entity_pagination,
     )
     ctx["page_title"] = "Коэффициенты и совмещенные максимумы по энергозонам"
     # Подписи – как на /summary/energy_zones/ (кнопка «+ НТ»).
@@ -3255,11 +3340,12 @@ def _build_summary_context(
         year_is_plan[y] = (
             str(nm).strip().lower().replace(" ", "") == "план" if nm is not None else False
         )
+    summary_rows = _flatten_entities(
+        entities, years, rounding_digits, avg_temp_uses_global_rounding=avg_temp_uses_global_rounding
+    )
     return {
         "page_title": page_title,
-        "summary_rows": _flatten_entities(
-            entities, years, rounding_digits, avg_temp_uses_global_rounding=avg_temp_uses_global_rounding
-        ),
+        "summary_rows": summary_rows,
         "years": years,
         "year_features": _yf,
         "year_is_plan": year_is_plan,
@@ -4996,6 +5082,7 @@ def slice_power_demand_summary_context_for_export_years(
         "year_k_values",
         "year_k_full_tooltips",
         "year_coeff_k_stored",
+        "year_coeff_k_origins",
     )
     for row in context.get("summary_rows") or []:
         rc = dict(row)
@@ -5284,11 +5371,8 @@ def _build_res_to_synchronous_area_ids_map() -> dict[int, frozenset[int]]:
 
 
 def _coeff_union_res_sum_year(y: int, coeff_base_year: int) -> bool:
-    """Год входит в отчетный интервал (N−9…N) или среднесрочный (N+1…N+6) сводки коэффициентов."""
-    return (
-        (coeff_base_year - 9) <= y <= coeff_base_year
-        or (coeff_base_year + 1) <= y <= (coeff_base_year + 6)
-    )
+    """Отчетные и все последующие плановые годы сводки коэффициентов."""
+    return y >= coeff_base_year - 9
 
 
 def slice_coeff_summary_for_lazy_long_segment(
@@ -5326,6 +5410,8 @@ def slice_coeff_summary_for_lazy_long_segment(
         "year_numeric_tooltips",
         "year_k_values",
         "year_k_full_tooltips",
+        "year_coeff_k_stored",
+        "year_coeff_k_origins",
     )
     for row in context.get("summary_rows") or []:
         if not isinstance(row, dict):
@@ -6661,45 +6747,6 @@ def _aggregate_res_combined_on_oes_mw_sum_by_synchronous_area(
     return out
 
 
-def _aggregate_res_max_power_mw_sum_by_synchronous_area(
-    summary_rows: list[dict[str, Any]],
-    years: list[int],
-    res_to_sa_ids: dict[int, frozenset[int]],
-    *,
-    year_included: Callable[[int], bool] | None = None,
-) -> dict[int, list[float | None]]:
-    """Сумма «Максимальное потребление мощности, МВт» по РЭС внутри каждой синхронной зоны."""
-    n_y = len(years)
-    out: dict[int, list[float | None]] = {}
-
-    def _tot(said: int) -> list[float | None]:
-        if said not in out:
-            out[said] = [None] * n_y
-        return out[said]
-
-    for r in _iter_res_level_aggregation_source_rows(summary_rows, "max_power"):
-        res_id = _regional_energy_system_id_from_flat_row(r)
-        if res_id is None:
-            continue
-        sa_ids = res_to_sa_ids.get(res_id)
-        if not sa_ids:
-            continue
-        for said in sa_ids:
-            row_tot = _tot(said)
-            for j in range(n_y):
-                y = years[j]
-                if year_included is not None and not year_included(y):
-                    continue
-                add = _summary_row_year_float(r, j)
-                if add is None:
-                    continue
-                if row_tot[j] is None:
-                    row_tot[j] = float(add)
-                else:
-                    row_tot[j] = float(row_tot[j]) + float(add)
-    return out
-
-
 @lru_cache(maxsize=8)
 def _union_energy_system_ids_for_synchronous_area(
     synchronous_area_id: int,
@@ -6764,7 +6811,7 @@ def _make_ues_perimeter_filter_for_first_sa(
     return _filter
 
 
-def _first_sa_ues_combined_on_ees_year_sums(
+def _first_sa_ues_calculated_max_power_year_sums(
     summary_rows: list[dict[str, Any]],
     years: list[int],
     first_sa_id: int,
@@ -6772,16 +6819,17 @@ def _first_sa_ues_combined_on_ees_year_sums(
     nt_group: str | None,
     year_included: Callable[[int], bool] | None = None,
 ) -> list[float | None]:
-    """Сумма «Совмещенное потребление мощности на час прохождения максимума ЕЭС, МВт» ОЭС первой СЗ (по группе с/без НТ)."""
+    """Сумма расчетного максимума ОЭС первой СЗ (по группе с/без НТ)."""
     target = nt_group if nt_group in (CODE_WITH_NT, CODE_WITHOUT_NT) else CODE_WITHOUT_NT
     allowed = set(_union_energy_system_ids_for_synchronous_area(int(first_sa_id)))
     allowed -= set(_first_sa_ues_exclude_ids_for_nt_group(target))
     if not allowed:
         return [None] * len(years)
     ues_filter = _make_ues_perimeter_filter_for_first_sa(summary_rows, target)
-    year_tot, _ = _sum_ues_combined_on_ees_in_summary_rows(
+    year_tot, _ = _sum_ues_parameter_in_summary_rows(
         summary_rows,
         years,
+        "calculated_max_power_mw",
         allowed_ues_ids=frozenset(allowed),
         year_included=year_included,
         ues_perimeter_filter=ues_filter,
@@ -6791,20 +6839,20 @@ def _first_sa_ues_combined_on_ees_year_sums(
 
 def _apply_first_sa_kaliningrad_es_subtract_from_year(
     year_sums: list[float | None],
-    kaliningrad_combined_on_ees: list[float | None] | None,
+    kaliningrad_combined_on_oes: list[float | None] | None,
     years: list[int],
     perimeter_variant_code: str | None,
     *,
     year_included: Callable[[int], bool] | None = None,
 ) -> list[float | None]:
-    """Для вариантов с ``_kaliningrad`` вычесть combined_on_ees ЭС Калининграда начиная с «Год с».
+    """Для вариантов с ``_kaliningrad`` вычесть combined_on_oes ЭС Калининграда начиная с «Год с».
 
     «Год с» – со страницы /perimeter_variants/. С этого года Калининград –
     отдельная СЗ, поэтому его ЭС убираем из суммы ОЭС первой СЗ.
     """
     if not _perimeter_variant_code_has_kaliningrad(perimeter_variant_code):
         return list(year_sums)
-    if not kaliningrad_combined_on_ees:
+    if not kaliningrad_combined_on_oes:
         return list(year_sums)
     fy, _ty = perimeter_variant_year_bounds_for_code(str(perimeter_variant_code))
     n_y = len(years)
@@ -6821,8 +6869,8 @@ def _apply_first_sa_kaliningrad_es_subtract_from_year(
             out[j] = float(base)
             continue
         kal = (
-            kaliningrad_combined_on_ees[j]
-            if j < len(kaliningrad_combined_on_ees)
+            kaliningrad_combined_on_oes[j]
+            if j < len(kaliningrad_combined_on_oes)
             else None
         )
         out[j] = float(base) - float(kal or 0.0)
@@ -7004,17 +7052,13 @@ def enrich_oes_summary_calculated_max_power_sa_from_res_max_power(
 ) -> None:
     """«Расчетное максимальное потребление мощности, МВт» по синхронной зоне.
 
-    Для «Вторая синхронная зона» – сумма «Совмещенное потребление мощности на час прохождения максимума ОЭС, МВт»;
+    Для первой и второй синхронных зон – сумма «Совмещенное потребление мощности на час прохождения максимума ОЭС, МВт»
+    по ОЭС зоны (с/без НТ по варианту для первой зоны); сумма пишется по всем годам (не ограничена «Год с» варианта);
     для «Синхронная зона Калининградской области» – «Максимальное потребление мощности, МВт» ЭС Калининградской области;
-    для первой синхронной зоны – сумма «Совмещенное потребление мощности на час прохождения максимума ЕЭС, МВт»
-    по ОЭС зоны (с/без НТ по варианту); сумма пишется по всем годам (не ограничена «Год с» варианта);
-    если в коде периметра есть ``_kaliningrad``, с «Год с» вычитается combined_on_ees ЭС Калининградской области.
+    если в коде периметра есть ``_kaliningrad``, с «Год с» вычитается combined_on_oes ЭС Калининградской области.
     """
     del rounding_digits
     res_to_sa_ids = _build_res_to_synchronous_area_ids_map()
-    sums_max = _aggregate_res_max_power_mw_sum_by_synchronous_area(
-        summary_rows, years, res_to_sa_ids, year_included=year_included
-    )
     sums_oes = _aggregate_res_combined_on_oes_mw_sum_by_synchronous_area(
         summary_rows, years, res_to_sa_ids, year_included=year_included
     )
@@ -7037,11 +7081,11 @@ def enrich_oes_summary_calculated_max_power_sa_from_res_max_power(
         if kaliningrad_es_id is not None
         else None
     )
-    kaliningrad_combined_on_ees = (
+    kaliningrad_combined_on_oes = (
         _res_parameter_year_floats_from_summary_rows(
             summary_rows,
             res_id=kaliningrad_es_id,
-            parameter_key="combined_on_ees",
+            parameter_key="combined_on_oes",
             years=years,
             year_included=year_included,
         )
@@ -7053,7 +7097,7 @@ def enrich_oes_summary_calculated_max_power_sa_from_res_max_power(
     def _first_sa_sums_for_nt(nt_group: str | None) -> list[float | None]:
         key = nt_group if nt_group in (CODE_WITH_NT, CODE_WITHOUT_NT) else CODE_WITHOUT_NT
         if key not in first_sa_ues_sums_by_nt:
-            first_sa_ues_sums_by_nt[key] = _first_sa_ues_combined_on_ees_year_sums(
+            first_sa_ues_sums_by_nt[key] = _first_sa_ues_calculated_max_power_year_sums(
                 summary_rows,
                 years,
                 int(first_sa_id),
@@ -7094,13 +7138,13 @@ def enrich_oes_summary_calculated_max_power_sa_from_res_max_power(
             base_sums = _first_sa_sums_for_nt(nt_group)
             mids = _apply_first_sa_kaliningrad_es_subtract_from_year(
                 base_sums,
-                kaliningrad_combined_on_ees,
+                kaliningrad_combined_on_oes,
                 years,
                 row_code,
                 year_included=year_included,
             )
         else:
-            mids = sums_max.get(said)
+            mids = sums_oes.get(said)
         if mids is None:
             mids = [None] * n_y
         yv_p = list(r.get("year_values") or [])
@@ -7109,7 +7153,7 @@ def enrich_oes_summary_calculated_max_power_sa_from_res_max_power(
             yv_p.append("–")
         while len(ynt_p) < n_y:
             ynt_p.append("")
-        # Первая СЗ: сумма ОЭС пишется по всем годам; «Год с» влияет только на
+        # Первая СЗ: сумма расчетных максимумов ОЭС пишется по всем годам; «Год с» влияет только на
         # вычитание Калининграда (_apply_first_sa_kaliningrad_es_subtract_from_year).
         is_first_sa_row = first_sa_id is not None and said == first_sa_id
         for j in range(n_y):
@@ -7536,6 +7580,67 @@ def _sum_ues_parameter_in_summary_rows(
                 else:
                     hist_tot = float(hist_tot) + float(add_h)
     return year_tot, hist_tot
+
+
+def _enrich_ees_russia_max_power_from_oes_max_power(
+    summary_rows: list[dict[str, Any]],
+    years: list[int],
+    rounding_digits: int,
+    *,
+    source_rows: list[dict[str, Any]] | None = None,
+) -> None:
+    aggregation_rows = source_rows if source_rows is not None else summary_rows
+    ees_rows = [
+        row for row in summary_rows
+        if row.get("demand_model_name") == EnergySystemTypeDemandParameter.__name__
+        and row.get("entity_kind") == "oes_top_aggregate"
+        and row.get("parameter_key") == "max_power"
+    ]
+    if not ees_rows:
+        return
+    ues_ids = _union_energy_system_ids_for_energy_system_type(
+        EES_RUSSIA_ENERGY_SYSTEM_TYPE_NAME
+    )
+    if not ues_ids:
+        return
+
+    for row in ees_rows:
+        variant = row.get("perimeter_variant_code")
+        variant_group = (
+            legacy_nt_group_for_perimeter_code(str(variant)) if variant else None
+        )
+        explicit_variant_ids = (
+            _ues_ids_with_explicit_nt_variant_in_summary(aggregation_rows, variant_group)
+            if variant_group in (CODE_WITH_NT, CODE_WITHOUT_NT)
+            else frozenset()
+        )
+        year_sums, hist_sum = _sum_ues_parameter_in_summary_rows(
+            aggregation_rows,
+            years,
+            "max_power",
+            allowed_ues_ids=ues_ids,
+            ues_perimeter_filter=lambda ues_row: _ues_row_included_for_ees_russia_aggregate_variant(
+                ues_row,
+                variant,
+                ues_ids_with_explicit_nt_variant=explicit_variant_ids,
+            ),
+        )
+        year_values = list(row.get("year_values") or [])
+        year_tooltips = list(row.get("year_numeric_tooltips") or [])
+        while len(year_values) < len(years):
+            year_values.append("–")
+        while len(year_tooltips) < len(years):
+            year_tooltips.append("")
+        for index, total in enumerate(year_sums):
+            if total is None:
+                continue
+            year_values[index] = _format_numeric(total, rounding_digits)
+            year_tooltips[index] = _format_full_numeric_tooltip(total)
+        row["year_values"] = year_values
+        row["year_numeric_tooltips"] = year_tooltips
+        if hist_sum is not None:
+            row["hist_value"] = _format_numeric(hist_sum, rounding_digits)
+            row["hist_numeric_tooltip"] = _format_full_numeric_tooltip(hist_sum)
 
 
 def _sum_ues_combined_on_ees_in_summary_rows(
@@ -8596,7 +8701,7 @@ def _aggregate_res_combined_on_oes_mw_sum_by_union_for_medium_years(
     years: list[int],
     coeff_base_year: int,
 ) -> dict[int, list[float | None]]:
-    """Сумма «Совмещенный максимум потребления мощности ОЭС, МВт» по строкам РЭС (отчетный N−9…N и среднесрочный N+1…N+6).
+    """Сумма «Совмещенный максимум потребления мощности ОЭС, МВт» по строкам РЭС за отчетные и все плановые годы.
 
     На УЭС для «Расчетное максимальное потребление мощности, МВт» эти годы задаются этой суммой.
     """
@@ -8612,7 +8717,7 @@ def _aggregate_res_combined_on_ees_mw_sum_by_union_for_medium_years(
     years: list[int],
     coeff_base_year: int,
 ) -> dict[int, list[float | None]]:
-    """Сумма «Совмещенный максимум потребления мощности ЕЭС, МВт» по строкам РЭС (отчетный N−9…N и среднесрочный N+1…N+6).
+    """Сумма «Совмещенный максимум потребления мощности ЕЭС, МВт» по строкам РЭС за отчетные и все плановые годы.
 
     На УЭС для «Расчетное совмещенное потребление мощности на час прохождения максимума ЕЭС, МВт» эти годы задаются этой суммой.
     """
@@ -8679,6 +8784,64 @@ def _coeff_gs5_k_from_reporting_n4_to_n(
     return _round_coeff_k_calc(sum(nums) / len(nums))
 
 
+def _materialize_stored_plan_combined_values_for_aggregation(
+    summary_rows: list[dict[str, Any]],
+    years: list[int],
+    rounding_digits: int,
+    year_is_plan: dict[int, bool],
+) -> None:
+    """Resolve saved plan coefficients to MW before parent sums are calculated."""
+    source_models = {
+        RegionalEnergySystemDemandParameter.__name__,
+        RegionalDistrictDemandParameter.__name__,
+        UnionEnergySystemDemandParameter.__name__,
+    }
+    i = 0
+    while i < len(summary_rows):
+        row = summary_rows[i]
+        if not row.get("show_entity_cell"):
+            i += 1
+            continue
+        block_size = max(int(row.get("entity_rowspan") or 1), 1)
+        block = summary_rows[i : i + block_size]
+        max_row = next(
+            (item for item in block if item.get("parameter_key") == "max_power"),
+            None,
+        )
+        if max_row is not None:
+            max_values = max_row.get("year_values") or []
+            denoms = [
+                _parse_summary_cell_float(max_values[j] if j < len(max_values) else None)
+                for j in range(len(years))
+            ]
+            for item in block:
+                if (
+                    item.get("demand_model_name") not in source_models
+                    or item.get("parameter_key")
+                    not in ("combined_on_oes", "combined_on_ees")
+                ):
+                    continue
+                values = list(item.get("year_values") or [])
+                if len(values) < len(years):
+                    values.extend(["–"] * (len(years) - len(values)))
+                coefficients = item.get("year_coeff_k_stored") or []
+                for j, year in enumerate(years):
+                    if not year_is_plan.get(year) or not _formula_year_applies_to_row_perimeter_variant(
+                        item, year
+                    ):
+                        continue
+                    coefficient = _parse_summary_cell_float(
+                        coefficients[j] if j < len(coefficients) else None
+                    )
+                    denominator = denoms[j]
+                    if coefficient is not None and denominator is not None:
+                        values[j] = _format_numeric(
+                            coefficient * denominator, rounding_digits
+                        )
+                item["year_values"] = values
+        i += block_size
+
+
 def enrich_summary_rows_coeff_k_columns(
     summary_rows: list[dict[str, Any]],
     years: list[int],
@@ -8699,6 +8862,9 @@ def enrich_summary_rows_coeff_k_columns(
     res_ees_sum_by_union: dict[int, list[float | None]] = {}
     res_oes_sum_by_union: dict[int, list[float | None]] = {}
     if coeff_base_year is not None:
+        _materialize_stored_plan_combined_values_for_aggregation(
+            summary_rows, years, rounding_digits, year_is_plan
+        )
         res_ees_sum_by_union = _aggregate_res_combined_on_ees_mw_sum_by_union_for_medium_years(
             summary_rows, years, coeff_base_year
         )
@@ -8771,7 +8937,7 @@ def enrich_summary_rows_coeff_k_columns(
                 dm_n = r.get("demand_model_name")
                 res_oes_or_ees_medium = (
                     coeff_base_year is not None
-                    and (coeff_base_year + 1) <= y <= (coeff_base_year + 6)
+                    and year_is_plan.get(y)
                     and pk in (
                         "combined_on_oes",
                         "combined_on_ees",
@@ -8787,23 +8953,17 @@ def enrich_summary_rows_coeff_k_columns(
                         if pk in ("calculated_max_power_mw", "calculated_combined_on_ees_mw"):
                             ues_plan_k_exempt = _coeff_union_res_sum_year(y, coeff_base_year)
                         elif pk == "combined_on_ees":
-                            ues_plan_k_exempt = (
-                                (coeff_base_year + 1) <= y <= (coeff_base_year + 6)
-                            )
+                            ues_plan_k_exempt = bool(year_is_plan.get(y))
                     elif dm_n == FederalDistrictDemandParameter.__name__:
                         if pk in ("calculated_max_power_mw", "calculated_combined_on_cz_mw"):
                             ues_plan_k_exempt = _coeff_union_res_sum_year(y, coeff_base_year)
                         elif pk == "combined_on_cz":
-                            ues_plan_k_exempt = (
-                                (coeff_base_year + 1) <= y <= (coeff_base_year + 6)
-                            )
+                            ues_plan_k_exempt = bool(year_is_plan.get(y))
                     elif dm_n == EnergyZoneDemandParameter.__name__:
                         if pk in ("calculated_max_power_mw", "calculated_combined_on_ees_mw"):
                             ues_plan_k_exempt = _coeff_union_res_sum_year(y, coeff_base_year)
                         elif pk == "combined_on_ees":
-                            ues_plan_k_exempt = (
-                                (coeff_base_year + 1) <= y <= (coeff_base_year + 6)
-                            )
+                            ues_plan_k_exempt = bool(year_is_plan.get(y))
                 yrsk = r.get("year_coeff_k_stored") or []
                 sk_val = yrsk[j] if j < len(yrsk) else None
                 sk_parsed = (
@@ -8816,10 +8976,7 @@ def enrich_summary_rows_coeff_k_columns(
                     "avg_temp",
                     "max_power",
                 ):
-                    if dm_n == "RegionalEnergySystemDemandParameter" and pk in (
-                        "combined_on_oes",
-                        "combined_on_ees",
-                    ):
+                    if pk.startswith("combined_on_"):
                         sk_rounded = _round_coeff_k_calc(sk_parsed)
                         k_list.append(_format_coeff_k_numeric(sk_rounded, rd_k))
                         k_tt.append(_format_coeff_k_tooltip(sk_rounded))
@@ -8856,6 +9013,7 @@ def enrich_summary_rows_coeff_k_columns(
                     and pk != "max_power"
                     and not res_oes_or_ees_medium
                     and not ues_plan_k_exempt
+                    and not pk.startswith("combined_on_")
                 ):
                     k_list.append("–")
                     k_tt.append("")
@@ -8873,8 +9031,7 @@ def enrich_summary_rows_coeff_k_columns(
                 else:
                     k_list.append("–")
                     k_tt.append("")
-            # ФО/ЭЗ: у combined_on_fo/ez нет сохраненного k (в отличие от combined_on_oes).
-            # Среднесрочные годы без k – как «используемый k» = СиПР (5 лет) на клиенте.
+            # При отсутствии k в плановом году используем СиПР (5 лет), как на клиенте.
             if (
                 coeff_base_year is not None
                 and r.get("demand_model_name") == "RegionalEnergySystemDemandParameter"
@@ -8897,9 +9054,7 @@ def enrich_summary_rows_coeff_k_columns(
                         y_gs5 = years[j_gs5]
                         if not _formula_year_applies_to_row_perimeter_variant(r, y_gs5):
                             continue
-                        if not (
-                            (coeff_base_year + 1) <= y_gs5 <= (coeff_base_year + 6)
-                        ):
+                        if not year_is_plan.get(y_gs5):
                             continue
                         if _parse_summary_cell_float(
                             k_list[j_gs5] if j_gs5 < len(k_list) else None
@@ -8926,13 +9081,6 @@ def enrich_summary_rows_coeff_k_columns(
                         yc[j] = k_list[j] if j < len(k_list) else "–"
                 r["year_coeff_k_stored"] = yc
             dm_block = r.get("demand_model_name")
-            pk_medium_res = (
-                "combined_on_oes",
-                "combined_on_ees",
-                "combined_on_fo",
-                "combined_on_cz",
-                "combined_on_ez",
-            )
             pk_medium_ues_sync = (
                 "calculated_max_power_mw",
                 "combined_on_ees",
@@ -8947,7 +9095,7 @@ def enrich_summary_rows_coeff_k_columns(
                 "combined_on_ees",
                 "calculated_combined_on_ees_mw",
             )
-            if coeff_base_year is not None and dm_block == "RegionalEnergySystemDemandParameter" and pk in pk_medium_res:
+            if coeff_base_year is not None and pk.startswith("combined_on_"):
                 yv_mw = list(r.get("year_values") or [])
                 if len(yv_mw) < n_y:
                     yv_mw.extend(["–"] * (n_y - len(yv_mw)))
@@ -8958,11 +9106,17 @@ def enrich_summary_rows_coeff_k_columns(
                     y = years[j]
                     if not _formula_year_applies_to_row_perimeter_variant(r, y):
                         continue
-                    if not ((coeff_base_year + 1) <= y <= (coeff_base_year + 6)):
+                    if not year_is_plan.get(y) and not (
+                        dm_block == "RegionalEnergySystemDemandParameter"
+                        and (coeff_base_year + 1) <= y <= (coeff_base_year + 6)
+                    ):
                         continue
-                    k_parsed = _parse_summary_cell_float(k_list[j] if j < len(k_list) else None)
-                    d = denoms[j] if j < len(denoms) else None
-                    if k_parsed is None or d is None or not (d > 0):
+                    k_parsed = _parse_summary_cell_float(k_tt[j] or k_list[j])
+                    d = denoms[j]
+                    if k_parsed is None or d is None:
+                        if year_is_plan.get(y):
+                            yv_mw[j] = "–"
+                            ynt[j] = ""
                         continue
                     prod = k_parsed * d
                     yv_mw[j] = _format_numeric(prod, rounding_digits)
@@ -9008,22 +9162,101 @@ def enrich_summary_rows_coeff_k_columns(
                 r["year_numeric_tooltips"] = ynt
         i += block_size
     if coeff_base_year is not None:
-        # После подстановки МВт среднесрочных лет по РЭС – пересчет агрегатов N+1…N+6.
-        def _coeff_medium_years(y: int) -> bool:
-            return (coeff_base_year + 1) <= y <= (coeff_base_year + 6)
+        # Resolve parent totals after all saved coefficients have been converted to MW.
+        def _coeff_sum_years(y: int) -> bool:
+            return _coeff_union_res_sum_year(y, coeff_base_year)
+
+        def _coeff_plan_years(y: int) -> bool:
+            return bool(year_is_plan.get(y))
 
         if _summary_rows_include_ues_blocks(summary_rows):
+            enrich_oes_summary_calculated_max_power_from_res_combined(
+                summary_rows,
+                years,
+                rounding_digits,
+                year_included=_coeff_sum_years,
+            )
+            enrich_oes_summary_calculated_combined_on_ees_from_res_combined(
+                summary_rows,
+                years,
+                rounding_digits,
+                year_included=_coeff_sum_years,
+            )
+            enrich_south_ues_with_nt_calculated_max_power_from_res_and_nt_subjects(
+                summary_rows,
+                years,
+                rounding_digits,
+                year_included=_coeff_sum_years,
+            )
+            enrich_south_ues_perimeter_calculated_combined_on_ees_from_res(
+                summary_rows,
+                years,
+                rounding_digits,
+                year_included=_coeff_sum_years,
+            )
+
+            has_sa_calculated_max = any(
+                row.get("demand_model_name") == SynchronousAreaDemandParameter.__name__
+                and row.get("parameter_key") == "calculated_max_power_mw"
+                for row in summary_rows
+            )
+            if has_sa_calculated_max:
+                enrich_oes_summary_calculated_max_power_sa_from_res_max_power(
+                    summary_rows,
+                    years,
+                    rounding_digits,
+                    year_included=_coeff_sum_years,
+                )
+            has_sa_calculated_combined = any(
+                row.get("demand_model_name") == SynchronousAreaDemandParameter.__name__
+                and row.get("parameter_key") == "calculated_max_sa_mw"
+                for row in summary_rows
+            )
+            if has_sa_calculated_combined:
+                enrich_oes_summary_calculated_max_sa_from_res_combined_on_ees(
+                    summary_rows,
+                    years,
+                    rounding_digits,
+                    year_included=_coeff_sum_years,
+                )
+            if has_sa_calculated_max or has_sa_calculated_combined:
+                apply_second_sa_from_ues_east_formula(
+                    summary_rows, years, rounding_digits
+                )
+                apply_kaliningrad_sa_from_kaliningrad_es_formula(
+                    summary_rows, years, rounding_digits
+                )
+
+            enrich_oes_ees_russia_calculated_max_russia_mw(
+                summary_rows,
+                years,
+                rounding_digits,
+                filter_year_list=years,
+                year_included=_coeff_sum_years,
+            )
             enrich_oes_ees_russia_calculated_max_via_oes(
                 summary_rows,
                 years,
                 rounding_digits,
-                year_included=_coeff_medium_years,
+                year_included=_coeff_sum_years,
             )
             enrich_oes_ees_russia_calculated_max_via_es(
                 summary_rows,
                 years,
                 rounding_digits,
-                year_included=_coeff_medium_years,
+                year_included=_coeff_sum_years,
+            )
+            enrich_oes_ees_calculated_max_power_consumption(
+                summary_rows,
+                years,
+                rounding_digits,
+                year_included=_coeff_sum_years,
+            )
+            enrich_cz_russia_calculated_max_power_mw(
+                summary_rows,
+                years,
+                rounding_digits,
+                year_included=_coeff_sum_years,
             )
         has_fd = any(
             r.get("demand_model_name") == FederalDistrictDemandParameter.__name__
@@ -9038,40 +9271,46 @@ def enrich_summary_rows_coeff_k_columns(
                 summary_rows,
                 years,
                 rounding_digits,
-                year_included=_coeff_medium_years,
+                year_included=_coeff_plan_years,
             )
             enrich_south_fd_with_nt_calculated_max_from_res_and_nt_subjects(
                 summary_rows,
                 years,
                 rounding_digits,
                 fd_parameter_key="calculated_max_power_mw",
-                year_included=_coeff_medium_years,
+                year_included=_coeff_plan_years,
             )
             enrich_far_east_fd_calculated_max_from_res_and_tites_eus(
                 summary_rows,
                 years,
                 rounding_digits,
                 fd_parameter_key="calculated_max_power_mw",
-                year_included=_coeff_medium_years,
+                year_included=_coeff_plan_years,
             )
             enrich_fo_summary_calculated_combined_on_cz_from_res_combined(
                 summary_rows,
                 years,
                 rounding_digits,
-                year_included=_coeff_medium_years,
+                year_included=_coeff_plan_years,
             )
         if has_ez:
             enrich_ez_summary_calculated_max_power_from_res_combined_on_ez(
                 summary_rows,
                 years,
                 rounding_digits,
-                year_included=_coeff_medium_years,
+                year_included=_coeff_plan_years,
             )
             enrich_ez_summary_calculated_combined_on_ees_from_res(
                 summary_rows,
                 years,
                 rounding_digits,
-                year_included=_coeff_medium_years,
+                year_included=_coeff_plan_years,
+            )
+            enrich_ees_russia_calculated_max_via_ez(
+                summary_rows,
+                years,
+                rounding_digits,
+                year_included=_coeff_plan_years,
             )
     _refresh_oes_summary_verification_row_values(summary_rows, years)
 
@@ -9141,24 +9380,13 @@ def _year_coeff_k_stored_for_flat(
     rounding_digits: int,
 ) -> list[str]:
     """Подписи сохраненного k для строки параметра сводки (совпадают с округлением столбца k)."""
-    if demand_model_name not in (
-        "RegionalEnergySystemDemandParameter",
-        "UnionEnergySystemDemandParameter",
-    ):
-        return []
-    attr = _COEFF_PARAM_TO_K_ATTR.get(parameter_key)
+    attr = (
+        f"coeff_k_{parameter_key}"
+        if parameter_key.startswith("combined_on_")
+        else _COEFF_PARAM_TO_K_ATTR.get(parameter_key)
+    )
     if attr is None:
         return []
-    if demand_model_name == "RegionalEnergySystemDemandParameter":
-        if parameter_key not in ("combined_on_oes", "combined_on_ees"):
-            return []
-    elif demand_model_name == "UnionEnergySystemDemandParameter":
-        if parameter_key not in (
-            "calculated_max_power_mw",
-            "combined_on_ees",
-            "calculated_combined_on_ees_mw",
-        ):
-            return []
     out: list[str] = []
     for year in years:
         row = by_slice.get(year)
@@ -9169,7 +9397,7 @@ def _year_coeff_k_stored_for_flat(
         if v is None:
             out.append("–")
         else:
-            out.append(_format_coeff_k_numeric(v, rounding_digits))
+            out.append(_format_coeff_k_numeric(v, COEFF_K_CALC_DECIMAL_PLACES))
     return out
 
 
@@ -9217,6 +9445,62 @@ def _aggregation_level_header_row(
     }
 
 
+def _ues_max_power_from_res_combined_on_oes(
+    entity: SummaryEntity,
+) -> dict[int | str, Decimal] | None:
+    """Сумма combined_on_oes по РЭС, входящим в эту ОЭС."""
+    res_by_id: dict[int, list[SummaryEntity]] = {}
+
+    def collect_res(node: SummaryEntity, inside_tites: bool = False) -> None:
+        inside_tites = inside_tites or (
+            node.entity_kind == "aggregation_level"
+            and str(node.label or "").strip() == _TITES_AND_DZ_AGGREGATE_LABEL
+        )
+        if inside_tites:
+            return
+        if node.demand_model_name == RegionalEnergySystemDemandParameter.__name__:
+            res_id = node.id_regional_energy_system or node.parent_id
+            if res_id is not None:
+                res_by_id.setdefault(int(res_id), []).append(node)
+            return
+        for child in node.children:
+            collect_res(child, inside_tites)
+
+    for child in entity.children:
+        collect_res(child)
+    if not res_by_id:
+        return None
+
+    sums: dict[int | str, Decimal] = {}
+    target_variant = entity.perimeter_variant_code
+    for rows in res_by_id.values():
+        if target_variant is None:
+            selected = [row for row in rows if row.perimeter_variant_code is None]
+        else:
+            selected = [
+                row for row in rows
+                if _perimeter_variant_codes_match_nt_target(
+                    row.perimeter_variant_code, target_variant
+                )
+            ]
+            if not selected:
+                selected = [row for row in rows if row.perimeter_variant_code is None]
+        for res_row in selected:
+            for demand_row in res_row.demand_rows:
+                value = getattr(demand_row, "combined_on_oes", None)
+                if value is None:
+                    continue
+                if getattr(demand_row, "is_historical_maximum", False):
+                    slice_key: int | str = "hist"
+                else:
+                    year = getattr(demand_row, "year_number", None)
+                    if year is None:
+                        continue
+                    slice_key = int(year)
+                sums[slice_key] = sums.get(slice_key, Decimal(0)) + Decimal(str(value))
+    return sums or None
+
+
 def _flatten_entity(
     entity: SummaryEntity,
     years: list[int],
@@ -9252,6 +9536,13 @@ def _flatten_entity(
         rounding_digits,
         avg_temp_uses_global_rounding=avg_temp_uses_global_rounding,
     )
+    ues_max_power_sums = (
+        _ues_max_power_from_res_combined_on_oes(entity)
+        if entity.demand_model_name == UnionEnergySystemDemandParameter.__name__
+        and not inside_tites_subtree
+        and any(parameter_key == "max_power" for parameter_key, _ in entity.parameters)
+        else None
+    )
     slice_ids = _slice_row_ids(entity.demand_rows)
     dm_name = entity.demand_model_name
     demand_by_slice = _indexed_demand_rows_by_slice(entity.demand_rows)
@@ -9279,6 +9570,21 @@ def _flatten_entity(
     for index, (parameter_key, parameter_label) in enumerate(entity.parameters):
         values = parameter_maps.get(parameter_key, {})
         tt = tooltip_maps.get(parameter_key, {})
+        max_power_sums = None
+        if parameter_key == "max_power":
+            if entity.demand_model_name == UnionEnergySystemDemandParameter.__name__:
+                max_power_sums = ues_max_power_sums
+            elif (
+                entity.demand_model_name == RegionalEnergySystemDemandParameter.__name__
+                and entity.perimeter_variant_code is None
+            ):
+                max_power_sums = entity.res_max_power_from_subject_combined_on_es
+        if max_power_sums:
+            values = dict(values)
+            tt = dict(tt)
+            for slice_key, total in max_power_sums.items():
+                values[slice_key] = _format_numeric(total, rounding_digits)
+                tt[slice_key] = _format_full_numeric_tooltip(total)
         year_row_ids = [slice_ids.get(year) for year in years]
         entity_rows.append(
             {
@@ -10454,6 +10760,39 @@ def _build_ues_entities_filtered(
     return entities
 
 
+def _sum_subject_combined_on_es_by_slice(
+    regional_districts: list[RegionalDistrict],
+) -> dict[int | str, Decimal] | None:
+    """Сумма combined_on_es субъектов многосубъектной РЭС по срезам."""
+    districts_by_id = {
+        int(regional_district.id): regional_district
+        for regional_district in regional_districts
+        if getattr(regional_district, "id", None) is not None
+    }
+    if len(districts_by_id) <= 1:
+        return None
+
+    sums: dict[int | str, Decimal] = {}
+    for regional_district_id in districts_by_id:
+        for demand_row in dps.get_demand_rows(
+            RegionalDistrictDemandParameter,
+            "id_regional_district",
+            regional_district_id,
+        ):
+            value = getattr(demand_row, "combined_on_es", None)
+            if value is None:
+                continue
+            if getattr(demand_row, "is_historical_maximum", False):
+                slice_key: int | str = "hist"
+            else:
+                year = getattr(demand_row, "year_number", None)
+                if year is None:
+                    continue
+                slice_key = int(year)
+            sums[slice_key] = sums.get(slice_key, Decimal(0)) + Decimal(str(value))
+    return sums or None
+
+
 def _build_regional_energy_system_entity(
     res,
     *,
@@ -10572,6 +10911,9 @@ def _build_regional_energy_system_entity(
         id_union_energy_system=ues_id,
         id_regional_energy_system=res.id,
         id_regional_district=single_rd_id,
+        res_max_power_from_subject_combined_on_es=_sum_subject_combined_on_es_by_slice(
+            regional_districts
+        ),
     )
 
 
@@ -10664,6 +11006,9 @@ def _build_regional_energy_system_entity_for_energy_zone(
         id_energy_zone=energy_zone_id,
         id_regional_energy_system=res.id,
         ez_res_fully_in_zone=fully_in_zone,
+        res_max_power_from_subject_combined_on_es=_sum_subject_combined_on_es_by_slice(
+            all_res_districts
+        ),
     )
 
 
@@ -11602,10 +11947,13 @@ def _build_federal_district_res_entity(
     eu_parameters: tuple[tuple[str, str], ...] = PARAMETERS_ENERGY_UNIT_FD_SUMMARY,
 ) -> SummaryEntity | None:
     """РЭС под ФО: при >1 субъекте в ФО – субъекты с энергорайонами; при одном – ЭР под РЭС."""
+    all_res_districts = [
+        rd for rd in (res.regional_districts or []) if _is_valid_named_item(rd)
+    ]
     rd_in_fd = [
         rd
-        for rd in sorted(res.regional_districts, key=_sort_by_name)
-        if rd.id in fd_rd_ids and _is_valid_named_item(rd)
+        for rd in sorted(all_res_districts, key=_sort_by_name)
+        if rd.id in fd_rd_ids
     ]
     rd_ids_in_fd = frozenset(rd.id for rd in rd_in_fd)
     if not rd_ids_in_fd:
@@ -11670,6 +12018,9 @@ def _build_federal_district_res_entity(
         id_regional_district=single_rd_id,
         id_union_energy_system=ues_id,
         fo_res_linked_regional_district_ids=rd_ids_in_fd,
+        res_max_power_from_subject_combined_on_es=_sum_subject_combined_on_es_by_slice(
+            all_res_districts
+        ),
     )
 
 

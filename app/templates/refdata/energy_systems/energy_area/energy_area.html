@@ -213,19 +213,19 @@
                                                     Все субъекты РФ
                                                 </a>
                                             </li>
-                                            {% for regional_district in regional_district_list %}
+                                            {% for regional_district_id, regional_district_name in regional_district_list %}
                                                 <li>
                                                     <a href="{{ url_for('refdata_bp.energy_area_list',
                                                                         page=pagination.page,
                                                                         per_page=per_page,
                                                                         energy_area_filter=energy_area_filter,
-                                                                        regional_district_filter=regional_district.id,
+                                                                        regional_district_filter=regional_district_id,
                                                                         regional_energy_system_filter=regional_energy_system_filter,
                                                                         union_energy_system_filter=union_energy_system_filter,
                                                                         sort_by=sort_by,
                                                                         sort_dir=sort_dir) }}" 
                                                                         class="dropdown-item">
-                                                        {{ regional_district.name }}
+                                                        {{ regional_district_name }}
                                                     </a>
                                                 </li>
                                             {% endfor %}
@@ -404,12 +404,12 @@
                                         name="regional_district_ids[]" 
                                         class="form-select regional_district-select" 
                                         data-energy-area-id="{{ energy_area.id }}">
-                                        {% for regional_district in regional_district_list %}
-                                            <option value="{{ regional_district.id }}"
-                                                {% if energy_area.regional_district and regional_district.id == energy_area.regional_district.id %}
+                                        {% for regional_district_id, regional_district_name in regional_district_list %}
+                                            <option value="{{ regional_district_id }}"
+                                                {% if energy_area.regional_district and regional_district_id == energy_area.regional_district.id %}
                                                     selected
                                                 {% endif %}>
-                                                {{ regional_district.name }}
+                                                {{ regional_district_name }}
                                             </option>
                                         {% endfor %}
                                     </select>
@@ -547,19 +547,19 @@
                                                 Все субъекты РФ
                                             </a>
                                         </li>
-                                        {% for regional_district in regional_district_list %}
+                                        {% for regional_district_id, regional_district_name in regional_district_list %}
                                             <li>
                                                 <a href="{{ url_for('refdata_bp.energy_area_list',
                                                                     page=pagination.page,
                                                                     per_page=per_page,
                                                                     energy_area_filter=energy_area_filter,
-                                                                    regional_district_filter=regional_district.id,
+                                                                    regional_district_filter=regional_district_id,
                                                                     regional_energy_system_filter=regional_energy_system_filter,
                                                                     union_energy_system_filter=union_energy_system_filter,
                                                                     sort_by=sort_by,
                                                                     sort_dir=sort_dir) }}" 
                                                                     class="dropdown-item">
-                                                    {{ regional_district.name }}
+                                                    {{ regional_district_name }}
                                                 </a>
                                             </li>
                                         {% endfor %}

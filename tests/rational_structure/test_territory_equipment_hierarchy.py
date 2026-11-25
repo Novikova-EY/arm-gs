@@ -26,12 +26,19 @@ def hierarchy_context(territory_client, sources, nuclear_sources, monkeypatch):
     values = {'ГЭС до 50 МВт': 49, 'ГЭС более 50 МВт': 1500, 'ВЭС': 10, 'СЭС': 20, 'ГАЭС': 200, 'СНЭЭ': 50}
     monkeypatch.setattr(services, 'load_territory_station_power_totals',
                         lambda version, zone, years: {label: [Decimal(value)] * len(years) for label, value in values.items()})
+    monkeypatch.setattr(services, 'load_territory_station_aggregate_details', lambda version, zone, years: {})
     context = build_territory_input_context(1, 1, 'equipment')
     context['years'] = [2024, 2025, 2026, 2027, 2028, 2029]
     for row in context['rows']:
         row['cells'] = [''] * len(context['years'])
     services.populate_territory_equipment_rows(context)
     return context
+
+
+def test_gas_and_coal_price_rows_are_not_part_of_equipment_hierarchy(hierarchy_context):
+    rows = hierarchy_context['rows']
+    assert not any(row['key'] in ('11', '12') for row in rows)
+    assert not any(row['key'] in ('11', '12') for row in hierarchy_context['equipment_verification_rows'])
 
 
 def test_type_and_block_totals_do_not_double_count_technology_or_count_rows(hierarchy_context):
@@ -54,6 +61,28 @@ def test_type_and_block_totals_do_not_double_count_technology_or_count_rows(hier
     assert Decimal(totals[1]['cells'][2]) == 180
     assert Decimal(totals[2]['cells'][3]) == 1000
     assert Decimal(totals[2]['cells'][-1]) == 3300
+
+
+def test_technology_filter_metadata_covers_categories_and_their_equipment_rows(hierarchy_context):
+    rows = hierarchy_context['rows']
+    categories = [row for row in rows if row.get('equipment_rollup') == 'type']
+    assert categories
+    assert {'ТЭС', 'АЭС'} <= {row['equipment_filter_technology'] for row in categories}
+    for category in categories:
+        technology = category['equipment_identity'][1]
+        assert category['equipment_filter_technology'] == technology
+        assert category['equipment_filter_technology_label'] == technology
+        children = [row for row in rows if row.get('equipment_group') == category['equipment_group']
+                    and not row.get('equipment_rollup')]
+        assert all(row['equipment_filter_technology'] == technology for row in children)
+    thermal_rows = [row for row in rows if row.get('equipment_rollup') == 'thermal']
+    assert thermal_rows and all(row['equipment_filter_technology'] == 'ТЭС' for row in thermal_rows)
+    source_by_identity = {row['equipment_identity']: row for row in rows
+                          if row['equipment_block'] == 'equipment_block_0'}
+    for row in hierarchy_context['equipment_verification_rows']:
+        source = source_by_identity[row['equipment_identity']]
+        assert row.get('equipment_filter_technology') == source.get('equipment_filter_technology')
+        assert row.get('equipment_filter_technology_label') == source.get('equipment_filter_technology_label')
 
 
 def test_thermal_totals_sum_all_fuels_for_power_and_counts_in_each_block(hierarchy_context):
@@ -152,14 +181,20 @@ def test_resource_detail_years_are_event_years_and_initial_details_have_no_year(
     assert {aggregate['year'] for component in second['cell_details'][-1]
             for aggregate in component['aggregates']} == {2027, 2029}
     remaining = next(row for row in rows if row['key'] == 'tes_remaining_1_газ_1')
-    assert [(component['sign'], component['aggregates'][0]['year'])
-            for component in remaining['cell_details'][-1]] == [(1, None)]
+    details = remaining['cell_details'][-1]
+    assert [(component['label'], component['sign']) for component in details] == [
+        ('Всего', 1), ('− Первый ресурс', -1)]
+    assert details[0]['aggregates'][0]['year'] is None
+    assert {aggregate['year'] for aggregate in details[1]['aggregates']} == {2026}
 
 
 def test_four_expanded_block_controls_numeric_totals_and_excel_outline(territory_client, hierarchy_context):
     client, _ = territory_client
     query = dict(energy_zone_id=1, sheet='equipment', start_year=2025, end_year=2029)
     html = client.get('/rational_structure/territory_inputs', query_string=query).get_data(as_text=True)
+    assert 'aria-label="Фильтр технологий"' in html
+    assert 'data-equipment-filter-technology="ТЭС" data-equipment-filter-technology-label="ТЭС"' in html
+    assert 'data-equipment-filter-group=' not in html
     assert len(re.findall(r'data-transfer-toggle="equipment_block_\d" aria-expanded="true"', html)) == 4
     assert 'data-transfer-parent="equipment_block_0"' in html
     assert html.count('data-equipment-rollup="block"') == 4
@@ -201,6 +236,22 @@ def test_four_expanded_block_controls_numeric_totals_and_excel_outline(territory
         book.close()
 
 
+def test_verification_treats_missing_block_rows_as_zero():
+    identity = ('aes', None, 'атом', None, 'counts')
+    rows = [
+        dict(key='total', label='АЭС', note='', cells=['100', '80'],
+             equipment_block='equipment_block_0', equipment_identity=identity),
+        dict(key='remaining', label='АЭС', note='', cells=['100', '80'],
+             equipment_block='equipment_block_3', equipment_identity=identity),
+    ]
+
+    check = build_equipment_verification_rows(rows, [2023, 2024])[0]
+
+    assert check['verification_sources'] == ['total', None, None, 'remaining']
+    assert check['cells'] == ['0', '0']
+    assert check['verification_errors'] == [False, False]
+
+
 def test_verification_matches_every_row_with_exact_signed_difference(hierarchy_context):
     context = hierarchy_context
     sources = {row['key']: row for row in context['rows']}
@@ -209,29 +260,51 @@ def test_verification_matches_every_row_with_exact_signed_difference(hierarchy_c
     assert len(checks) == len(initial)
     assert checks[0]['label'] == 'Проверка'
     assert [row['equipment_identity'] for row in checks] == [row['equipment_identity'] for row in initial]
-    assert any(any(row['verification_errors']) for row in checks)
+    assert not any(any(row['verification_errors']) for row in checks)
     for check in checks:
         assert check['readonly'] and check['virtual'] and not check['cell_details']
-        operands = [sources[key] for key in check['verification_sources']]
-        assert [row['equipment_block'] for row in operands] == [f'equipment_block_{index}' for index in range(4)]
-        assert all(row['equipment_identity'] == check['equipment_identity'] for row in operands)
+        operands = [sources.get(key) if key is not None else None for key in check['verification_sources']]
+        for block_index, row in enumerate(operands):
+            if row is not None:
+                assert row['equipment_block'] == f'equipment_block_{block_index}'
+                assert row['equipment_identity'] == check['equipment_identity']
         for index, cell in enumerate(check['cells']):
             expected = Decimal(operands[0]['cells'][index] or '0') - sum(
-                Decimal(row['cells'][index] or '0') for row in operands[1:])
+                (Decimal(row['cells'][index] or '0') for row in operands[1:] if row is not None), Decimal(0))
             assert Decimal(cell) == expected
             assert check['verification_errors'][index] == (expected != 0)
+    discrepant = next(check for check in checks if check['verification_sources'][3] is not None)
+    after = sources[discrepant['verification_sources'][3]]
+    after['cells'][0] = str(Decimal(after['cells'][0] or '0') + 1)
+    assert any(any(row['verification_errors'])
+               for row in build_equipment_verification_rows(context['rows'], context['years']))
     for check in checks:
-        before, first, second, after = [sources[key] for key in check['verification_sources']]
-        after['cells'] = [str(Decimal(total or '0') - Decimal(one or '0') - Decimal(two or '0'))
-                          for total, one, two in zip(before['cells'], first['cells'], second['cells'])]
+        before, first, second, after = [sources.get(key) if key is not None else None
+                                        for key in check['verification_sources']]
+        if after is not None:
+            after['cells'] = [str(
+                Decimal(before['cells'][index] or '0')
+                - (Decimal(first['cells'][index] or '0') if first is not None else Decimal(0))
+                - (Decimal(second['cells'][index] or '0') if second is not None else Decimal(0)))
+                for index in range(len(context['years']))]
     balanced = build_equipment_verification_rows(context['rows'], context['years'])
     assert all(Decimal(cell) == 0 for row in balanced for cell in row['cells'])
     assert not any(any(row['verification_errors']) for row in balanced)
 
 
 @pytest.mark.parametrize('zone', [1, 0])
-def test_verification_button_hidden_rows_red_errors_and_opt_in_export(territory_client, hierarchy_context, zone):
+def test_verification_button_hidden_rows_red_errors_and_opt_in_export(
+        territory_client, hierarchy_context, monkeypatch, zone):
     client, _ = territory_client
+    build_verification_rows = services.build_equipment_verification_rows
+
+    def include_mismatch(rows, years):
+        checks = build_verification_rows(rows, years)
+        checks[0]['cells'][0] = '1'
+        checks[0]['verification_errors'][0] = True
+        return checks
+
+    monkeypatch.setattr(services, 'build_equipment_verification_rows', include_mismatch)
     query = dict(energy_zone_id=zone, sheet='equipment', start_year=2025, end_year=2029, rounding_digits=1)
     response = client.get('/rational_structure/territory_inputs', query_string=query)
     assert response.status_code == 200
@@ -269,21 +342,20 @@ def test_verification_button_hidden_rows_red_errors_and_opt_in_export(territory_
     assert 'territory-equipment-verification' not in years_html
 
 
-def test_group_filter_marks_only_equipment_groups_in_all_blocks_and_verification(territory_client, hierarchy_context):
+def test_technology_filter_marks_rows_in_all_blocks_and_verification(territory_client, hierarchy_context):
     client, _ = territory_client
     html = client.get('/rational_structure/territory_inputs', query_string=dict(
         energy_zone_id=1, sheet='equipment', start_year=2025, end_year=2029)).get_data(as_text=True)
-    assert 'data-equipment-filter-toggle' in html
+    assert 'Фильтр технологий' in html
     attributes = re.findall(r'<tr([^>]*)>', html)
     expected_rows = hierarchy_context['rows'] + hierarchy_context['equipment_verification_rows']
     assert len(attributes) == len(expected_rows) + 1
     for attrs, row in zip(attributes[1:], expected_rows):
-        identity = row['equipment_identity']
-        is_group = identity[0] in ('tes', 'aes') and identity[3] is not None
-        assert ('data-equipment-filter-group=' in attrs) == is_group
-        if is_group:
-            assert f'data-equipment-filter-group="{identity[3]}"' in attrs
-            assert 'data-equipment-filter-label=' in attrs
+        technology = row.get('equipment_filter_technology')
+        assert ('data-equipment-filter-technology=' in attrs) == (technology is not None)
+        if technology is not None:
+            assert f'data-equipment-filter-technology="{technology}"' in attrs
+            assert f'data-equipment-filter-technology-label="{technology}"' in attrs
     years_html = client.get('/rational_structure/territory_inputs?energy_zone_id=1').get_data(as_text=True)
     assert 'data-equipment-filter-toggle' not in years_html
 

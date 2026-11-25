@@ -1,10 +1,14 @@
-from flask import Blueprint, render_template, request
-from flask_login import current_user
+from flask import Blueprint, render_template, request, url_for
+from flask_login import current_user, login_required
 from app.logs.models.log_model import Log
 from app.extensions import db
 from datetime import datetime, timezone, timedelta, time
 from zoneinfo import ZoneInfo
 from sqlalchemy import text
+from urllib.parse import urlsplit
+
+from app.logs.services.logging_service import log_to_db
+from app.logs.services.module_labels import MODULE_LABELS, SYSTEM_MODULE
 
 MOSCOW = ZoneInfo("Europe/Moscow")
 
@@ -20,6 +24,51 @@ def _parse_date_arg(raw: str):
         return datetime.strptime(raw, "%Y-%m-%d").date()
     except ValueError:
         return None
+
+
+@logs_bp.route('/ui-event', methods=['POST'])
+@login_required
+def log_ui_event():
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return {"error": "invalid payload"}, 400
+
+    origin_endpoint = str(payload.get("origin_endpoint") or "").strip()[:200]
+    if not origin_endpoint or origin_endpoint == "logs.view_logs":
+        return "", 204
+
+    referrer_path = urlsplit(request.referrer or "").path
+    if referrer_path == url_for("logs.view_logs"):
+        return "", 204
+
+    event_type = payload.get("event_type")
+    if not isinstance(event_type, str) or event_type not in {"button_click", "tab_visit", "control_change"}:
+        return {"error": "invalid event type"}, 400
+
+    label = " ".join(str(payload.get("label") or "").split())[:250]
+    if not label:
+        return {"error": "missing label"}, 400
+
+    page_title = " ".join(str(payload.get("page_title") or "").split())[:200]
+    origin_path = str(payload.get("origin_path") or "").strip()[:500]
+    if event_type == "tab_visit":
+        action = f"Переход на вкладку: {label}"
+    elif event_type == "control_change":
+        action = f"Изменен элемент управления: {label}"
+    else:
+        action = f"Нажата кнопка: {label}"
+
+    module_blueprint = origin_endpoint.rsplit(".", 1)[0] if "." in origin_endpoint else origin_endpoint
+    module = MODULE_LABELS.get(module_blueprint, SYSTEM_MODULE)
+    details = "; ".join(
+        part for part in (
+            f"page={page_title}" if page_title else "",
+            f"endpoint={origin_endpoint}",
+            f"url={origin_path}" if origin_path else "",
+        ) if part
+    )
+    log_to_db(current_user, action, details=details, entity_type="ui_interaction", module=module)
+    return "", 204
 
 
 @logs_bp.route('/logs', methods=['GET'])

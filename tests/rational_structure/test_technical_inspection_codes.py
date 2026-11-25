@@ -74,6 +74,48 @@ def test_legacy_manual_code_has_priority_over_parameter_match(machine_factory):
     assert get_machine_technical_inspection_codes(known_id, 1) == [CODE]
 
 
+def test_2024_import_uses_2023_legacy_card_assignment(machine_factory):
+    machine_id, _ = machine_factory(brand="\u0414\u0440\u0443\u0433\u0430\u044f \u043c\u0430\u0440\u043a\u0430", powers=())
+    db.session.execute(Characteristic.__table__.insert().values(
+        database_version_id=1, equipment_type="steam", equipment_code=CODE,
+        report_year=2023, machine_id=machine_id, match_status="matched",
+    ))
+    db.session.commit()
+
+    assert get_machine_technical_inspection_codes(machine_id, 1) == [CODE]
+    counts = import_technical_characteristics(
+        workbook_bytes(power=80, report_year=2024), 1, "tester", report_year=2024,
+    )
+
+    assert counts["matched"] == 2
+    imported = list(db.session.scalars(select(Characteristic).where(Characteristic.report_year == 2024)))
+    assert {(row.machine_id, row.match_status) for row in imported} == {(machine_id, "matched")}
+
+
+def test_saved_card_code_overrides_stale_characteristic_assignment(machine_factory):
+    saved_machine_id, _ = machine_factory(brand="Р”СЂСѓРіР°СЏ РјР°СЂРєР°", powers=())
+    stale_machine_id, _ = machine_factory()
+    db.session.add(TechnicalInspectionCode(
+        database_version_id=1, equipment_code=CODE, machine_id=saved_machine_id,
+    ))
+    db.session.execute(Characteristic.__table__.insert().values(
+        database_version_id=1, equipment_type="steam", equipment_code=CODE,
+        report_year=2022, machine_id=stale_machine_id, match_status="matched",
+    ))
+    db.session.commit()
+
+    counts = import_technical_characteristics(
+        workbook_bytes(power=80, report_year=2024), 1, "tester", report_year=2024,
+    )
+
+    assert counts["matched"] == 2
+    imported = list(db.session.scalars(select(Characteristic).where(Characteristic.report_year == 2024)))
+    assert {row.machine_id for row in imported} == {saved_machine_id}
+    assert {row.match_status for row in imported} == {"matched"}
+    assert all(row.match_details["candidates"][0]["machine_id"] == saved_machine_id
+               for row in imported)
+
+
 def test_legacy_code_is_resolved_in_another_version_without_copying_parameters(machine_factory):
     source_id, _ = machine_factory()
     target_id, _ = machine_factory(version=2, brand="Не совпадает", powers=())

@@ -15,9 +15,11 @@
         <input type="hidden" name="per_page"              value="{{ per_page }}">
         <input type="hidden" name="sort_by"               value="{{ sort_by }}">
         <input type="hidden" name="sort_dir"              value="{{ sort_dir }}">
-        <input type="hidden" name="equipment_group_filter"   value="{{ equipment_group_filter }}">
-        <input type="hidden" name="technology_type_filter"   value="{{ technology_type_filter }}">
-        <input type="hidden" name="technology_availability_filter"   value="{{ technology_availability_filter }}">
+        {% for filter_index in range(7) %}
+            {% for filter_value in equipment_group_column_filters.get(filter_index) or [] %}
+        <input type="hidden" name="column_{{ filter_index }}" value="{{ filter_value }}">
+            {% endfor %}
+        {% endfor %}
 
         <div class="mb-3">
             <label for="name" class="form-label">Тип группы оборудования</label>
@@ -28,11 +30,49 @@
         </div>
 
         <div class="mb-3">
-            <label for="technology_type" class="form-label">Тип технологии</label>
-            {{ form.technology_type(class="form-control", id="technology_type") }}
-            {% if form.technology_type.errors %}
-                <div class="text-danger">{{ form.technology_type.errors|join(', ') }}</div>
+            <label for="station_type" class="form-label">Тип станции</label>
+            <select name="station_type" id="station_type" class="form-control">
+                {% for station_type_id, station_type_name in form.station_type.choices %}
+                <option value="{{ station_type_id }}"
+                    {% if station_type_id == form.station_type.data %}selected{% endif %}>
+                    {{ station_type_name }}
+                </option>
+                {% endfor %}
+            </select>
+            {% if form.station_type.errors %}
+                <div class="text-danger">{{ form.station_type.errors|join(', ') }}</div>
             {% endif %}
+        </div>
+
+        <div class="mb-3">
+            <label for="technology_block_type" class="form-label">Тип блочности</label>
+            <select name="technology_block_type" id="technology_block_type" class="form-control">
+                <option value="">–</option>
+                {% for value, label in form.technology_block_type.choices[1:] %}
+                <option value="{{ value }}" {% if value == form.technology_block_type.data %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            {% if form.technology_block_type.errors %}
+                <div class="text-danger">{{ form.technology_block_type.errors|join(', ') }}</div>
+            {% endif %}
+        </div>
+
+        <div class="mb-3">
+            <label for="tes_type" class="form-label">Тип АЭС/ТЭС</label>
+            <select name="tes_type" id="tes_type" class="form-control">
+                {% for value, label in tes_type_choices %}
+                <option value="{{ value }}" {% if value == request.form.get('tes_type') %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="mb-3">
+            <label for="main_fuel_type" class="form-label">Тип основного топлива</label>
+            <select name="main_fuel_type" id="main_fuel_type" class="form-control">
+                {% for value, label in main_fuel_type_choices %}
+                <option value="{{ value }}" {% if value == request.form.get('main_fuel_type') %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
         </div>
 
         <div class="mb-3">
@@ -54,10 +94,14 @@
                                 per_page=per_page,
                                 sort_by=sort_by,
                                 sort_dir=sort_dir,
-                                equipment_group_filter=equipment_group_filter,
-                                technology_type_filter=technology_type_filter,
-                                technology_availability_filter=technology_availability_filter,
-                                ) }}" 
+                                column_0=equipment_group_column_filters.get(0),
+                                column_1=equipment_group_column_filters.get(1),
+                                column_2=equipment_group_column_filters.get(2),
+                                column_3=equipment_group_column_filters.get(3),
+                                column_4=equipment_group_column_filters.get(4),
+                                column_5=equipment_group_column_filters.get(5),
+                                column_6=equipment_group_column_filters.get(6),
+                                ) }}"
                                 class="btn btn-outline-danger">
                         Отмена
             </a>
@@ -65,4 +109,5 @@
       </form>
   </div>
 {% endif %}
+
 {% endblock %}

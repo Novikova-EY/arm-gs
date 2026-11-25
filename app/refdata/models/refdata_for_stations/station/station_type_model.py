@@ -8,6 +8,9 @@ from config import SCHEMA_REFDATA, SCHEMA_GENERATION
 from app.common.models.audit_mixin import AuditMixin
 from app.common.models.versioned_model import VersionedModelMixin
 from app.refdata.models.refdata_uuid_mixin import RefdataUuidMixin
+from app.refdata.models.refdata_for_stations.technologies.technology_type_model import (
+    technology_type_station_types,
+)
 
 
 class StationType(db.Model, AuditMixin, VersionedModelMixin, RefdataUuidMixin):
@@ -31,6 +34,12 @@ class StationType(db.Model, AuditMixin, VersionedModelMixin, RefdataUuidMixin):
     )
 
     stations = db.relationship('Station', back_populates='station_type')
+    equipment_groups = db.relationship('EquipmentGroupType', back_populates='station_type')
+    technology_types = db.relationship(
+        "TechnologyType",
+        secondary=technology_type_station_types,
+        back_populates="station_types",
+    )
 
     def __repr__(self) -> str:
         return f"<StationType id={self.id} name={self.name!r}>"

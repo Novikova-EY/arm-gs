@@ -1,0 +1,95 @@
+{# Отдельная таблица прогноза для каждого гидрологического сценария ГЭС. #}
+{% set hydro = hydro_forecast %}
+{% set can_edit_hydro = can_edit_hydro_forecast if can_edit_hydro_forecast is defined else can_edit %}
+<div class="mt-4 mb-3">
+    {% for scenario in hydro.scenarios %}
+    <div class="mb-4">
+        <h3 class="mb-3 ms-3">Располагаемая мощность и прогноз выработки электрической энергии электростанцией ({{ scenario.title }}), млн кВтч</h3>
+        <div class="table-responsive">
+            <table class="table table-bordered table-responsive machines-table hydro-forecast-table" id="hydro-energy-forecast-{{ scenario.code }}-table" data-auto-export-excel="off">
+                <thead class="table-success">
+                    <tr class="text-center align-middle">
+                        <th class="align-middle" style="min-width: 14rem;">Показатель</th>
+                        {% for month in hydro.month_order %}
+                        <th class="text-center align-middle" style="min-width: 5.5rem; white-space: normal;">{{ hydro.month_names[month] }}</th>
+                        {% endfor %}
+                        <th class="text-center align-middle" style="min-width: 5rem;">Год</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr class="hydro-forecast-data-row" data-scenario="{{ scenario.code }}">
+                        <td class="text-start align-middle">Располагаемая мощность, МВт</td>
+                        {% for month in hydro.month_order %}
+                        {% set v = scenario.available_power.get(month) %}
+                        {% set field = 'hydro_power_' ~ scenario.code ~ '_' ~ month %}
+                        {% set disp = hydro.format_value(v) if v is not none else '' %}
+                        <td class="text-center align-middle">
+                            {% if can_edit_hydro %}
+                            <input type="hidden" name="{{ field }}_orig" value="{{ disp }}">
+                            <input type="text" class="form-control text-center hydro-forecast-input forecast-paste-input" name="{{ field }}" value="{{ disp }}" data-orig="{{ disp }}" data-save-kind="hydro_forecast" data-hydro-field="available_power" data-scenario="{{ scenario.code }}" data-month="{{ month }}" inputmode="decimal" autocomplete="off" style="min-width: 4rem;" aria-label="Располагаемая мощность, МВт, {{ hydro.month_names[month] }}">
+                            {% else %}
+                            {{ disp if disp else '–' }}
+                            {% endif %}
+                        </td>
+                        {% endfor %}
+                        <td class="text-center align-middle fw-semibold hydro-forecast-year-total">{{ scenario.available_power_year_total_display if scenario.available_power_year_total_display else '–' }}</td>
+                    </tr>
+                    <tr class="hydro-forecast-data-row" data-scenario="{{ scenario.code }}">
+                        <td class="text-start align-middle">Выработка электроэнергии, млн кВтч</td>
+                        {% for month in hydro.month_order %}
+                        {% set v = scenario.months.get(month) %}
+                        {% set field = 'hydro_gen_' ~ scenario.code ~ '_' ~ month %}
+                        {% set disp = hydro.format_value(v) if v is not none else '' %}
+                        <td class="text-center align-middle">
+                            {% if can_edit_hydro %}
+                            <input type="hidden" name="{{ field }}_orig" value="{{ disp }}">
+                            <input type="text" class="form-control text-center hydro-forecast-input forecast-paste-input" name="{{ field }}" value="{{ disp }}" data-orig="{{ disp }}" data-save-kind="hydro_forecast" data-hydro-field="electricity_generation" data-scenario="{{ scenario.code }}" data-month="{{ month }}" inputmode="decimal" autocomplete="off" style="min-width: 4rem;" aria-label="Выработка электроэнергии, млн кВтч, {{ hydro.month_names[month] }}">
+                            {% else %}
+                            {{ disp if disp else '–' }}
+                            {% endif %}
+                        </td>
+                        {% endfor %}
+                        <td class="text-center align-middle fw-semibold hydro-forecast-year-total">{{ scenario.year_total_display if scenario.year_total_display else '–' }}</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% if can_edit_hydro %}
+<script>
+(function() {
+    function parseRuNumber(raw) {
+        const s = (raw || '').toString().trim().replace(/[\s\u00a0\u202f]+/g, '').replace(',', '.');
+        if (!s) return null;
+        const n = Number(s);
+        return Number.isFinite(n) ? n : null;
+    }
+    function formatRuNumber(n) {
+        if (n === null || n === undefined || !Number.isFinite(n)) return '–';
+        const digits = {{ hydro.rounding_digits|default(1)|int }};
+        if (digits === -1) return String(Math.round(n));
+        if (digits === 0) return String(n).replace('.', ',');
+        return n.toFixed(digits).replace('.', ',');
+    }
+    document.querySelectorAll('.hydro-forecast-data-row').forEach(function(row) {
+        row.querySelectorAll('[data-hydro-field]').forEach(function(input) {
+            input.addEventListener('input', function() {
+                const field = input.getAttribute('data-hydro-field');
+                let sum = 0;
+                let hasAny = false;
+                row.querySelectorAll('[data-hydro-field="' + field + '"]').forEach(function(cell) {
+                    const value = parseRuNumber(cell.value);
+                    if (value === null) return;
+                    sum += value;
+                    hasAny = true;
+                });
+                const total = row.querySelector('.hydro-forecast-year-total');
+                if (total) total.textContent = hasAny ? formatRuNumber(sum) : '–';
+            });
+        });
+    });
+})();
+</script>
+{% endif %}

@@ -1,0 +1,107 @@
+{% set component_rowspan = machine.base_rows or 1 %}
+{% for pgu_machine in machine.pgu_machines %}
+<tr class="text-center small text-muted machine-row{{ archived_row_class }}" style="vertical-align: middle;">
+    {% if loop.first and machine.group_rowspan > 0 %}
+    <td class="fuel-cell" rowspan="{{ machine.group_rowspan }}" data-base-rowspan="{{ machine.group_base_rows or 1 }}" data-extra-row-machine-count="{{ machine.group_extra_row_machine_count or 0 }}">
+        {{ machine.machine_group }}
+    </td>
+    {% endif %}
+
+    <td>{{ pgu_machine.machine_number if pgu_machine.machine_number else '–' }}</td>
+    <td>
+        <a href="{{ url_for('station_bp.pgu_machine_details', station_id=station.id, machine_id=machine.id, pgu_machine_id=pgu_machine.id, **request.args) }}" class="text-decoration-none">
+            {{ pgu_machine.machine_name }}
+        </a>
+    </td>
+    <td>{{ pgu_machine.commission_display or '–' }}</td>
+    {% if not _fuel_wo_eg %}
+    <td>{{ pgu_machine.exploitation_display or '–' }}</td>
+    {% endif %}
+    <td>{{ pgu_machine.decompressing_display or '–' }}</td>
+    {% if not _fuel_wo_eg %}
+    <td>{{ pgu_machine.modernization_power_change_display or '–' }}</td>
+    <td>{{ pgu_machine.date_modernization_no_power_change_expected if pgu_machine.date_modernization_no_power_change_expected is not none else '–' }}</td>
+    <td>{% set ro = (pgu_machine.relabing_outcome or machine.relabing_outcome or '') | trim %}{{ ro if ro else '–' }}</td>
+    {% endif %}
+
+    {% if loop.first %}
+    <td class="rowspan-td" rowspan="{{ component_rowspan }}" data-machine-base-rowspan="{{ component_rowspan }}" data-rowspan-no-power-extras="true">
+        {{ machine.machine_station.station_type.name if machine.machine_station and machine.machine_station.station_type else '–' }}
+    </td>
+    <td class="rowspan-td" rowspan="{{ component_rowspan }}" data-machine-base-rowspan="{{ component_rowspan }}" data-rowspan-no-power-extras="true">
+        {{ machine.tes_types or '–' }}
+    </td>
+    {% if not _fuel_wo_eg %}
+    <td class="rowspan-td" rowspan="{{ component_rowspan }}" data-machine-base-rowspan="{{ component_rowspan }}" data-rowspan-no-power-extras="true"{% if machine.station_ved_tes_mismatch %} style="color: #dc3545 !important;"{% endif %}>
+        {{ machine.station_ved_type or '–' }}
+    </td>
+    {% endif %}
+    {% endif %}
+    <td>
+        {% set component_type = pgu_machine.pgu_tes_machine_type or pgu_machine.tes_machine_type %}
+        {% if component_type and component_type.id != 0 and component_type.name and component_type.name|lower != 'не указано' %}
+            {{ component_type.name }}
+        {% else %}
+            &ndash;
+        {% endif %}
+    </td>
+
+    {% if _fuel_wo_eg and loop.first %}
+        {% set fuel_eg = machine.machine_fuel_param.equipment_group if machine.machine_fuel_param else None %}
+        {% set fuel_eg_label = (fuel_eg.name or fuel_eg.name_ext or '–') if fuel_eg else '–' %}
+        <td class="rowspan-td" rowspan="{{ component_rowspan }}" data-machine-base-rowspan="{{ component_rowspan }}" data-rowspan-no-power-extras="true">
+            {{ fuel_eg.numb if fuel_eg and fuel_eg.numb is not none else '–' }}
+        </td>
+        <td class="rowspan-td" rowspan="{{ component_rowspan }}" data-machine-base-rowspan="{{ component_rowspan }}" data-rowspan-no-power-extras="true">
+            {% if fuel_eg and fuel_eg.id %}
+            <a href="{{ url_for('fuel_bp.equipment_group_edit', equipment_group_id=fuel_eg.id, **request.args) }}" class="text-decoration-none">{{ fuel_eg_label }}</a>
+            {% else %}
+            {{ fuel_eg_label }}
+            {% endif %}
+        </td>
+    {% endif %}
+
+    {% if loop.first %}
+    <td class="rowspan-td" rowspan="{{ component_rowspan }}" style="font-weight: bold;" data-machine-base-rowspan="{{ component_rowspan }}" data-rowspan-no-power-extras="true">
+        {{ machine.primary_fuel_type or '–' }}
+    </td>
+    {% endif %}
+    {% if machine.fuel_rowspan > 0 and loop.first %}
+    <td class="fuel-cell" rowspan="{{ machine.fuel_rowspan }}" data-base-rowspan="{{ machine.fuel_base_rows or 1 }}" data-extra-row-machine-count="{{ machine.fuel_extra_row_machine_count or 0 }}">
+        {% set fuel_text = machine.fuel_so %}
+        {% if fuel_text is string and fuel_text|lower == 'не указано' %}
+            &ndash;
+        {% else %}
+            {{ fuel_text or '–' }}
+        {% endif %}
+    </td>
+    {% endif %}
+
+    <td class="text-center align-middle" style="font-weight: bold;">Руст</td>
+    {% for year in range(start_year, end_year + 1) %}
+        {% set p_ust_value = pgu_machine.powers_by_year.get(year) %}
+        {% set p_ust_full = p_ust_value | format_decimal(0) if p_ust_value is not none and p_ust_value != 0 else '' %}
+        <td class="text-center align-middle power-column" {% if p_ust_full %}title="{{ p_ust_full }}"{% endif %}>
+            {% if p_ust_value is none or p_ust_value == 0 %}
+                &ndash;
+            {% else %}
+                {{ p_ust_value | format_decimal }}
+            {% endif %}
+        </td>
+    {% endfor %}
+
+    {% if loop.first %}
+        {% for year in range(start_year, end_year + 1) %}
+        <td class="fuel-column rowspan-td" rowspan="{{ component_rowspan }}" data-machine-base-rowspan="{{ component_rowspan }}" data-rowspan-no-power-extras="true">
+            {% set fuel_name = machine.fuel_type_by_year.get(year) %}
+            {% if fuel_name and fuel_name is string and fuel_name|lower != 'не указано' %}
+                {{ fuel_name }}
+            {% else %}
+                &ndash;
+            {% endif %}
+        </td>
+        {% endfor %}
+    {% endif %}
+    <td>{{ pgu_machine.note or '–' }}</td>
+</tr>
+{% endfor %}

@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% set data_refresh_inline = true %}
 
 {% block title %}Изменения мощности генерирующего оборудования{% endblock %}
 
@@ -29,6 +30,11 @@
         .page-table-scroll .pd-ec-summary-sticky-stack #filtersCollapse,
         .page-table-scroll .pd-ec-summary-sticky-stack #importExportCollapse {
             overflow: visible !important;
+        }
+
+        /* Keep scrolling rows below the sticky filter panel when they pass its area. */
+        .page-table-scroll #stationChangesTableContainer {
+            z-index: 0;
         }
 
         #stationChangesTableContainer table {
@@ -82,7 +88,27 @@
             max-width: 10rem;
             min-width: 8.5rem;
         }
-        /* «Тип агрегата» не должен забирать всю освободившуюся ширину */
+        /* Типы мероприятия и агрегата не должны забирать всю освободившуюся ширину */
+        #stationChangesTableContainer th.col-sc-event-type,
+        #stationChangesTableContainer td.col-sc-event-type {
+            width: 10rem;
+            min-width: 9rem;
+            max-width: 12rem;
+            white-space: normal;
+            overflow-wrap: break-word;
+            word-break: normal;
+        }
+        #stationChangesTableContainer th.col-sc-event-type .d-flex {
+            width: 100%;
+            min-width: 0;
+            flex-wrap: wrap;
+        }
+        #stationChangesTableContainer th.col-sc-event-type .filter-button {
+            max-width: 100%;
+            padding: 0.25rem;
+            line-height: 1.15;
+            white-space: normal;
+        }
         #stationChangesTableContainer th.col-sc-machine-type,
         #stationChangesTableContainer td.col-sc-machine-type {
             width: 12rem;
@@ -99,10 +125,10 @@
             <!-- Шапка таблицы с данными -->
             <thead class="table-success">
                 <tr class="text-center align-middle" style="word-wrap: break-word; text-align: center; vertical-align: middle;">
-                    <th colspan="14">Электростанция</th>
+                    <th colspan="15">Электростанция</th>
                     {# "Установленная мощность" = годы + "Итого"; для года current_year_split добавляется доп. колонка (Факт/План) #}
-                    {% set _split_in_range = (current_year_split is not none and start_year <= current_year_split <= end_year) %}
-                    <th colspan="{{ (end_year - start_year + 2) + (1 if _split_in_range else 0) }}">Установленная мощность</th>
+                    {% set _split_in_range = (current_year_split is not none and current_year_split in display_years) %}
+                    <th colspan="{{ (display_years|length + 1) + (1 if _split_in_range else 0) }}">Установленная мощность</th>
                     <th rowspan="2" style="width: 200px;">Основание</th>
                 </tr>
                 <tr class="text-center align-middle" style="word-wrap: break-word; text-align: center; vertical-align: middle;">
@@ -514,8 +540,38 @@
                     </th>
 
 
+                    <th class="col-sc-event-type" style="text-align: center;">
+                        <div class="d-flex align-items-center justify-content-center gap-1">
+                            <div class="dropdown">
+                                <button class="btn dropdown-toggle filter-button" type="button" data-bs-toggle="dropdown">
+                                    <strong>Тип<br>мероприятия</strong>
+                                    {% if request.args.getlist('relabing_outcome_filter') %}<i class="bi bi-funnel-fill text-warning ms-1"></i>{% endif %}
+                                </button>
+                                <ul class="dropdown-menu" style="width: auto; min-width: max-content; white-space: nowrap;">
+                                    {% for outcome_value, outcome_label in relabing_outcome_choices %}
+                                        <li>
+                                            <label class="dropdown-item">
+                                                <input type="checkbox" name="relabing_outcome_filter" value="{{ outcome_value }}" {% if outcome_value in request.args.getlist('relabing_outcome_filter') %}checked{% endif %}>
+                                                {{ outcome_label if outcome_value else 'не указано' }}
+                                            </label>
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+                            </div>
+                            {% if request.args.getlist('relabing_outcome_filter') %}
+                            <button class="btn btn-sm btn-outline-danger filter-clear-btn"
+                                    type="button"
+                                    data-filter-name="relabing_outcome_filter"
+                                    title="Сбросить фильтр"
+                                    style="padding: 2px 6px; line-height: 1;">
+                                <i class="bi bi-x-lg"></i>
+                            </button>
+                            {% endif %}
+                        </div>
+                    </th>
+
                     <!-- Столбцы для годов с start_year по end_year + 1 -->
-                    {% for year in range(start_year, end_year + 1) %}
+                    {% for year in display_years %}
                         {% if current_year_split is not none and year == current_year_split %}
                             <th style="width: 50px; text-align: center;">
                                 {{ year }}
@@ -530,6 +586,14 @@
                                     (текущий)
                                 </div>
                                 план
+                            </th>
+                        {% elif current_year_marker is not none and year == current_year_marker %}
+                            <th style="width: 50px; text-align: center;">
+                                {{ year }}
+                                <div class="text-wrap" style="word-wrap: break-word; white-space: normal;">
+                                    (текущий)
+                                </div>
+                                {{ 'факт' if changes_mode == 'fact' else 'план' }}
                             </th>
                         {% else %}
                             <th style="width: 50px; text-align: center;">

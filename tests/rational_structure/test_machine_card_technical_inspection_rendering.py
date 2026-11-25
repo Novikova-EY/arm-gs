@@ -34,10 +34,13 @@ def test_technical_inspection_block_renders_for_machine_cards(
             equipment_code="partial-code", match_status="partial", **link,
         ))
         if state == "saved_only":
-            db.session.add(TechnicalInspectionCode(
-                database_version_id=1, machine_id=machine_id,
-                pgu_machine_id=entity_id if pgu else None, equipment_code="stored-001",
-            ))
+            db.session.add_all([
+                TechnicalInspectionCode(
+                    database_version_id=1, machine_id=machine_id,
+                    pgu_machine_id=entity_id if pgu else None, equipment_code=code,
+                )
+                for code in ("stored-001", "stored-002")
+            ])
         if state == "matched":
             db.session.add(EquipmentTechnicalCharacteristic(
                 database_version_id=1, equipment_type="steam", report_year=2023,
@@ -51,10 +54,10 @@ def test_technical_inspection_block_renders_for_machine_cards(
     source = path.read_text(encoding="utf-8")
     # Render the actual inspection field without unrelated page forms/navigation.
     start = source.index("{% set ti_codes =")
-    block = source[start:source.index("</div>", start)]
+    block = source[start:source.index('                                {% endif %}\n                            </div>', start)]
     environment = Environment(autoescape=True)
     html = environment.from_string(block).render(
-        machine=entity, pgu_machine=entity,
+        machine=entity, pgu_machine=entity, parent_machine=db.session.get(Machine, machine_id),
         can_edit_generation_fields=editable, can_edit=editable,
         url_for=lambda endpoint: "/save-inspection-code",
     )
@@ -63,12 +66,17 @@ def test_technical_inspection_block_renders_for_machine_cards(
     if editable:
         assert 'name="technical_inspection_code"' in html
         assert 'data-save-url="/save-inspection-code"' in html
+        assert 'data-add-ti-code' in html
+        assert 'style="width: 100%;"' in html
+        assert 'style="flex: 1 1 13rem; min-width: 0;"' in html
         if state == "saved_only":
             assert 'value="stored-001"' in html
+            assert 'value="stored-002"' in html
         elif state == "matched":
             assert 'value="001000465562"' in html
     elif state == "saved_only":
         assert "stored-001" in html
+        assert "stored-002" in html
     elif state == "matched":
         assert "001000465562" in html
         assert "Паровые турбины" in html

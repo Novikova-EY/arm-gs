@@ -10,11 +10,17 @@
     const filters = [];
     let closeActive = null;
 
+    const normalizeValue = value => String(value ?? "")
+        .normalize("NFKC")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLocaleLowerCase("ru-RU");
+
     function applyFilters() {
         let visible = 0;
         rows.forEach(row => {
             row.hidden = !filters.every(filter =>
-                filter.selected.has(row.cells[filter.column].textContent.trim())
+                filter.selected.has(normalizeValue(row.cells[filter.column].textContent))
             );
             if (!row.hidden) visible += 1;
         });
@@ -25,15 +31,24 @@
 
     table.querySelectorAll(".fuel-review-filter").forEach((button, index) => {
         const column = Number(button.dataset.column);
-        const values = Array.from(new Set(rows.map(row => row.cells[column].textContent.trim())))
-            .sort((a, b) => a.localeCompare(b, "ru"));
+        const labelsByValue = new Map();
+        rows.forEach(row => {
+            const label = row.cells[column].textContent.replace(/\s+/g, " ").trim();
+            const value = normalizeValue(label);
+            const previous = labelsByValue.get(value);
+            if (previous === undefined || label.localeCompare(previous, "ru", {sensitivity: "base"}) < 0) {
+                labelsByValue.set(value, label);
+            }
+        });
+        const values = [...labelsByValue.keys()].sort((a, b) =>
+            labelsByValue.get(a).localeCompare(labelsByValue.get(b), "ru", {numeric: true, sensitivity: "base"}),
+        );
         const filter = {column, selected: new Set(values)};
         filters.push(filter);
 
         const menu = document.getElementById("fuel-review-filter-template").content.firstElementChild.cloneNode(true);
         menu.id = `fuel-review-filter-${index}`;
         menu.setAttribute("aria-label", `Фильтр: ${button.dataset.label}`);
-        menu.querySelector("[data-filter-title]").textContent = button.dataset.label;
         button.setAttribute("aria-controls", menu.id);
         const search = menu.querySelector('input[type="search"]');
         const selectAll = menu.querySelector("[data-filter-all]");
@@ -44,7 +59,7 @@
             label.className = "d-flex align-items-center gap-2";
             const checkbox = document.createElement("input");
             checkbox.type = "checkbox";
-            label.append(checkbox, document.createTextNode(value || "(Пустые)"));
+            label.append(checkbox, document.createTextNode(labelsByValue.get(value) || "(Пустые)"));
             list.appendChild(label);
             checkbox.addEventListener("change", updateSelectAll);
             return {value, label, checkbox};

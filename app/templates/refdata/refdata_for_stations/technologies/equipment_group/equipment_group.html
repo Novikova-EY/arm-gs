@@ -2,9 +2,37 @@
 
 {% block title %}Типы групп оборудования{% endblock %}
 
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/refdata/equipment_group.css') }}?v=8">
+{% endblock %}
+
+{% macro equipment_group_header(label, sort_key, filter_index) %}
+{% set options = equipment_group_filter_options[filter_index] %}
+<th class="text-center align-middle"
+    data-refdata-filter-key="column_{{ filter_index }}"
+    data-refdata-filter-options="{{ options|tojson|forceescape }}">
+    <a href="{{ url_for('refdata_bp.equipment_group_list',
+                        page=pagination.page,
+                        per_page=per_page,
+                        column_0=equipment_group_column_filters.get(0),
+                        column_1=equipment_group_column_filters.get(1),
+                        column_2=equipment_group_column_filters.get(2),
+                        column_3=equipment_group_column_filters.get(3),
+                        column_4=equipment_group_column_filters.get(4),
+                        column_5=equipment_group_column_filters.get(5),
+                        column_6=equipment_group_column_filters.get(6),
+                        sort_by=sort_key,
+                        sort_dir='asc' if sort_by != sort_key or sort_dir == 'desc' else 'desc') }}"
+       class="text-black text-decoration-none">
+        {{ label }}
+        {% if sort_by == sort_key %}{{ '▲' if sort_dir == 'asc' else '▼' }}{% endif %}
+    </a>
+</th>
+{% endmacro %}
+
 {% block content %}
 {% if current_user.is_authenticated %}
-<div class="container mt-2">
+<div class="container mt-2 equipment-group-page">
 
     <h1 class="text-center mb-4">Список типов групп оборудования</h1>
 
@@ -14,43 +42,21 @@
         id="filterForm">
 
         <div class="row g-2 align-items-center">
-            <!-- ЛЕВАЯ СТОРОНА: поиск + кнопки -->
-            <div class="col-12 col-lg-8">
-                <div class="d-flex align-items-center gap-2 flex-wrap flex-lg-nowrap">
-                    <div class="flex-grow-1" style="min-width: 220px;">
-                            {{ form.equipment_group_filter(
-                            class="form-control",
-                            value=equipment_group_filter or '',
-                            placeholder="Поиск по типам групп оборудования"
-                        ) }}
-                    </div>
-
-                    <button type="submit"
-                            class="btn btn-outline-primary"
-                            onclick="this.form.page.value=1">
-                            Поиск
-                    </button>
-
-                    <a href="{{ url_for('refdata_bp.equipment_group_list') }}"
-                            class="btn btn-outline-danger"
-                            data-no-preloader>
-                            Сбросить
-                    </a>
-                </div>
+            <div class="col-12 col-lg-6">
+                <button class="btn btn-outline-danger" type="button" data-refdata-clear-all-filters>Сбросить все фильтры</button>
             </div>
-
-            <!-- ПРАВАЯ СТОРОНА: экспорт + выбор кол-ва строк -->
-            <div class="col-12 col-lg-4 text-lg-end">
+            <div class="col-12 col-lg-6 text-lg-end">
                 <a class="btn btn-warning fw-bold"
-                    href="{{ url_for('refdata_bp.export_equipment_group',
-                                        equipment_group_filter=equipment_group_filter or '',
-                                        technology_type_filter=technology_type_filter or '',
-                                        technology_availability_filter=technology_availability_filter or '',
-                                        sort_by=sort_by, sort_dir=sort_dir) }}"
-                    target="_blank" rel="noopener">
-                    Экспорт в Excel
-                </a>
-
+                   href="{{ url_for('refdata_bp.export_equipment_group',
+                                    column_0=equipment_group_column_filters.get(0),
+                                    column_1=equipment_group_column_filters.get(1),
+                                    column_2=equipment_group_column_filters.get(2),
+                                    column_3=equipment_group_column_filters.get(3),
+                                    column_4=equipment_group_column_filters.get(4),
+                                    column_5=equipment_group_column_filters.get(5),
+                                    column_6=equipment_group_column_filters.get(6),
+                                    sort_by=sort_by, sort_dir=sort_dir) }}"
+                   target="_blank" rel="noopener">Экспорт в Excel</a>
                 <select name="per_page"
                         class="form-select d-inline-block w-auto"
                         onchange="this.form.page.value=1; this.form.submit()">
@@ -62,26 +68,31 @@
             </div>
         </div>
 
-        {# скрытые параметры для сохранения фильтров/сортировки/страницы #}
-        <input type="hidden" name="page"                    value="{{ pagination.page if pagination else 1 }}">
-        <input type="hidden" name="sort_by"                 value="{{ sort_by }}">
-        <input type="hidden" name="sort_dir"                value="{{ sort_dir }}">
-        <input type="hidden" name="technology_type_filter"    value="{{ technology_type_filter or '' }}">
-        <input type="hidden" name="technology_availability_filter"    value="{{ technology_availability_filter or '' }}">
+        {# Сохраняем все фильтры, сортировку и страницу при смене размера страницы #}
+        <input type="hidden" name="page" value="{{ pagination.page if pagination else 1 }}">
+        <input type="hidden" name="sort_by" value="{{ sort_by }}">
+        <input type="hidden" name="sort_dir" value="{{ sort_dir }}">
+        {% for filter_index in range(7) %}
+            {% for filter_value in equipment_group_column_filters.get(filter_index) or [] %}
+        <input type="hidden" name="column_{{ filter_index }}" value="{{ filter_value }}">
+            {% endfor %}
+        {% endfor %}
     </form>
 
     <!-- Таблица данных -->
      {% if current_user.has_admin %}
         <form method="POST" action="{{ url_for('refdata_bp.equipment_group_list') }}">
             {{ form.csrf_token }}
-            
+
             <input type="hidden" name="page"                value="{{ pagination.page }}">
             <input type="hidden" name="per_page"            value="{{ per_page }}">
             <input type="hidden" name="sort_by"             value="{{ sort_by }}">
             <input type="hidden" name="sort_dir"            value="{{ sort_dir }}">
-            <input type="hidden" name="equipment_group_filter"    value="{{ equipment_group_filter }}">
-            <input type="hidden" name="technology_type_filter"    value="{{ technology_type_filter }}">
-            <input type="hidden" name="technology_availability_filter"    value="{{ technology_availability_filter }}">
+            {% for filter_index in range(7) %}
+                {% for filter_value in equipment_group_column_filters.get(filter_index) or [] %}
+            <input type="hidden" name="column_{{ filter_index }}" value="{{ filter_value }}">
+                {% endfor %}
+            {% endfor %}
             <!-- Кнопки сохранения изменений и добавления новой записи -->
             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3 mb-3">
                 <div class="d-flex flex-wrap gap-2 align-items-center">
@@ -91,14 +102,18 @@
                 </div>
 
                 <!-- Кнопка добавления новой записи -->
-                <a href="{{ url_for('refdata_bp.add_equipment_group', 
+                <a href="{{ url_for('refdata_bp.add_equipment_group',
                                     page=page,
                                     per_page=per_page,
                                     sort_by=sort_by,
                                     sort_dir=sort_dir,
-                                    equipment_group_filter=equipment_group_filter,
-                                    technology_type_filter=technology_type_filter,
-                                    technology_availability_filter=technology_availability_filter,
+                                    column_0=equipment_group_column_filters.get(0),
+                                    column_1=equipment_group_column_filters.get(1),
+                                    column_2=equipment_group_column_filters.get(2),
+                                    column_3=equipment_group_column_filters.get(3),
+                                    column_4=equipment_group_column_filters.get(4),
+                                    column_5=equipment_group_column_filters.get(5),
+                                    column_6=equipment_group_column_filters.get(6),
                                 ) }}" class="btn btn-primary">
                     Добавить новую запись
                 </a>
@@ -110,14 +125,18 @@
                         <tr>
                             <!-- Шапка таблицы. Столбец "№" -->
                             <th class="text-center align-middle">
-                                <a href="{{ url_for('refdata_bp.equipment_group_list', 
-                                            page=pagination.page, 
-                                            per_page=per_page, 
-                                            equipment_group_filter=equipment_group_filter,
-                                            technology_type_filter=technology_type_filter,
-                                            technology_availability_filter=technology_availability_filter,
-                                            sort_by='number', 
-                                            sort_dir='asc' if sort_by != 'number' or sort_dir == 'desc' else 'desc') }}" 
+                                <a href="{{ url_for('refdata_bp.equipment_group_list',
+                                            page=pagination.page,
+                                            per_page=per_page,
+                                            column_0=equipment_group_column_filters.get(0),
+                                            column_1=equipment_group_column_filters.get(1),
+                                            column_2=equipment_group_column_filters.get(2),
+                                            column_3=equipment_group_column_filters.get(3),
+                                            column_4=equipment_group_column_filters.get(4),
+                                            column_5=equipment_group_column_filters.get(5),
+                                            column_6=equipment_group_column_filters.get(6),
+                                            sort_by='number',
+                                            sort_dir='asc' if sort_by != 'number' or sort_dir == 'desc' else 'desc') }}"
                                             class="text-black">
                                     №
                                     {% if sort_by == 'number' %}
@@ -130,180 +149,15 @@
                                 </a>
                             </th>
 
-                            <!-- Шапка таблицы. Столбец "Порядок отображения" -->
-                            <th class="text-center align-middle">
-                                <a href="{{ url_for('refdata_bp.equipment_group_list', 
-                                            page=pagination.page, 
-                                            per_page=per_page, 
-                                            equipment_group_filter=equipment_group_filter,
-                                            technology_type_filter=technology_type_filter,
-                                            technology_availability_filter=technology_availability_filter,
-                                            sort_by='display_order', 
-                                            sort_dir='asc' if sort_by != 'display_order' or sort_dir == 'desc' else 'desc') }}" 
-                                            class="text-black">
-                                    Порядок отображения
-                                    {% if sort_by == 'display_order' %}
-                                        {% if sort_dir == 'asc' %}
-                                            ▲
-                                        {% else %}
-                                            ▼
-                                        {% endif %}
-                                    {% endif %}
-                                </a>
-                            </th>
+                            {{ equipment_group_header("Порядок отображения", "display_order", 0) }}
+                            {{ equipment_group_header("Тип группы оборудования", "name", 1) }}
+                            {{ equipment_group_header("Тип станции", "station_type", 2) }}
+                            {{ equipment_group_header("Тип блочности", "technology_block_type", 3) }}
+                            {{ equipment_group_header("Тип АЭС/ТЭС", "tes_type", 4) }}
+                            {{ equipment_group_header("Тип основного топлива", "main_fuel_type", 5) }}
+                            {{ equipment_group_header("Доступность технологий", "technology_availability", 6) }}
 
-                            <!-- Шапка таблицы. Столбец "Группа оборудования" -->
-                            <th class="text-center align-middle">
-                                <a href="{{ url_for('refdata_bp.equipment_group_list', 
-                                            page=pagination.page, 
-                                            per_page=per_page, 
-                                            equipment_group_filter=equipment_group_filter,
-                                            technology_type_filter=technology_type_filter,
-                                            technology_availability_filter=technology_availability_filter,
-                                            sort_by='name', 
-                                            sort_dir='asc' if sort_by != 'name' or sort_dir == 'desc' else 'desc') }}" 
-                                            class="text-black">
-                                    Тип группы оборудования
-                                    {% if sort_by == 'name' %}
-                                        {% if sort_dir == 'asc' %}
-                                            ▲
-                                        {% else %}
-                                            ▼
-                                        {% endif %}
-                                    {% endif %}
-                                </a>
-                            </th>
-
-                                <!-- Шапка таблицы. Столбец "Тип технологий" -->
-                                <th class="text-center align-middle">
-                                    <div class="d-flex justify-content-between align-items-center">
-                                        <span class="mx-auto">
-                                            <a href="{{ url_for('refdata_bp.equipment_group_list', 
-                                                        page=pagination.page, 
-                                                        equipment_group_filter=equipment_group_filter,
-                                                        technology_type_filter=technology_type_filter,
-                                                        technology_availability_filter=technology_availability_filter,
-                                                        per_page=per_page,
-                                                        sort_by='technology_type', 
-                                                        sort_dir='asc' if sort_by != 'technology_type' or sort_dir == 'desc' else 'desc') }}" 
-                                            class="link-dark">
-                                                Тип технологий
-                                                {% if sort_by == 'technology_type' %}
-                                                    {% if sort_dir == 'asc' %}
-                                                        ▲
-                                                    {% else %}
-                                                        ▼
-                                                    {% endif %}
-                                                {% endif %}
-                                            </a>
-                                        </span>
-                                        <!-- Кнопка выпадающего списка фильтра -->
-                                        <div class="dropdown">
-                                            <button 
-                                                class="btn btn-secondary btn-sm dropdown-toggle" 
-                                                type="button" 
-                                                id="ttFilterDropdown" 
-                                                data-bs-toggle="dropdown" 
-                                                aria-expanded="false">
-                                            </button>
-                                            <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="ttFilterDropdown">
-                                                <li>
-                                                    <a href="{{ url_for('refdata_bp.equipment_group_list', 
-                                                                page=pagination.page, 
-                                                                equipment_group_filter=equipment_group_filter,
-                                                                technology_type_filter='',
-                                                                technology_availability_filter='',
-                                                                per_page=per_page,
-                                                                sort_by=sort_by,
-                                                                sort_dir=sort_dir) }}" 
-                                                                class="dropdown-item">
-                                                        Все типы технологий
-                                                    </a>
-                                                </li>
-                                                {% for id, name in technology_types %}
-                                                    <li>
-                                                        <a href="{{ url_for('refdata_bp.equipment_group_list', 
-                                                            page=pagination.page, 
-                                                            equipment_group_filter=equipment_group_filter,
-                                                            technology_type_filter=id,
-                                                            technology_availability_filter='',
-                                                            per_page=per_page,
-                                                            sort_by=sort_by,
-                                                            sort_dir=sort_dir) }}" class="dropdown-item">
-                                                            {{ name }}
-                                                        </a>
-                                                    </li>
-                                                {% endfor %}
-                                            </ul>
-                                        </div>
-                                    </div>
-                                </th>
-
-                                <!-- Шапка таблицы. Столбец "Доступность технологий" -->
-                                <th class="text-center align-middle">
-                                    <div class="d-flex justify-content-between align-items-center">
-                                        <span class="mx-auto">
-                                            <a href="{{ url_for('refdata_bp.equipment_group_list', 
-                                                        page=pagination.page, 
-                                                        equipment_group_filter=equipment_group_filter,
-                                                        technology_type_filter=technology_type_filter,
-                                                        technology_availability_filter=technology_availability_filter,
-                                                        per_page=per_page,
-                                                        sort_by='technology_availability', 
-                                                        sort_dir='asc' if sort_by != 'technology_availability' or sort_dir == 'desc' else 'desc') }}" 
-                                            class="link-dark">
-                                                Доступность технологий
-                                                {% if sort_by == 'technology_availability' %}
-                                                    {% if sort_dir == 'asc' %}
-                                                        ▲
-                                                    {% else %}
-                                                        ▼
-                                                    {% endif %}
-                                                {% endif %}
-                                            </a>
-                                        </span>
-                                        <!-- Кнопка выпадающего списка фильтра -->
-                                        <div class="dropdown">
-                                            <button 
-                                                class="btn btn-secondary btn-sm dropdown-toggle" 
-                                                type="button" 
-                                                id="ttaFilterDropdown" 
-                                                data-bs-toggle="dropdown" 
-                                                aria-expanded="false">
-                                            </button>
-                                            <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="ttaFilterDropdown">
-                                                <li>
-                                                    <a href="{{ url_for('refdata_bp.equipment_group_list', 
-                                                                page=pagination.page, 
-                                                                equipment_group_filter=equipment_group_filter,
-                                                                technology_type_filter=technology_type_filter,
-                                                                technology_availability_filter='',
-                                                                per_page=per_page,
-                                                                sort_by=sort_by,
-                                                                sort_dir=sort_dir) }}" 
-                                                                class="dropdown-item">
-                                                        Все типы доступностей технологий
-                                                    </a>
-                                                </li>
-                                                {% for id, name in technology_availabilities %}
-                                                    <li>
-                                                        <a href="{{ url_for('refdata_bp.equipment_group_list', 
-                                                            page=pagination.page, 
-                                                            equipment_group_filter=equipment_group_filter,
-                                                            technology_type_filter=technology_type_filter,
-                                                            technology_availability_filter=id,
-                                                            per_page=per_page,
-                                                            sort_by=sort_by,
-                                                            sort_dir=sort_dir) }}" class="dropdown-item">
-                                                            {{ name }}
-                                                        </a>
-                                                    </li>
-                                                {% endfor %}
-                                            </ul>
-                                        </div>
-                                    </div>
-                                </th>
-                            <!-- Шапка таблицы. Столбец "Удалить" -->
+<!-- Шапка таблицы. Столбец "Удалить" -->
                             <th class="text-center align-middle">Удалить</th>
                         </tr>
                     </thead>
@@ -320,10 +174,10 @@
 
                             <!-- Строки таблицы. Столбец "Порядок отображения" -->
                             <td>
-                                <input 
-                                    type="number" 
-                                    name="display_orders[]" 
-                                    class="form-control text-center" 
+                                <input
+                                    type="number"
+                                    name="display_orders[]"
+                                    class="form-control text-center"
                                     value="{{ equipment_group.display_order if equipment_group.display_order is not none else '' }}"
                                     style="width: 100%;"
                                     min="0" step="1" placeholder=""
@@ -335,14 +189,46 @@
                                 <input type="text" name="equipment_group_names[]" class="form-control" value="{{ equipment_group.name }}">
                             </td>
 
-                            <!-- Строки таблицы. Столбец "Тип технологий" -->
+                            <!-- Строки таблицы. Столбец "Тип станции" -->
                             <td>
-                                <select name="technology_types[]" class="form-select">
-                                    {% for technology_type in technology_types %}
-                                    <option value="{{ technology_type.0 }}" 
-                                        {% if technology_type.0 == equipment_group.id_technology_type %}selected{% endif %}>
-                                        {{ technology_type.1 }}
+                                {% set current_station_type = station_type_by_ref_uuid.get(equipment_group.station_type.ref_uuid) if equipment_group.station_type and equipment_group.station_type.ref_uuid else none %}
+                                {% if not current_station_type %}
+                                    {% set current_station_type = station_type_by_id.get(equipment_group.id_station_type) %}
+                                {% endif %}
+                                <select name="station_types[]" class="form-select">
+                                    {% for station_type in station_types %}
+                                    <option value="{{ station_type.0 }}"
+                                        {% if (not current_station_type and not station_type.0) or (current_station_type and station_type.0 == current_station_type.id) %}selected{% endif %}>
+                                        {{ station_type.1 }}
                                     </option>
+                                    {% endfor %}
+                                    {% if equipment_group.id_station_type is not none and not current_station_type %}
+                                    <option value="{{ equipment_group.id_station_type }}" selected>Не в справочнике (ID={{ equipment_group.id_station_type }})</option>
+                                    {% endif %}
+                                </select>
+                            </td>
+
+                            <td>
+                                <select name="technology_block_types[]" class="form-select">
+                                    <option value="">–</option>
+                                    {% for block_type in technology_block_type_choices[1:] %}
+                                    <option value="{{ block_type[0] }}" {% if block_type[0] == equipment_group.technology_block_type %}selected{% endif %}>{{ block_type[1] }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+
+                            <td>
+                                <select name="tes_types[]" class="form-select">
+                                    {% for value, label in tes_type_choices %}
+                                    <option value="{{ value }}" {% if value == equipment_group.tes_type %}selected{% endif %}>{{ label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+
+                            <td>
+                                <select name="main_fuel_types[]" class="form-select">
+                                    {% for value, label in main_fuel_type_choices %}
+                                    <option value="{{ value }}" {% if value == equipment_group.main_fuel_type %}selected{% endif %}>{{ label }}</option>
                                     {% endfor %}
                                 </select>
                             </td>
@@ -350,8 +236,9 @@
                             <!-- Строки таблицы. Столбец "Доступность технологий" -->
                             <td>
                                 <select name="technology_availabilities[]" class="form-select">
+                                    <option value="" {% if equipment_group.id_technology_availability is none %}selected{% endif %}>–</option>
                                     {% for technology_availability in technology_availabilities %}
-                                    <option value="{{ technology_availability.0 }}" 
+                                    <option value="{{ technology_availability.0 }}"
                                         {% if technology_availability.0 == equipment_group.id_technology_availability %}selected{% endif %}>
                                         {{ technology_availability.1 }}
                                     </option>
@@ -366,7 +253,7 @@
                         </tr>
                         {% else %}
                         <tr>
-                            <td colspan="6" class="text-center align-middle">Нет данных для отображения</td>
+                            <td colspan="9" class="text-center align-middle">Нет данных для отображения</td>
                         </tr>
                         {% endfor %}
                     </tbody>
@@ -381,14 +268,18 @@
                     <tr>
                         <!-- Шапка таблицы. Столбец "№" -->
                         <th class="text-center align-middle">
-                            <a href="{{ url_for('refdata_bp.equipment_group_list', 
-                                        page=pagination.page, 
-                                        per_page=per_page, 
-                                        equipment_group_filter=equipment_group_filter,
-                                        technology_type_filter=technology_type_filter,
-                                        technology_availability_filter=technology_availability_filter,
-                                        sort_by='number', 
-                                        sort_dir='asc' if sort_by != 'number' or sort_dir == 'desc' else 'desc') }}" 
+                            <a href="{{ url_for('refdata_bp.equipment_group_list',
+                                        page=pagination.page,
+                                        per_page=per_page,
+                                        column_0=equipment_group_column_filters.get(0),
+                                        column_1=equipment_group_column_filters.get(1),
+                                        column_2=equipment_group_column_filters.get(2),
+                                        column_3=equipment_group_column_filters.get(3),
+                                        column_4=equipment_group_column_filters.get(4),
+                                        column_5=equipment_group_column_filters.get(5),
+                                        column_6=equipment_group_column_filters.get(6),
+                                        sort_by='number',
+                                        sort_dir='asc' if sort_by != 'number' or sort_dir == 'desc' else 'desc') }}"
                                         class="text-black">
                                 №
                                 {% if sort_by == 'number' %}
@@ -401,182 +292,15 @@
                             </a>
                         </th>
 
-                        <!-- Шапка таблицы. Столбец "Порядок отображения" -->
-                        <th class="text-center align-middle">
-                            <a href="{{ url_for('refdata_bp.equipment_group_list', 
-                                        page=pagination.page, 
-                                        per_page=per_page, 
-                                        equipment_group_filter=equipment_group_filter,
-                                        technology_type_filter=technology_type_filter,
-                                        technology_availability_filter=technology_availability_filter,
-                                        sort_by='display_order', 
-                                        sort_dir='asc' if sort_by != 'display_order' or sort_dir == 'desc' else 'desc') }}" 
-                                        class="text-black">
-                                Порядок отображения
-                                {% if sort_by == 'display_order' %}
-                                    {% if sort_dir == 'asc' %}
-                                        ▲
-                                    {% else %}
-                                        ▼
-                                    {% endif %}
-                                {% endif %}
-                            </a>
-                        </th>
+                            {{ equipment_group_header("Порядок отображения", "display_order", 0) }}
+                            {{ equipment_group_header("Тип группы оборудования", "name", 1) }}
+                            {{ equipment_group_header("Тип станции", "station_type", 2) }}
+                            {{ equipment_group_header("Тип блочности", "technology_block_type", 3) }}
+                            {{ equipment_group_header("Тип АЭС/ТЭС", "tes_type", 4) }}
+                            {{ equipment_group_header("Тип основного топлива", "main_fuel_type", 5) }}
+                            {{ equipment_group_header("Доступность технологий", "technology_availability", 6) }}
 
-                        <!-- Шапка таблицы. Столбец "Группа оборудования" -->
-                        <th class="text-center align-middle">
-                            <a href="{{ url_for('refdata_bp.equipment_group_list', 
-                                        page=pagination.page, 
-                                        per_page=per_page, 
-                                        equipment_group_filter=equipment_group_filter,
-                                        technology_type_filter=technology_type_filter,
-                                        technology_availability_filter=technology_availability_filter,
-                                        sort_by='name', 
-                                        sort_dir='asc' if sort_by != 'name' or sort_dir == 'desc' else 'desc') }}" 
-                                        class="text-black">
-                                Тип группы оборудования
-                                {% if sort_by == 'name' %}
-                                    {% if sort_dir == 'asc' %}
-                                        ▲
-                                    {% else %}
-                                        ▼
-                                    {% endif %}
-                                {% endif %}
-                            </a>
-                        </th>
-
-                            <!-- Шапка таблицы. Столбец "Тип технологий" -->
-                            <th class="text-center align-middle">
-                                <div class="d-flex justify-content-between align-items-center">
-                                    <span class="mx-auto">
-                                        <a href="{{ url_for('refdata_bp.equipment_group_list', 
-                                                    page=pagination.page, 
-                                                    equipment_group_filter=equipment_group_filter,
-                                                    technology_type_filter=technology_type_filter,
-                                                    technology_availability_filter=technology_availability_filter,
-                                                    per_page=per_page,
-                                                    sort_by='technology_type', 
-                                                    sort_dir='asc' if sort_by != 'technology_type' or sort_dir == 'desc' else 'desc') }}" 
-                                        class="link-dark">
-                                            Тип технологий
-                                            {% if sort_by == 'technology_type' %}
-                                                {% if sort_dir == 'asc' %}
-                                                    ▲
-                                                {% else %}
-                                                    ▼
-                                                {% endif %}
-                                            {% endif %}
-                                        </a>
-                                    </span>
-                                    <!-- Кнопка выпадающего списка фильтра -->
-                                    <div class="dropdown">
-                                        <button 
-                                            class="btn btn-secondary btn-sm dropdown-toggle" 
-                                            type="button" 
-                                            id="ttFilterDropdown" 
-                                            data-bs-toggle="dropdown" 
-                                            aria-expanded="false">
-                                        </button>
-                                        <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="ttFilterDropdown">
-                                            <li>
-                                                <a href="{{ url_for('refdata_bp.equipment_group_list', 
-                                                            page=pagination.page, 
-                                                            equipment_group_filter=equipment_group_filter,
-                                                            technology_type_filter='',
-                                                            technology_availability_filter='',
-                                                            per_page=per_page,
-                                                            sort_by=sort_by,
-                                                            sort_dir=sort_dir) }}" 
-                                                            class="dropdown-item">
-                                                    Все типы технологий
-                                                </a>
-                                            </li>
-                                            {% for id, name in technology_types %}
-                                                <li>
-                                                    <a href="{{ url_for('refdata_bp.equipment_group_list', 
-                                                        page=pagination.page, 
-                                                        equipment_group_filter=equipment_group_filter,
-                                                        technology_type_filter=id,
-                                                        technology_availability_filter='',
-                                                        per_page=per_page,
-                                                        sort_by=sort_by,
-                                                        sort_dir=sort_dir) }}" class="dropdown-item">
-                                                        {{ name }}
-                                                    </a>
-                                                </li>
-                                            {% endfor %}
-                                        </ul>
-                                    </div>
-                                </div>
-                            </th>
-
-                            <!-- Шапка таблицы. Столбец "Доступность технологий" -->
-                            <th class="text-center align-middle">
-                                <div class="d-flex justify-content-between align-items-center">
-                                    <span class="mx-auto">
-                                        <a href="{{ url_for('refdata_bp.equipment_group_list', 
-                                                    page=pagination.page, 
-                                                    equipment_group_filter=equipment_group_filter,
-                                                    technology_type_filter=technology_type_filter,
-                                                    technology_availability_filter=technology_availability_filter,
-                                                    per_page=per_page,
-                                                    sort_by='technology_availability', 
-                                                    sort_dir='asc' if sort_by != 'technology_availability' or sort_dir == 'desc' else 'desc') }}" 
-                                        class="link-dark">
-                                            Доступность технологий
-                                            {% if sort_by == 'technology_availability' %}
-                                                {% if sort_dir == 'asc' %}
-                                                    ▲
-                                                {% else %}
-                                                    ▼
-                                                {% endif %}
-                                            {% endif %}
-                                        </a>
-                                    </span>
-                                    <!-- Кнопка выпадающего списка фильтра -->
-                                    <div class="dropdown">
-                                        <button 
-                                            class="btn btn-secondary btn-sm dropdown-toggle" 
-                                            type="button" 
-                                            id="ttaFilterDropdown" 
-                                            data-bs-toggle="dropdown" 
-                                            aria-expanded="false">
-                                        </button>
-                                        <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="ttaFilterDropdown">
-                                            <li>
-                                                <a href="{{ url_for('refdata_bp.equipment_group_list', 
-                                                            page=pagination.page, 
-                                                            equipment_group_filter=equipment_group_filter,
-                                                            technology_type_filter=technology_type_filter,
-                                                            technology_availability_filter='',
-                                                            per_page=per_page,
-                                                            sort_by=sort_by,
-                                                            sort_dir=sort_dir) }}" 
-                                                            class="dropdown-item">
-                                                    Все типы доступностей технологий
-                                                </a>
-                                            </li>
-                                            {% for id, name in technology_availabilities %}
-                                                <li>
-                                                    <a href="{{ url_for('refdata_bp.equipment_group_list', 
-                                                        page=pagination.page, 
-                                                        equipment_group_filter=equipment_group_filter,
-                                                        technology_type_filter=technology_type_filter,
-                                                        technology_availability_filter=id,
-                                                        per_page=per_page,
-                                                        sort_by=sort_by,
-                                                        sort_dir=sort_dir) }}" class="dropdown-item">
-                                                        {{ name }}
-                                                    </a>
-                                                </li>
-                                            {% endfor %}
-                                        </ul>
-                                    </div>
-                                </div>
-                            </th>
-                        <!-- Шапка таблицы. Столбец "Удалить" -->
-                        <th class="text-center align-middle">Удалить</th>
-                    </tr>
+</tr>
                 </thead>
 
                 <!-- Данные таблицы-->
@@ -596,10 +320,21 @@
                         <!-- Строки таблицы. Столбец "Группа оборудования" -->
                         <td> {{ equipment_group.name }} </td>
 
-                        <!-- Строки таблицы. Столбец "Тип технологии" -->
+                        <!-- Строки таблицы. Столбец "Тип станции" -->
                         <td class="text-center">
-                            {{ equipment_group.technology_type.name if equipment_group.technology_type else '–' }}
+                            {% set current_station_type = station_type_by_ref_uuid.get(equipment_group.station_type.ref_uuid) if equipment_group.station_type and equipment_group.station_type.ref_uuid else none %}
+                            {% if not current_station_type %}
+                                {% set current_station_type = station_type_by_id.get(equipment_group.id_station_type) %}
+                            {% endif %}
+                            {{ current_station_type.name if current_station_type else '–' }}
                         </td>
+
+                        <td class="text-center">
+                            {{ equipment_group.technology_block_type or '–' }}
+                        </td>
+
+                        <td class="text-center">{{ equipment_group.tes_type or '–' }}</td>
+                        <td class="text-center">{{ equipment_group.main_fuel_type or '–' }}</td>
 
                         <!-- Строки таблицы. Столбец "Доступность технологии" -->
                         <td class="text-center">
@@ -608,14 +343,14 @@
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="5" class="text-center align-middle">Нет данных для отображения</td>
+                            <td colspan="8" class="text-center align-middle">Нет данных для отображения</td>
                     </tr>
                     {% endfor %}
                 </tbody>
             </table>
         </div>
     {% endif %}
-    
+
     <!-- Пагинация -->
     <div>
         {% include 'refdata/refdata_for_stations/technologies/equipment_group/equipment_group_pagination.html' %}

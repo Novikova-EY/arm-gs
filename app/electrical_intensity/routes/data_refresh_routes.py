@@ -12,6 +12,7 @@ from app.electrical_intensity.routes.electrical_intensity_root_bp import (
 )
 from app.electrical_intensity.services.data_refresh_services import (
     get_electrical_intensity_data_revision,
+    publish_electrical_intensity_data_change,
 )
 
 _PAGE_ENDPOINT = "electrical_intensity_root_bp.electrical_intensity"
@@ -60,6 +61,7 @@ def data_revision():
 @login_required
 def refresh_data():
     invalidate_economics_fd_data_cache(get_current_db_version_id())
+    publish_electrical_intensity_data_change()
     response = jsonify(ok=True, revision=_revision())
     response.headers["Cache-Control"] = "no-store, private"
     return response

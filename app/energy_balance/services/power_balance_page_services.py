@@ -2849,6 +2849,26 @@ def evaluate_power_balance_tables(
         _eval_sheet(slug, tables, years, rounding_digits=rounding_digits)
 
 
+def _balance_sheet_dependency_subset(
+    sheets: list[dict[str, Any]], target_slug: str | None
+) -> list[dict[str, Any]]:
+    """Keep only the requested sheet and the source sheets needed by its formulas."""
+    by_slug = {str(sheet.get("slug") or ""): sheet for sheet in sheets}
+    if not target_slug or target_slug not in by_slug:
+        return sheets
+    needed: set[str] = set()
+    pending = [target_slug]
+    while pending:
+        slug = pending.pop()
+        if slug in needed or slug not in by_slug:
+            continue
+        needed.add(slug)
+        sheet = by_slug[slug]
+        pending.extend(sheet.get("source_slugs") or ())
+        pending.extend(sheet.get("subtract_slugs") or ())
+    return [sheet for sheet in sheets if str(sheet.get("slug") or "") in needed]
+
+
 def build_power_balance_tables(
     years: list[int] | None = None,
     inputs: dict[str, dict[str, dict[int, Any]]] | None = None,
@@ -2856,6 +2876,7 @@ def build_power_balance_tables(
     custom_flows: dict[str, list[dict[str, Any]]] | None = None,
     sheets: list[dict[str, Any]] | None = None,
     demand_mode: str | None = None,
+    target_slug: str | None = None,
 ) -> dict[str, dict[str, Any]]:
     if years is None:
         years = get_power_balance_year_columns()
@@ -2863,6 +2884,7 @@ def build_power_balance_tables(
     mode = resolve_power_balance_demand_mode(demand_mode)
     if sheets is None:
         sheets = get_power_balance_sheets()
+    sheets = _balance_sheet_dependency_subset(sheets, target_slug)
     station_breakdown: dict[str, dict[str, Any]] = {}
     try:
         station_breakdown = load_power_balance_station_capacity_breakdown(years, sheets=sheets)
@@ -3201,7 +3223,15 @@ def build_power_balance_table_context(
     digits = resolve_power_balance_rounding_digits(rounding_digits)
     mode = resolve_power_balance_demand_mode(demand_mode)
     tables = build_power_balance_tables(
-        years, rounding_digits=digits, sheets=sheets, demand_mode=mode
+        years,
+        rounding_digits=digits,
+        sheets=sheets,
+        demand_mode=mode,
+        target_slug=(
+            "ees-rossii"
+            if not is_ees_russia_with_tites and sheet.get("slug") == "ees-rossii"
+            else None
+        ),
     )
     if is_ees_russia_with_tites:
         sheet = _append_ees_russia_with_tites_table(tables, sheets, years, digits)

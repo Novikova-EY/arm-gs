@@ -63,10 +63,12 @@ from app.common.services.get_services.stations.pgu_tes_machine_type_get_services
     get_pgu_tes_machine_type_list_full,
 )
 from app.common.services.database_version_filter import (
+    filter_by_db_version,
     get_current_db_version_id,
     filter_by_explicit_db_version,
 )
 from app.generation.models.machine.machine_power_model import MachinePower
+from app.generation.models.station.station_model import Station
 from app.generation.services.station_services.aggregation_station_services.aggregation_services_energy_units import (
     aggregate_power_by_energy_units,
     aggregate_energy_units_by_station_types,
@@ -113,6 +115,8 @@ from app.generation.services.station_services.aggregation_station_services.aggre
 )
 from app.generation.services.station_services.export_station_application_a_helpers import (
     DPM_VIE_NOTE_TEXT,
+    appendix_a_station_sort_key,
+    append_energy_unit_header_if_needed,
     build_machine_appendix_a_note,
     display_appendix_a_machine_number,
     distinct_gen_company_names,
@@ -125,10 +129,15 @@ from app.generation.services.station_services.export_station_application_a_helpe
     norilsk_taimyr_file_label,
     parse_date_value as parse_appendix_a_date_value,
     primary_gen_company_name,
+    regional_energy_system_filter_for_stations,
+    regional_energy_system_name_full_for_station,
     should_show_energy_unit_header,
-    station_name_number_sort_key,
-    subject_has_dpm_vie_commissions,
+    subject_has_dpm_vie_basis,
     territory_name_genitive,
+    configure_appendix_a_page,
+    synchronize_appendix_a_layout,
+    write_appendix_a_header,
+    write_appendix_a_note,
 )
 from app.common.services.help_services import to_excel_nbsp
 
@@ -612,10 +621,7 @@ def generate_excel_export_with_all_totals(data, rows, start_year, end_year, roun
         row_ust = {
             "ID  электростанции": machine.machine_station.id if machine.machine_station else "",
             "ID агрегата": machine.id,
-            "Группа оборудования": resolve_machine_equipment_group_label(
-                machine,
-                type_names_by_id=equipment_group_type_names,
-            ),
+            "Группа агрегата": machine.machine_group or "–",
             "Электростанция": machine.machine_number if machine.machine_number else "–",
             " ": machine.machine_name,
             "Генерирующая компания": machine.gen_company.name if machine.gen_company else "–",
@@ -624,6 +630,10 @@ def generate_excel_export_with_all_totals(data, rows, start_year, end_year, roun
             "Тип электростанции": machine.machine_station.station_type.name if machine.machine_station and machine.machine_station.station_type else "–",
             "Тип ТЭС": machine.tes_types or "–",
             "Тип агрегата ТЭС": tes_machine_type_name,
+            "Тип группы оборудования": resolve_machine_equipment_group_label(
+                machine,
+                type_names_by_id=equipment_group_type_names,
+            ),
             "Примечание": machine.note or "",
         }
         for year in range(start_year, end_year + 1):
@@ -901,11 +911,6 @@ def generate_excel_export_with_all_totals(data, rows, start_year, end_year, roun
             tes_type_fuel_p_ogr = _select_versioned(tes_type_fuel_p_ogr)
             tes_type_fuel_p_rasp = _select_versioned(tes_type_fuel_p_rasp)
 
-        def has_nonzero_values(values):
-            if not values or not isinstance(values, dict):
-                return False
-            return any(val not in (None, 0) for val in values.values())
-
         def total_row(label, key, show_name=False):
             display_name = ""
             if show_name:
@@ -1140,8 +1145,6 @@ def generate_excel_export_with_all_totals(data, rows, start_year, end_year, roun
                                 id_to_name=_id_to_name,
                             ),
                         ):
-                            if not has_nonzero_values(fuel_years):
-                                continue
                             fuel_type_name = fuel_type_names.get(fuel_type_id, f"id={fuel_type_id}")
                             # Для ДЭС не показываем разбивку по виду топлива «не указано»
                             if "дэс" in tes_type_lower and fuel_type_name and "не указано" in fuel_type_name.lower():
@@ -1613,11 +1616,12 @@ def generate_excel_export_with_all_totals(data, rows, start_year, end_year, roun
     columns = [
         "ID  электростанции",
         "ID агрегата",
-        "Группа оборудования",
+        "Группа агрегата",
         "Электростанция", " ", "Генерирующая компания",
         "Год ввода", "Тип мощности"
     ] + year_columns + fuel_columns + [
-        "Тип электростанции", "Тип ТЭС", "Тип агрегата ТЭС", "Примечание"
+        "Тип электростанции", "Тип ТЭС", "Тип агрегата ТЭС",
+        "Тип группы оборудования", "Примечание"
     ]
 
     try:
@@ -1651,7 +1655,7 @@ def generate_excel_export_with_all_totals(data, rows, start_year, end_year, roun
             val = row.get(col)
 
             # Преобразуем только числовые колонки (годы)
-            if col == "Группа оборудования" and isinstance(val, str):
+            if col in ("Группа агрегата", "Тип группы оборудования") and isinstance(val, str):
                 excel_row.append(val)
             elif isinstance(val, float) or isinstance(val, int):
                 excel_row.append(val)
@@ -1700,6 +1704,24 @@ def generate_excel_export_with_all_totals(data, rows, start_year, end_year, roun
 def export_station_sipr_ees_application_A_service(user, filters=None):
     log_to_db(user, "Начата выгрузка таблицы электростанций из базы данных")
     log_to_db(user, "Параметры экспорта", f"Фильтры: {filters}")
+
+    filters = dict(filters or {})
+    station_name_filter = (filters.pop("station_name_filter", None) or "").strip()
+    if station_name_filter:
+        selected_station_query = filter_by_db_version(get_stations_all(**filters), Station)
+        selected_stations = selected_station_query.filter(
+            Station.name.ilike(station_name_filter)
+        ).all()
+        if not selected_stations:
+            selected_station_query = filter_by_db_version(get_stations_all(**filters), Station)
+            selected_stations = selected_station_query.filter(
+                Station.name.ilike(f"%{station_name_filter}%")
+            ).all()
+
+        filters["regional_energy_system_filter"] = regional_energy_system_filter_for_stations(
+            selected_stations,
+            current_filter=filters.get("regional_energy_system_filter"),
+        )
 
     query = get_stations_all(**filters)
     station_list = query.all()
@@ -1878,15 +1900,11 @@ def export_station_sipr_ees_application_A_service(user, filters=None):
     for station in station_list:
         if is_norilsk_taimyr_station(station):
             district_name = norilsk_taimyr_file_label()
-            eu = getattr(station, "energy_unit", None)
-            eu_name = (
-                (getattr(eu, "name_full", None) or getattr(eu, "name", None))
-                if eu is not None else None
-            )
+            regional_system_name_full = regional_energy_system_name_full_for_station(station)
             export_meta[district_name] = {
                 "is_norilsk_taimyr": True,
                 "file_label": norilsk_taimyr_file_label(),
-                "ees_label": norilsk_taimyr_ees_label(eu_name),
+                "ees_label": norilsk_taimyr_ees_label(regional_system_name_full),
                 "district_name_for_eu": (
                     station.regional_district.name_full
                     if station.regional_district else district_name
@@ -1936,6 +1954,7 @@ def export_station_sipr_ees_application_A_service(user, filters=None):
             continue
         try:
             data = []
+            station_block_ranges = []
 
             # Добавляем строку с названием региональной энергосистемы
             first_station = stations[0]
@@ -2047,38 +2066,22 @@ def export_station_sipr_ees_application_A_service(user, filters=None):
 
             # Обрабатываем электростанции, сгруппированные по энергоузлам
             for energy_unit_id, stations_group in stations_by_energy_unit.items():
-                # Сортировка: тип → мощность ↓ → генкомпания → номер в названии (ТЭЦ-21…) → имя
+                # Сортировка: генкомпания → тип → номер одноименной станции → мощность ↓.
                 last_year = all_years[-1]  # Последний год периода
-                stations_group.sort(key=lambda s: (
-                    get_station_type_order(s),
-                    -get_station_total_power_last_year(s, last_year, current_version_id),
-                    (primary_gen_company_name(s) or "").lower(),
-                    station_name_number_sort_key(getattr(s, "name", None)),
-                    (getattr(s, "name", None) or "").lower(),
-                    getattr(s, "id", 0) or 0,
+                stations_group.sort(key=lambda station: appendix_a_station_sort_key(
+                    station,
+                    station_type_order=get_station_type_order(station),
+                    installed_power=get_station_total_power_last_year(
+                        station,
+                        last_year,
+                        current_version_id,
+                    ),
                 ))
-                # Добавляем строку с названием энергоузла, если он указан и разрешен для субъекта
+                energy_unit_name = None
                 if energy_unit_id is not None and stations_group and stations_group[0].energy_unit:
                     eu = stations_group[0].energy_unit
                     energy_unit_name = getattr(eu, "name_full", None) or getattr(eu, "name", None)
-                    if should_show_energy_unit_header(
-                        district_name=district_name_for_eu,
-                        energy_unit_name=energy_unit_name,
-                        is_norilsk_taimyr=is_norilsk_export,
-                    ):
-                        data.append({
-                            "Электростанция": energy_unit_name,
-                            "Генерирующая компания": "",
-                            "Станционный номер": "",
-                            "Тип генерирующего оборудования": "",
-                            "Вид топлива": "",
-                            **{year: None for year in all_years},
-                            "Примечание": "",
-                            "_group_rowspan": "",
-                            "_fuel_rowspan": "",
-                            "_total_machines": "",
-                            "Есть группы": "",
-                        })
+                energy_unit_header_written = False
 
                 # Обрабатываем каждую станцию внутри текущего энергоузла
                 for station in stations_group:
@@ -2119,6 +2122,17 @@ def export_station_sipr_ees_application_A_service(user, filters=None):
                     )
                     if not has_nonzero_power:
                         continue
+
+                    energy_unit_header_written = append_energy_unit_header_if_needed(
+                        data,
+                        district_name=district_name_for_eu,
+                        energy_unit_name=energy_unit_name,
+                        is_norilsk_taimyr=is_norilsk_export,
+                        station_is_exportable=has_nonzero_power,
+                        header_written=energy_unit_header_written,
+                        all_years=all_years,
+                    )
+                    station_block_start = len(data)
 
                     gen_company_names = distinct_gen_company_names(station)
                     multi_gen_companies = len(gen_company_names) > 1
@@ -2243,13 +2257,10 @@ def export_station_sipr_ees_application_A_service(user, filters=None):
                         "Есть группы": "",
                     }
                     data.append(total_row)
+                    station_block_ranges.append((station_block_start, len(data)))
             
-            # Примечание ДПМ ВИЭ + «1)» в шапке – только при вводах ДПМ ВИЭ в субъекте
-            has_dpm_vie = subject_has_dpm_vie_commissions(
-                stations,
-                fact_year=fact_year,
-                sipr_end=int(sipr_end),
-            )
+            # Маркер и примечание нужны, если в карточке агрегата основание – ДПМ ВИЭ.
+            has_dpm_vie = subject_has_dpm_vie_basis(stations)
             if has_dpm_vie:
                 data.append({
                     "Электростанция": DPM_VIE_NOTE_TEXT,
@@ -2340,33 +2351,6 @@ def export_station_sipr_ees_application_A_service(user, filters=None):
                 workbook = writer.book
                 worksheet = writer.sheets['Приложение А']
 
-                # Параметры страницы в духе СиПР 26–31 (альбомная, вписать по ширине)
-                try:
-                    worksheet.set_landscape()
-                    worksheet.fit_to_pages(1, 0)
-                    worksheet.repeat_rows(0, 5)
-                    worksheet.set_margins(left=0.4, right=0.4, top=0.5, bottom=0.5)
-                    worksheet.set_paper(9)  # A4
-                    worksheet.center_horizontally()
-                except Exception:
-                    pass
-
-                title_format =  workbook.add_format({
-                    'font_name': 'Times New Roman',  # Устанавливаем шрифт
-                    'font_size': 13,                 # Размер шрифта 13pt
-                    'bold': True,
-                    'align': 'center',               # Выравнивание текста по левому краю
-                    'valign': 'vcenter',             # Выравнивание по центру по вертикали
-                })
-
-                subtitle_format = workbook.add_format({
-                    'font_name': 'Times New Roman',  # Устанавливаем шрифт
-                    'font_size': 13,                 # Размер шрифта 13pt
-                    'align': 'left',                 # Выравнивание текста по левому краю
-                    'valign': 'vcenter',             # Выравнивание по центру по вертикали
-                    'text_wrap': True,               # Перенос слов (разрыв строк)
-                })
-
                 text_format = workbook.add_format({
                     'font_name': 'Times New Roman',  # Устанавливаем шрифт
                     'font_size': 10,                 # Размер шрифта 10pt
@@ -2406,83 +2390,28 @@ def export_station_sipr_ees_application_A_service(user, filters=None):
                     'num_format': '0.0',  # один знак после запятой
                 })
 
-                # Заголовки
-                worksheet.merge_range(
-                    "A1:N1", 
-                    "ПРИЛОЖЕНИЕ А", 
-                    title_format)
-                worksheet.merge_range(
-                    "A2:N2", 
-                    "Перечень электростанций, действующих и планируемых к сооружению, расширению, модернизации и выводу из эксплуатации", 
-                    title_format)
-                worksheet.merge_range(
-                    "A3:N3", 
-                    "",
-                    title_format)
-                worksheet.merge_range(
-                    "A4:N4",
-                    f"Таблица А.1 – Перечень действующих электростанций, с указанием состава генерирующего оборудования и планов по выводу из эксплуатации, реконструкции (модернизации или перемаркировке), вводу в эксплуатацию генерирующего оборудования в период до {int(sipr_end)} года",
-                    subtitle_format
-                )
-                worksheet.set_row(3, 42)
-
-                # Шапка таблицы
+                # Заголовки и шапка в формате утвержденного шаблона СиПР.
                 col_names = ["Электростанция", "Генерирующая компания", "Станционный номер",
                             "Тип генерирующего оборудования", "Вид топлива", "Примечание"]
                 num_cols = len(col_names) - 1  # Без "Примечание"
-
-                # Объединяем и форматируем первый столбец (первая колонка шапки)
-                worksheet.merge_range(4, 0, 5, 0, col_names[0], text_format)
-
-                # Объединяем и форматируем остальные столбцы
-                for col_num in range(1, num_cols):  # Начинаем с 1, чтобы не дублировать первый столбец
-                    col_name = col_names[col_num]
-                    # «1)» только если в субъекте есть вводы по ДПМ ВИЭ
-                    if col_name == "Тип генерирующего оборудования" and has_dpm_vie:
-                        superscript_format = workbook.add_format({
-                            'font_name': 'Times New Roman',
-                            'font_size': 10,
-                            'font_script': 1,  # 1 = superscript
-                        })
-                        header_format = workbook.add_format({
-                            'font_name': 'Times New Roman',
-                            'font_size': 10,
-                            'align': 'center',
-                            'valign': 'vcenter',
-                            'text_wrap': True,
-                            'border': 1
-                        })
-                        worksheet.merge_range(4, col_num, 5, col_num, "", header_format)
-                        worksheet.write_rich_string(4, col_num, 
-                            header_format, "Тип генерирующего оборудования",
-                            superscript_format, "1)")
-                    else:
-                        worksheet.merge_range(4, col_num, 5, col_num, col_name, text_center_format)
-
-                # Первая строка над мощностями
-                worksheet.merge_range(4, num_cols, 4, num_cols + len(all_years) - 1, "Установленная мощность (МВт)", text_center_format)
-
-                # Заменяем первый год на "По состоянию на 01.01.<год>"
-                first_year = all_years[0] + 1  # Берем первый год из списка
+                first_year = all_years[0] + 1
                 year_headers = [
                     to_excel_nbsp("По состоянию на 01.01.{}".format(first_year), patterns_only=True)
                 ] + [
                     to_excel_nbsp(f"{year} г.", patterns_only=True) for year in all_years[1:]
                 ]
+                write_appendix_a_header(
+                    workbook,
+                    worksheet,
+                    year_headers=year_headers,
+                    sipr_end=sipr_end,
+                    has_dpm_vie=has_dpm_vie,
+                )
 
-                # Вторая строка - годы
-                for idx, year in enumerate(year_headers):
-                    col_num = num_cols + idx
-                    worksheet.write(5, col_num, year, text_center_format)
-
-                # Устанавливаем особую ширину для первого года
-                first_year_col_idx = num_cols  # Столбец первого года
-                worksheet.set_column(first_year_col_idx, first_year_col_idx, 12.86, power_number_format)
-
-                # Устанавливаем стандартную ширину для остальных годов
-                for idx in range(1, len(all_years)):  # Пропускаем первый год
-                    col_num = num_cols + idx
-                    worksheet.set_column(col_num, col_num, 8, power_number_format)
+                # Годовые столбцы G–M одинаковы по ширине с текущей колонкой G.
+                worksheet.set_column(5, 5, 12.6640625, power_number_format)
+                for col_num in range(6, 5 + len(all_years)):
+                    worksheet.set_column(col_num, col_num, 7.33203125, power_number_format)
 
                 # Перезаписываем ячейки мощности сырыми значениями (без округления pandas),
                 # формат 0.0 уже задан на столбец – в ячейке хранится полная точность, отображается 1 знак
@@ -2502,9 +2431,6 @@ def export_station_sipr_ees_application_A_service(user, filters=None):
                             except (TypeError, ValueError):
                                 pass
 
-                # Добавляем "Примечание" в 1 строке
-                worksheet.merge_range(4, num_cols + len(all_years), 5, num_cols + len(all_years), "Примечание", text_center_format)
-
                 # Определяем индекс нужного столбца
                 station_column_name = "Электростанция"
                 gen_company_column_name = "Генерирующая компания"
@@ -2522,13 +2448,13 @@ def export_station_sipr_ees_application_A_service(user, filters=None):
                 note_column_col_idx = df.columns.get_loc(note_column_name)
 
                 # Применяем ширину и формат к столбцам
-                worksheet.set_column(station_col_idx, station_col_idx, 30.29, text_format)
-                worksheet.set_column(gen_company_col_idx, gen_company_col_idx, 17, text_center_format)
-                worksheet.set_column(machine_number_col_idx, machine_number_col_idx, 12, text_center_format)
-                worksheet.set_column(machine_name_col_idx, machine_name_col_idx, 20.86, text_center_format)
-                worksheet.set_column(fuel_type_col_idx, fuel_type_col_idx, 11.29, text_center_format)
+                worksheet.set_column(station_col_idx, station_col_idx, 27.33203125, text_format)
+                worksheet.set_column(gen_company_col_idx, gen_company_col_idx, 17.6640625, text_center_format)
+                worksheet.set_column(machine_number_col_idx, machine_number_col_idx, 12.6640625, text_center_format)
+                worksheet.set_column(machine_name_col_idx, machine_name_col_idx, 26.33203125, text_center_format)
+                worksheet.set_column(fuel_type_col_idx, fuel_type_col_idx, 12, text_center_format)
                 
-                worksheet.set_column(note_column_col_idx, note_column_col_idx, 28.71, text_center_format)
+                worksheet.set_column(note_column_col_idx, note_column_col_idx, 28.33203125, text_center_format)
 
                 # Определяем диапазон объединения (все столбцы)
                 start_col = 0
@@ -2613,27 +2539,14 @@ def export_station_sipr_ees_application_A_service(user, filters=None):
                     # Последний столбец таблицы (колонка "Примечание")
                     end_col_idx = num_cols + len(all_years)  # это ровно столбец "Примечание"
 
-                    # У ячейки примечания нет границ слева/справа/снизу (только верх при необходимости)
-                    note_format = workbook.add_format({
-                        'font_name': 'Times New Roman',
-                        'font_size': 13,
-                        'align': 'justify',
-                        'valign': 'vcenter',
-                        'text_wrap': True,
-                        'top': 1,
-                        'left': 0,
-                        'right': 0,
-                        'bottom': 0,
-                    })
-
-                    worksheet.merge_range(
-                        note_row_index, 0,
-                        note_row_index, end_col_idx,
-                        to_excel_nbsp(note_text.replace("1)", "¹)", 1), patterns_only=True),
-                        note_format
+                    # Примечание идет отдельной строкой без рамки ячейки, как в образце.
+                    write_appendix_a_note(
+                        workbook,
+                        worksheet,
+                        to_excel_nbsp(note_text, patterns_only=True),
+                        row_index=note_row_index,
+                        end_column_index=end_col_idx,
                     )
-                    
-                    worksheet.set_row(note_row_index, 85.5)
 
                 # Создаем пустой стиль (без границ, выравнивания и других атрибутов)
                 empty_format = workbook.add_format()
@@ -2649,7 +2562,18 @@ def export_station_sipr_ees_application_A_service(user, filters=None):
                 for col_num in range(last_col + 1, 50):
                     worksheet.set_column(col_num, col_num, None, empty_format)
 
+                print_last_row = (
+                    note_row_index + 1
+                    if note_row_index is not None
+                    else last_row
+                )
+                configure_appendix_a_page(
+                    worksheet,
+                    print_last_row=print_last_row,
+                    station_block_ranges=station_block_ranges,
+                )
 
+            synchronize_appendix_a_layout(output)
 
             df = df.drop(
                 columns=["_group_rowspan", "_fuel_rowspan", "_total_machines", "Есть группы"],

@@ -1312,12 +1312,11 @@
         var shell = document.getElementById("powerDemandSummaryLoaderShell");
         overlay = document.createElement("div");
         overlay.id = "powerDemandSummarySegmentLoadingOverlay";
-        overlay.className = "power-demand-summary-segment-loader-overlay";
+        overlay.className = "async-data-loading-indicator";
         overlay.setAttribute("aria-live", "polite");
         overlay.setAttribute("aria-hidden", "true");
         overlay.hidden = true;
-        overlay.style.cssText =
-            "position:fixed;inset:0;z-index:1053;display:none;align-items:center;justify-content:center;background:rgba(255,255,255,0.78);cursor:wait;--loader-size:3.5rem;";
+        overlay.style.cssText = "--loader-size:2rem;";
         overlay.innerHTML =
             '<div class="text-center">' +
             '<div class="loader loader-dual-ring" aria-hidden="true"></div>' +

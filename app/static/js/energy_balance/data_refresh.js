@@ -93,6 +93,23 @@
         saveSequence++;
     });
 
+    function waitForSaves() {
+        if (!saving) return Promise.resolve();
+        return new Promise(resolve => {
+            function onSaving(event) {
+                if (!event.detail.active && !saving) {
+                    document.removeEventListener("module-data:saving", onSaving);
+                    resolve();
+                }
+            }
+            document.addEventListener("module-data:saving", onSaving);
+            if (!saving) {
+                document.removeEventListener("module-data:saving", onSaving);
+                resolve();
+            }
+        });
+    }
+
     function acknowledgeSave(event) {
         if (event.detail.before !== config.revision) return;
         config.revision = event.detail.revision;
@@ -132,8 +149,17 @@
 
     button.addEventListener("click", async function () {
         if (refreshing) return;
+        if (saving) {
+            refreshing = true;
+            button.disabled = true;
+            status.textContent = "Ожидание завершения сохранения...";
+            await waitForSaves();
+            refreshing = false;
+            button.disabled = false;
+            status.textContent = "";
+        }
         // Не выводим состояние «сохранено» по цвету ячейки: старый ответ может прийти после новой правки.
-        if ((saving || hasEdits()) && !window.confirm(
+        if (hasEdits() && !window.confirm(
             "В таблице есть введенные значения. Обновление может удалить несохраненные правки. " +
             "Убедитесь, что сохранение завершено. Обновить таблицу?"
         )) return;
@@ -142,7 +168,7 @@
         button.disabled = true;
         status.textContent = "Обновление данных...";
         try {
-            await readResponse(await fetch(config.refreshUrl, {
+            const result = await readResponse(await fetch(config.refreshUrl, {
                 method: "POST", credentials: "same-origin", cache: "no-store",
                 headers: {"X-CSRFToken": root.dataset.csrfToken, Accept: "application/json"}
             }));
@@ -150,7 +176,23 @@
                 status.textContent = "Появились новые правки. Данные не перезагружены. Завершите редактирование и повторите обновление.";
                 return;
             }
-            window.location.reload();
+            if (typeof window.__pdPdSummaryRefreshAfterDataUpdate === "function") {
+                await window.__pdPdSummaryRefreshAfterDataUpdate();
+                config.revision = result.revision;
+                if (Object.prototype.hasOwnProperty.call(result, "historyCursor")) {
+                    config.historyCursor = result.historyCursor;
+                }
+                if (result.loadedAt) {
+                    config.loadedAt = result.loadedAt;
+                    loadedAt.textContent = "Данные страницы на " + formatTime(result.loadedAt);
+                }
+                button.classList.remove("btn-danger", "text-white");
+                button.classList.add("btn-warning", "text-dark");
+                label.textContent = "Обновить данные";
+                status.textContent = "Данные обновлены";
+            } else {
+                window.location.reload();
+            }
         } catch (error) {
             status.textContent = error.message || "Не удалось обновить данные. Введенные значения сохранены на странице.";
         } finally {

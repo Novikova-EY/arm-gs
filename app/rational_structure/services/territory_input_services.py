@@ -13,6 +13,7 @@ from app.refdata.models.energy_systems.energy_zone_model import EnergyZone
 
 
 TERRITORY_DISCOUNT_RATE_ROW_KEY = "24"
+TERRITORY_PRICE_LABELS = frozenset({"Средняя цена газа", "Средняя цена угля"})
 TERRITORY_LINKED_ROW_KEYS = frozenset(str(index) for index in (*range(6), 7, 9, 24))
 TERRITORY_STATION_POWER_LABELS = {
     'ГЭС': ('ГЭС до 50 МВт', 'ГЭС более 50 МВт'),
@@ -118,6 +119,7 @@ def build_territory_input_context(version_id, zone_id, sheet="years"):
         # У некоторых итоговых строк Excel нет единицы, но есть годовые значения.
         section = not source["unit"] and all(value is None for value in source["values"])
         row = dict(source, key=str(index), section=section,
+                   price_input=" ".join(source["label"].split()) in TERRITORY_PRICE_LABELS,
                    cells=[str(value) if value is not None else "" for value in source["values"]])
         all_rows.append(row)
         if equipment_block == (sheet == "equipment"):

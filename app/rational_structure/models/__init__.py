@@ -1,7 +1,15 @@
 from .equipment_technical_characteristic_model import EquipmentTechnicalCharacteristic
 from .calculation_workbook_model import CalculationWorkbook
+from .calculation_model import (
+    RationalStructureCalculation,
+    RationalStructureCalculationParameter,
+    RationalStructureCalculationFunctional,
+    RationalStructureCalculationZone,
+    RationalStructureCalculationTransferSection,
+    RationalStructureCalculationTransferCell,
+    RationalStructureCalculationTechnology,
+)
 from .technical_inspection_code_model import TechnicalInspectionCode
-from .territory_technology_model import TerritoryTechnology, TerritoryTransferSection
 from .territory_input_model import TerritoryInput
 from .territory_discount_rate_model import TerritoryDiscountRate
 
@@ -10,10 +18,15 @@ TurbineTechnicalCharacteristic = EquipmentTechnicalCharacteristic
 
 __all__ = [
     "CalculationWorkbook",
+    "RationalStructureCalculation",
+    "RationalStructureCalculationParameter",
+    "RationalStructureCalculationFunctional",
+    "RationalStructureCalculationZone",
+    "RationalStructureCalculationTransferSection",
+    "RationalStructureCalculationTransferCell",
+    "RationalStructureCalculationTechnology",
     "EquipmentTechnicalCharacteristic",
     "TechnicalInspectionCode",
-    "TerritoryTechnology",
-    "TerritoryTransferSection",
     "TerritoryInput",
     "TerritoryDiscountRate",
     "TurbineTechnicalCharacteristic",

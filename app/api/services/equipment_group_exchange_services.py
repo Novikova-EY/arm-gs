@@ -35,7 +35,7 @@ KEY_GROUP_CODE = "external_code"
 KEY_STATION_CODE = "station_external_code"
 KEY_GROUP_NAME = "Название группы оборудования"
 KEY_GROUP_TYPE = "Тип группы оборудования"
-KEY_TECHNOLOGY_TYPE = "Тип технологии"
+KEY_STATION_TYPE = "Тип станции"
 KEY_TECHNOLOGY_AVAILABILITY = "Доступность технологии"
 KEY_GROUP_NUMB = "Код группы оборудования"
 KEY_YEAR = "Год"
@@ -92,7 +92,7 @@ def build_equipment_group_param_row(
     station_external_code: str | None,
     name: str | None,
     group_type: str | None,
-    technology_type: str | None,
+    station_type: str | None,
     technology_availability: str | None,
     numb: Any,
     year: int,
@@ -103,7 +103,7 @@ def build_equipment_group_param_row(
         KEY_STATION_CODE: station_external_code or "",
         KEY_GROUP_NAME: name or "",
         KEY_GROUP_TYPE: group_type or "",
-        KEY_TECHNOLOGY_TYPE: technology_type or "",
+        KEY_STATION_TYPE: station_type or "",
         KEY_TECHNOLOGY_AVAILABILITY: technology_availability or "",
         KEY_GROUP_NUMB: json_number(numb),
         KEY_YEAR: int(year),
@@ -123,7 +123,7 @@ def build_equipment_group_params_rows(
     for group in groups:
         station, group_type = group_station_and_type(group)
         type_name = _rel_name(group_type)
-        tech_type = _rel_name(group_type, "technology_type")
+        station_type = _rel_name(group_type, "station_type")
         tech_avail = _rel_name(group_type, "technology_availability")
         station_code = getattr(station, "external_code", None) if station else None
         for year in years:
@@ -136,7 +136,7 @@ def build_equipment_group_params_rows(
                     station_external_code=station_code,
                     name=group.name,
                     group_type=type_name,
-                    technology_type=tech_type,
+                    station_type=station_type,
                     technology_availability=tech_avail,
                     numb=group.numb,
                     year=year,
@@ -156,7 +156,7 @@ def _load_groups(version_id: int | None) -> list[EquipmentGroup]:
             joinedload(EquipmentGroup.equipment_group_links_v2)
             .joinedload(EquipmentGroupSet.equipment_group_set_station)
             .joinedload(EquipmentGroupSetStation.equipment_group_type)
-            .joinedload(EquipmentGroupType.technology_type),
+            .joinedload(EquipmentGroupType.station_type),
             joinedload(EquipmentGroup.equipment_group_links_v2)
             .joinedload(EquipmentGroupSet.equipment_group_set_station)
             .joinedload(EquipmentGroupSetStation.equipment_group_type)

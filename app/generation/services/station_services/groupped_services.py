@@ -16,6 +16,7 @@ from app.refdata.models.energy_systems.regional_energy_system_model import Regio
 from app.refdata.models.energy_systems.union_energy_system_model import UnionEnergySystem
 from app.refdata.models.energy_systems.energy_system_type_model import EnergySystemType
 from app.refdata.models.territories.regional_district_model import RegionalDistrict
+from app.refdata.models.refdata_for_stations.technologies.equipment_group_model import EquipmentGroupType
 from app.refdata.models.years.year_model import Year
 from app.common.services.database_version_filter import filter_by_db_version, get_current_db_version_id
 from app.fuel.models.fue_machine_fuel_param_model import MachineFuelParam
@@ -33,6 +34,44 @@ from app.generation.services.station_services.station_access_services import (
 
 
 _YEAR_IN_TEXT_RE = re.compile(r"(?:19|20)\d{2}")
+
+
+def _normalized_ved_type(name):
+    value = (name or "").strip().upper()
+    return value if value in {"ТЭЦ", "КЭС"} else None
+
+
+def _attach_machine_ved_types(machines):
+    from app.common.services.get_services.years.years_get_services import get_current_year
+
+    target_year = get_current_year() - 1
+    version_id = get_current_db_version_id()
+    for machine in machines:
+        fuel_params = getattr(machine, "machine_fuel_param", None)
+        has_equipment_group = (
+            fuel_params is not None
+            and getattr(fuel_params, "equipment_group_id", None) is not None
+            and (getattr(fuel_params, "database_version_id", None) or None) == version_id
+        )
+        ved_type = None
+        tes_types = set()
+        for yearly_type in getattr(machine, "machine_tes_types", ()) or ():
+            if (getattr(yearly_type, "database_version_id", None) or None) != version_id:
+                continue
+            tes_type = _normalized_ved_type(
+                getattr(getattr(yearly_type, "tes_type", None), "name", None)
+            )
+            if tes_type:
+                tes_types.add(tes_type)
+            if yearly_type.year_number == target_year:
+                ved_type = tes_type
+
+        machine.station_ved_type = ved_type if has_equipment_group else None
+        machine.station_ved_tes_mismatch = bool(
+            machine.station_ved_type
+            and any(tes_type != machine.station_ved_type for tes_type in tes_types)
+        )
+
 
 
 def parse_machine_commission_year(value) -> int | None:
@@ -104,6 +143,22 @@ def machine_number_sort_key(value):
         suffix = s[match.end():].lower()
         return (0, num, suffix)
     return (1, float("inf"), s.lower())
+
+
+def pgu_component_number_sort_key(component):
+    """Sort PGU components by number first, then name and ID for stable ties."""
+    name = (getattr(component, "machine_name", None) or "").strip().casefold()
+    component_id = getattr(component, "id", 0) or 0
+    return (
+        machine_number_sort_key(getattr(component, "machine_number", None)),
+        name,
+        component_id,
+    )
+
+
+def sort_pgu_components_by_number(components):
+    """Sort PGU component rows by station number with deterministic tie-breakers."""
+    return sorted(components or (), key=pgu_component_number_sort_key)
 
 
 def machine_year_then_number_sort_key(machine, number_key=None):
@@ -523,7 +578,7 @@ def fetch_machines_with_rowspans(
                 .selectinload(MachineFuel.fuel)
                 .selectinload(Fuel.fuel_type),
             joinedload(Machine.machine_fuel_param).joinedload(MachineFuelParam.equipment_group),
-            joinedload(Machine.equipment_group),
+            joinedload(Machine.equipment_group).joinedload(EquipmentGroupType.station_type),
         ).filter(Machine.id_station.in_(station_ids_for_query or station_ids))
     else:
         machine_query = filter_by_db_version(machine_query, Machine)
@@ -536,8 +591,37 @@ def fetch_machines_with_rowspans(
                 .selectinload(MachineFuel.fuel)
                 .selectinload(Fuel.fuel_type),
             joinedload(Machine.machine_fuel_param).joinedload(MachineFuelParam.equipment_group),
-            joinedload(Machine.equipment_group),
+            joinedload(Machine.equipment_group).joinedload(EquipmentGroupType.station_type),
         ).filter(Machine.id_station.in_(station_ids))
+
+    from app.generation.services.station_services.pgu_filter_services import (
+        build_machine_type_filter,
+        filter_pgu_components,
+        normalize_type_filter_ids,
+    )
+
+    tes_machine_type_filter = normalize_type_filter_ids(
+        (filters or {}).get("tes_machine_type_filter")
+    )
+    pgu_type_filter = normalize_type_filter_ids(
+        (filters or {}).get("pgu_tes_machine_type_filter")
+    )
+    machine_type_filter = build_machine_type_filter(
+        Machine, PGUMachine, tes_machine_type_filter, pgu_type_filter
+    )
+    if machine_type_filter is not None:
+        machine_query = machine_query.filter(machine_type_filter)
+
+    from app.generation.services.station_services.filters_services import (
+        build_machine_ved_type_filter,
+    )
+    ved_cond = build_machine_ved_type_filter(
+        Machine,
+        selected_types=(filters or {}).get("ved_type_filter"),
+        mismatch_only=(filters or {}).get("ved_tes_mismatch"),
+    )
+    if ved_cond is not None:
+        machine_query = machine_query.filter(ved_cond)
 
     # При фильтрах по датам: показывать Machine, если он сам или его PGUMachine-потомки совпадают
     date_filters_present = (
@@ -597,6 +681,7 @@ def fetch_machines_with_rowspans(
         machine_query = machine_query.filter(note_machine_cond)
 
     machines = machine_query.all()
+    _attach_machine_ved_types(machines)
 
     if all_db_versions:
         from app.generation.services.station_services.external_code_check_services import (
@@ -733,8 +818,23 @@ def fetch_machines_with_rowspans(
                 .all()
             }
 
+    from app.generation.services.station_services.pgu_filter_services import (
+        should_display_pgu_parent,
+    )
+
     for m in machines:
-        m.pgu_machines = [p for p in pgu_map.get(m.id, []) if all_db_versions or _is_current_version(p)]
+        current_pgu_machines = [
+            p for p in pgu_map.get(m.id, [])
+            if all_db_versions or _is_current_version(p)
+        ]
+        m.pgu_machines = filter_pgu_components(
+            current_pgu_machines, pgu_type_filter
+        )
+        m.pgu_components_only = bool(pgu_type_filter) and not should_display_pgu_parent(
+            m.id_tes_machine_type,
+            tes_machine_type_filter,
+            pgu_type_filter,
+        )
         if note_filter_sub:
             mach_note = (getattr(m, "note", None) or "")
             if note_filter_sub.casefold() not in mach_note.casefold():
@@ -757,11 +857,11 @@ def fetch_machines_with_rowspans(
         # Сначала задаем total_rows каждой машине (нужно для fuel_rowspan)
         for m in machine_list:
             num_pgu = len(m.pgu_machines)
-            base_rows = 1 + num_pgu
+            base_rows = num_pgu if m.pgu_components_only else 1 + num_pgu
             total_rows = base_rows
-            if show_p_ogr:
+            if not m.pgu_components_only and show_p_ogr:
                 total_rows += 1
-            if show_p_rasp:
+            if not m.pgu_components_only and show_p_rasp:
                 total_rows += 1
             m.total_rows = total_rows
             m.base_rows = base_rows
@@ -769,10 +869,13 @@ def fetch_machines_with_rowspans(
         # Группа "гр." – одна ячейка на весь блок группы оборудования внутри электростанции.
         for group in ordered_group_blocks:
             group_rowspan = sum(m.total_rows for m in group)
-            group_base_rows = sum((1 + len(m.pgu_machines)) for m in group)
+            group_base_rows = sum(m.base_rows for m in group)
             group[0].group_rowspan = group_rowspan
             group[0].group_base_rows = group_base_rows
-            group[0].group_machine_count = len(group)
+            group[0].group_machine_count = sum(
+                not m.pgu_components_only for m in group
+            )
+            group[0].group_extra_row_machine_count = group[0].group_machine_count
             for m in group[1:]:
                 m.group_rowspan = 0
                 m.group_base_rows = 0
@@ -781,10 +884,13 @@ def fetch_machines_with_rowspans(
         # Топливо (по СО ЕЭС) объединяем только внутри блока группы оборудования.
         for group in ordered_fuel_blocks:
             fuel_rowspan = sum(m.total_rows for m in group)
-            fuel_base_rows = sum((1 + len(m.pgu_machines)) for m in group)
+            fuel_base_rows = sum(m.base_rows for m in group)
             group[0].fuel_rowspan = fuel_rowspan
             group[0].fuel_base_rows = fuel_base_rows
-            group[0].fuel_machine_count = len(group)
+            group[0].fuel_machine_count = sum(
+                not m.pgu_components_only for m in group
+            )
+            group[0].fuel_extra_row_machine_count = group[0].fuel_machine_count
             for m in group[1:]:
                 m.fuel_rowspan = 0
                 m.fuel_base_rows = 0

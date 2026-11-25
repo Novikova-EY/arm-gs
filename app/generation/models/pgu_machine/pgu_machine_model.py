@@ -123,6 +123,8 @@ class PGUMachine(db.Model, AuditMixin, VersionedModelMixin):
 
     # Поля могут содержать несколько дат в текстовом формате
     date_relabing_fact = db.Column(db.String(255), nullable=True)
+    # Тип изменения состояния компонента ПГУ.
+    relabing_outcome = db.Column(db.String(64), nullable=True)
     # фактическая дата уточнения (может содержать несколько дат)
     date_update_fact = db.Column(db.String(255), nullable=True)
     # примечание

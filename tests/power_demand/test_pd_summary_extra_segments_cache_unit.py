@@ -8,6 +8,11 @@ from app.power_demand.models.energy_systems.centralized_zone_demand_parameter_mo
 
 
 def test_hub_ec_indexes_are_built_once_per_request(app, monkeypatch):
+    from app.power_demand.services import pd_summary_page_cache
+
+    monkeypatch.setattr(pd_summary_page_cache, "get_redis_client", lambda: None)
+    monkeypatch.setattr(pd_summary_page_cache, "_memory_cache", {})
+    monkeypatch.setattr(pd_summary_page_cache, "get_current_db_version_id", lambda: 37)
     calls = []
     cz_index = {("without_nt", 2024): 1.0}
     ees_sa_index = {("model", 1, "without_nt", 2024): 2.0}

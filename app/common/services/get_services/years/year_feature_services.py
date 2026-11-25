@@ -6,6 +6,8 @@
 from app.extensions import db
 from functools import lru_cache
 
+from sqlalchemy import or_
+
 # Модели
 from app.refdata.models.years.year_feature_model import YearFeature
 from app.refdata.models.years.year_model import Year
@@ -48,9 +50,11 @@ def get_year_feature_dict_for_version(version_id: int | None):
     )
     if version_id:
         query = query.filter(
-            (Year.database_version_id == version_id)
-            | (YearFeature.database_version_id == version_id)
-            | (YearFeature.database_version_id.is_(None))
+            Year.database_version_id == version_id,
+            or_(
+                YearFeature.database_version_id == version_id,
+                YearFeature.database_version_id.is_(None),
+            ),
         )
     rows = query.all()
     return {number: name for number, name in rows}

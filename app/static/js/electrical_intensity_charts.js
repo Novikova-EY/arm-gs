@@ -619,14 +619,6 @@
       observer.observe(host);
     });
 
-    setTimeout(function () {
-      hosts.forEach(function (host) {
-        if (host.dataset.ltEiChartReady !== "1") {
-          onHostReady(host);
-        }
-      });
-    }, 800);
-
     bindCoefAInputs();
   }
 

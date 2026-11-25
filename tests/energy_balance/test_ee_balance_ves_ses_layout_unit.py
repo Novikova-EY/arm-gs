@@ -12,11 +12,17 @@ from app.energy_balance.services.ee_balance_ves_ses_page_services import (
     _chiim_hours,
     _finalize_total,
     _format_cell,
+    _has_ves_ses_list_filters,
     _raw_title,
     _ves_ses_station_row_sort_key,
     _visible_owner_years,
     resolve_ves_ses_year_columns,
 )
+
+
+def test_energy_unit_filter_activates_station_filtering():
+    filters = {"energy_unit_filter": [254]}
+    assert _has_ves_ses_list_filters(filters)
 
 
 def test_capacity_labels_follow_station_type():

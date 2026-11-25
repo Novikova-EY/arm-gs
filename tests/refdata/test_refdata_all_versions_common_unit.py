@@ -4,10 +4,19 @@ from unittest.mock import patch
 from app.refdata.services.refdata_all_versions_common import (
     _fk_id_cache,
     _select_version_targets_for_update,
+    _snapshot_tracked_value,
     fk_id_for_version,
     fk_id_resolution_cache,
     update_all_versions_records,
 )
+
+
+def test_snapshot_tracked_value_normalizes_relationship_collections_by_id():
+    first = types.SimpleNamespace(id=8)
+    second = types.SimpleNamespace(id=3)
+
+    assert _snapshot_tracked_value([first, second]) == (3, 8)
+    assert _snapshot_tracked_value([second, first]) == (3, 8)
 
 
 def test_fk_id_for_version_rejects_null_target_version():

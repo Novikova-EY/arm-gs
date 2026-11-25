@@ -263,6 +263,20 @@ def seven_year_sample_window(current_year: int) -> tuple[int, int]:
     return last_fact - (VES_SES_SAMPLE_YEARS - 1), last_fact
 
 
+def plan_generation_capacity_years(
+    years: Iterable[int],
+    current_year: int | None,
+) -> list[int]:
+    """Годы Руст для расчета плана: видимый период и окно факта с текущим годом."""
+    capacity_years = {int(year) for year in years}
+    if current_year is not None:
+        current = int(current_year)
+        window_start, window_end = seven_year_sample_window(current)
+        capacity_years.update(range(window_start, window_end + 1))
+        capacity_years.add(current)
+    return sorted(capacity_years)
+
+
 def sample_generation_pairs(
     energy_by_year: Mapping[int, Any],
     window_start: int,

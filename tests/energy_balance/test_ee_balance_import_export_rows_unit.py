@@ -38,6 +38,137 @@ def test_import_export_page_forwards_balance_scope_filters(monkeypatch):
     assert observed["filters"] == {"union_energy_system_filter": 10}
 
 
+def test_current_year_editing_on_ees_russia_is_scoped_to_exports_and_selected_oes(
+    monkeypatch,
+):
+    oes_slugs = (
+        "centr",
+        "srednyaya-volga",
+        "yug",
+        "ural",
+        "sibir",
+        "vostok",
+    )
+    oes_sheets = [
+        {
+            "slug": slug,
+            "layout": "oes_standard",
+            "group": page_services.GROUP_OES,
+            "is_ees_member": True,
+            "territory": {"kind": "ues", "id": index},
+        }
+        for index, slug in enumerate(oes_slugs, start=10)
+    ]
+    northwest = {
+        "slug": "severo-zapad",
+        "layout": "oes_standard",
+        "group": page_services.GROUP_OES,
+        "is_ees_member": True,
+        "territory": {"kind": "ues", "id": 99},
+    }
+    russia = {
+        "slug": "ees-rossii",
+        "layout": "ees_rossii",
+        "group": page_services.GROUP_EES,
+    }
+    sheets = [russia, *oes_sheets, northwest]
+    monkeypatch.setattr(
+        page_services,
+        "power_balance_station_list_query",
+        lambda sheet, _sheets, _start, _end: (
+            {"union_energy_system_filter": sheet["territory"]["id"]}
+            if sheet.get("territory", {}).get("kind") == "ues"
+            else {}
+        ),
+    )
+
+    editable_oes_ids = page_services._current_editable_oes_ids(sheets)
+    assert editable_oes_ids == set(range(10, 16))
+
+    monkeypatch.setattr(
+        page_services,
+        "get_ee_import_export_page_data",
+        lambda **_kwargs: {
+            "hierarchy": [
+                {
+                    "ues_id": 10,
+                    "rows": [
+                        {
+                            "direction": "export",
+                            "country_id": 1,
+                            "country_name": "A",
+                            "periods": {2025: Decimal("-3")},
+                        },
+                        {
+                            "direction": "import",
+                            "country_id": 2,
+                            "country_name": "B",
+                            "periods": {2025: Decimal("4")},
+                        },
+                    ],
+                },
+                {
+                    "ues_id": 99,
+                    "rows": [
+                        {
+                            "direction": "export",
+                            "country_id": 3,
+                            "country_name": "C",
+                            "periods": {2025: Decimal("-5")},
+                        },
+                    ],
+                },
+            ]
+        },
+    )
+    trade_rows, _trade_inputs = page_services._ee_import_export_rows_for_sheet(
+        russia, sheets, [2025, 2031], 1, [2031], [2025], editable_oes_ids
+    )
+    trade_by_key = {row["key"]: row for row in trade_rows}
+    assert trade_by_key["ee_export_country_1"]["editable_years"] == [2025, 2031]
+    assert trade_by_key["ee_import_country_2"]["editable_years"] == [2031]
+    assert trade_by_key["ee_export_country_3"]["editable_years"] == [2031]
+
+    monkeypatch.setattr(
+        page_services,
+        "get_ee_receive_transfer_oes_page_data",
+        lambda **_kwargs: {
+            "hierarchy": [
+                {
+                    "ues_id": 10,
+                    "ues_name": "ОЭС Центра",
+                    "rows": [
+                        {
+                            "direction": "receive",
+                            "country_id": 11,
+                            "country_name": "ОЭС Урала",
+                            "periods": {2025: Decimal("2")},
+                        },
+                    ],
+                },
+                {
+                    "ues_id": 99,
+                    "ues_name": "ОЭС Северо-Запада",
+                    "rows": [
+                        {
+                            "direction": "transfer",
+                            "country_id": 10,
+                            "country_name": "ОЭС Центра",
+                            "periods": {2025: Decimal("-2")},
+                        },
+                    ],
+                },
+            ]
+        },
+    )
+    flow_rows, _flow_inputs = page_services._ee_receive_transfer_rows_for_sheet(
+        russia, sheets, [2025, 2031], 1, [2031], [2025], editable_oes_ids
+    )
+    flow_by_key = {row["key"]: row for row in flow_rows}
+    assert flow_by_key["flow_in_oes_10_11"]["editable_years"] == [2025, 2031]
+    assert flow_by_key["flow_out_oes_99_10"]["editable_years"] == [2031]
+
+
 def test_balance_rows_include_country_details_and_direction_totals(monkeypatch):
     sheets = [
         {

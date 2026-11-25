@@ -70,6 +70,40 @@ def test_explicit_without_gaes_source_takes_precedence(summary_sources, monkeypa
     assert result["consumption"] == [Decimal(8760), Decimal(0)]
 
 
+def test_without_nt_summary_rows_precede_empty_legacy_rows(summary_sources):
+    consumption, demand = summary_sources
+    consumption["summary_rows"] = [
+        source_row(services.CONSUMPTION_MODEL, 1, "energy_consumption_mln_kvt_ch", ["–", "–"]),
+        source_row(services.CONSUMPTION_MODEL, 1, "energy_consumption_mln_kvt_ch", ["8760", "0"],
+                   code="without_nt_without_gaes"),
+        source_row(services.CONSUMPTION_MODEL, 1, "energy_consumption_mln_kvt_ch", ["9000", "10"],
+                   code="without_nt_with_gaes"),
+        source_row(services.CONSUMPTION_MODEL, 1, "energy_consumption_mln_kvt_ch", ["9999", "999"],
+                   code="with_nt_without_gaes"),
+        source_row(services.CONSUMPTION_MODEL, 1, "energy_consumption_mln_kvt_ch", ["9998", "998"],
+                   code="with_nt_with_gaes"),
+    ]
+    demand["summary_rows"] = []
+    for parameter, values in (
+        ("max_power", ["1200", "500"]),
+        ("combined_on_ees", ["500", "10"]),
+        ("peak_max_power_usage_hours", ["4321", "0"]),
+    ):
+        demand["summary_rows"].extend((
+            source_row(services.DEMAND_MODEL, 1, parameter, ["–", "–"]),
+            source_row(services.DEMAND_MODEL, 1, parameter, values, code="without_nt"),
+            source_row(services.DEMAND_MODEL, 1, parameter, ["999", "999"], code="with_nt"),
+        ))
+
+    result = services.load_territory_summary_values(1, 1, [2025, 2026])
+
+    assert result["consumption"] == [Decimal(8760), Decimal(0)]
+    assert result["consumption_with_gaes"] == [Decimal(9000), Decimal(10)]
+    assert result["max_power"] == [Decimal(1200), Decimal(500)]
+    assert result["combined"] == [Decimal(500), Decimal(10)]
+    assert result["hours"] == [Decimal(4321), Decimal(0)]
+
+
 def linked_values(version, zone, years):
     return dict(has_gaes=zone == 1,
                 consumption=[Decimal(8760) if year == 2025 else Decimal(0) if year == 2026 else None for year in years],

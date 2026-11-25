@@ -10,11 +10,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload, selectinload, aliased
 
 from app.extensions import db
+from app.refdata.services.column_filters import filter_refdata_query, paginate_refdata
 from config import SCHEMA_REFDATA
 
 # Модели
 from app.refdata.models.fuels.fuel_model import Fuel
 from app.refdata.models.fuels.fuel_type_model import FuelType
+from app.refdata.services.filter_values import parse_multi_filter, parse_multi_filter_ids
 
 # Сервисы
 from app.common.services.get_services.fuels.fuel_type_get_services import (
@@ -42,6 +44,9 @@ from app.logs.services.logging_service import log_to_db
 from app.logs.services.field_names_ru import format_field_change, get_field_name_ru
 
 
+COLUMN_FILTER_FIELDS = ("kod", "name", "fuel_type", "parent", "nazvl", "kmbur")
+
+
 def fuel_query(
     fuel_filter=None,
     fuel_type_filter=None,
@@ -60,8 +65,10 @@ def fuel_query(
     sort_dir = "desc" if sort_dir == "desc" else "asc"
 
     # Безопасная конвертация ID-фильтров
-    fuel_type_id = _to_int_or_none(fuel_type_filter)
-    parent_id = _to_int_or_none(parent_filter, keep_zero=True)
+    fuel_type_ids = parse_multi_filter_ids(fuel_type_filter)
+    parent_ids = parse_multi_filter_ids(parent_filter)
+    fuel_type_id = _to_int_or_none(fuel_type_filter) if fuel_type_ids is None else None
+    parent_id = _to_int_or_none(parent_filter, keep_zero=True) if parent_ids is None else None
 
     # Базовый запрос
     query = Fuel.query.filter(Fuel.id > 0)
@@ -77,17 +84,34 @@ def fuel_query(
             Fuel.name.ilike(f"%{ff}%"),
             FuelType.name.ilike(f"%{ff}%"),
         ))
-    if nazvl_filter:
+    nazvl_values = parse_multi_filter(nazvl_filter)
+    if nazvl_values is not None:
+        query = query.filter(Fuel.nazvl.in_(nazvl_values))
+    elif nazvl_filter:
         query = query.filter(Fuel.nazvl.ilike(f"%{nazvl_filter}%"))
-    if kmbur_filter:
+
+    kmbur_values = parse_multi_filter(kmbur_filter)
+    if kmbur_values is not None:
+        query = query.filter(Fuel.kmbur.in_(kmbur_values))
+    elif kmbur_filter:
         query = query.filter(Fuel.kmbur.ilike(f"%{kmbur_filter}%"))
 
     # Фильтр по конкретному типу топлива (id)
-    if fuel_type_id is not None:
+    if fuel_type_ids is not None:
+        query = query.filter(Fuel.id_fuel_type.in_(fuel_type_ids))
+    elif fuel_type_id is not None:
         query = query.filter(Fuel.id_fuel_type == fuel_type_id)
 
     # Фильтр по родительскому виду (0 / «корень» → без родителя)
-    if parent_id is not None:
+    if parent_ids is not None:
+        non_root_parent_ids = [parent_id for parent_id in parent_ids if parent_id != 0]
+        parent_conditions = []
+        if 0 in parent_ids:
+            parent_conditions.append(Fuel.parent_id.is_(None))
+        if non_root_parent_ids:
+            parent_conditions.append(Fuel.parent_id.in_(non_root_parent_ids))
+        query = query.filter(or_(*parent_conditions)) if parent_conditions else query.filter(Fuel.parent_id.in_([]))
+    elif parent_id is not None:
         if parent_id == 0:
             query = query.filter(Fuel.parent_id.is_(None))
         else:
@@ -167,7 +191,10 @@ def get_fuel_list(
     ).options(joinedload(Fuel.fuel_type), joinedload(Fuel.parent))
 
     # Пагинация
-    return query.paginate(page=page, per_page=per_page, error_out=False)
+    return paginate_refdata(
+        query, COLUMN_FILTER_FIELDS,
+        page=page, per_page=per_page,
+    )
 
 
 def get_fuel_hierarchy_tree():
@@ -1041,6 +1068,7 @@ def export_fuel_service(
     )
 
     # Получение данных
+    query = filter_refdata_query(query, COLUMN_FILTER_FIELDS)
     items = query.all()
     log_to_db(
         user, 

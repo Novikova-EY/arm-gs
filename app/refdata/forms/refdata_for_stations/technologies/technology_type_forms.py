@@ -2,7 +2,7 @@
 """
 
 from flask_wtf import FlaskForm
-from wtforms import StringField, HiddenField, SelectField, IntegerField
+from wtforms import StringField, HiddenField, SelectField, SelectMultipleField, IntegerField
 from wtforms.validators import DataRequired, Optional, Length, NumberRange
 
 
@@ -51,6 +51,13 @@ class AddTechnologyTypeForm(FlaskForm):
     display_order = IntegerField(
         "Порядок отображения",
         validators=[Optional(), NumberRange(min=0)],
+    )
+
+    station_type_ids = SelectMultipleField(
+        "Типы станций",
+        choices=[],
+        coerce=int,
+        validators=[Optional()],
     )
 
 

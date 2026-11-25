@@ -269,9 +269,7 @@ def test_nuclear_reference_groups_render_in_all_blocks_verification_and_export(
         block_rows = context['equipment_verification_rows'] if block == 'equipment_check' else context['rows']
         nuclear = [row for row in block_rows if row['equipment_block'] == block and row['unit'] == 'МВт'
                    and row.get('generation_type') == 'АЭС']
-        assert [row['label'] for row in nuclear] == [group.name for group in nuclear_reference_groups] + [
-            'Без группы оборудования']
-        assert all(Decimal(value or 0) == 0 for row in nuclear[:-1] for value in row['cells'])
+        assert [row['label'] for row in nuclear] == ['Без группы оборудования']
     client, _ = territory_client
     query = dict(energy_zone_id=zone, sheet='equipment', start_year=2025, end_year=2029)
     response = client.get('/rational_structure/territory_inputs', query_string=query)
@@ -279,15 +277,15 @@ def test_nuclear_reference_groups_render_in_all_blocks_verification_and_export(
     html = response.get_data(as_text=True)
     assert 'data-equipment-row-key="aes_total_None_атом_None"' in html
     for group in nuclear_reference_groups:
-        assert group.name in html
+        assert group.name not in html
     response = client.get('/rational_structure/territory_inputs/export', query_string=dict(query, equipment_check='1'))
     assert response.status_code == 200
     book = load_workbook(BytesIO(response.data))
     try:
         labels = [row[1] for row in book.active.values if row[2] == 'МВт']
         for group in nuclear_reference_groups:
-            assert labels.count(group.name) == 5
-        assert labels.count('Без группы оборудования') == 2 * 5
+            assert labels.count(group.name) == 0
+        assert labels.count('Без группы оборудования') == 5
     finally:
         book.close()
 

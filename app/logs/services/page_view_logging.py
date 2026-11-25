@@ -31,6 +31,7 @@ SKIP_ENDPOINTS = frozenset(
         "chrome_devtools_config",
         "auth.login",
         "auth.register",
+        "logs.view_logs",
     }
 )
 
@@ -43,6 +44,7 @@ SKIP_PATH_PREFIXES = (
     "/static/",
     "/api/",
     "/.well-known/",
+    "/log/logs",
 )
 
 

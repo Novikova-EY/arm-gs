@@ -6,7 +6,7 @@
             {{ regional_energy_system_names[current_res_id] }}, всего
         </td>
         <td class="text-center align-middle" style="font-weight: bold;">Руст</td>
-        {% for year in range(start_year, end_year + 1) %}
+        {% for year in display_years %}
             {% if current_year_split is not none and year == current_year_split %}
                 <td class="power-column" style="font-weight: bold;"></td>
                 <td class="power-column" style="font-weight: bold;">
@@ -23,9 +23,9 @@
             {% endif %}
         {% endfor %}
         <td class="power-column fw-bold">
-            {% if plan_years %}
+            {% if total_years %}
                 {% set ns_total = namespace(v=0) %}
-                {% for y in plan_years %}
+                {% for y in total_years %}
                     {% set val = regional_energy_systems_yearly_p_ust.get(current_res_id, {}).get(y) %}
                     {% if val is not none %}
                         {% set ns_total.v = ns_total.v + val %}

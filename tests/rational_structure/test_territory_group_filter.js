@@ -37,22 +37,25 @@ function fixture({extraGroup = false, metrics = false} = {}) {
     emptyButton.setAttribute('aria-pressed', 'true');
     const rows = [];
     for (const block of ['b0', 'b1', 'b2', 'b3', 'check']) {
-        for (const [id, label, raw, rollup] of [
-            ['1', 'Группа А', '0', undefined], ['2', 'Группа Б', '5', undefined],
-            [undefined, 'Без группы', '95', undefined], [undefined, 'Всего', '100', 'block'],
-            [undefined, 'ТЭС', '100', 'type'], [undefined, 'АЭС', '0', 'type'],
-            [undefined, 'ГЭС', '', 'type'],
+        for (const [label, raw, rollup, technology] of [
+            ['Группа А', '0', undefined, 'ТЭС'], ['Группа Б', '5', undefined, 'АЭС'],
+            ['Без группы', '0', undefined, 'ТЭС'], ['Всего', '100', 'block', undefined],
+            ['ТЭС', '100', 'type', 'ТЭС'], ['АЭС', '0', 'type', 'АЭС'],
+            ['ГЭС', '', 'type', 'ГЭС'],
         ]) {
-            const row = new Element({equipmentBlock: block, equipmentFilterGroup: id,
-                equipmentFilterLabel: label, equipmentRollup: rollup, equipmentUnit: 'МВт',
-                equipmentGroup: ['Группа А', 'Группа Б', 'Без группы', 'ТЭС'].includes(label) ? `${block}_tes` : `${block}_${label}`,
-                equipmentGenerationType: label === 'ТЭС' ? 'ТЭС' : label});
+            const row = new Element({equipmentBlock: block, equipmentFilterLabel: label,
+                equipmentFilterTechnology: technology, equipmentFilterTechnologyLabel: technology,
+                equipmentRollup: rollup, equipmentUnit: 'МВт',
+                equipmentGroup: ['Группа А', 'Без группы', 'ТЭС'].includes(label) ? `${block}_tes`
+                    : ['Группа Б', 'АЭС'].includes(label) ? `${block}_АЭС` : `${block}_${label}`,
+                equipmentGenerationType: label});
             row.append(new Element({rawValue: raw}));
             rows.push(row);
         }
         if (extraGroup) {
-            const row = new Element({equipmentBlock: block, equipmentFilterGroup: '3', equipmentFilterLabel: 'Группа В',
-                equipmentUnit: 'МВт', equipmentGroup: `${block}_tes`});
+            const row = new Element({equipmentBlock: block, equipmentFilterLabel: 'Группа В',
+                equipmentFilterTechnology: 'ГЭС', equipmentFilterTechnologyLabel: 'ГЭС',
+                equipmentUnit: 'МВт', equipmentGroup: `${block}_ГЭС`});
             row.append(new Element({rawValue: '10'}));
             rows.push(row);
         }
@@ -60,14 +63,17 @@ function fixture({extraGroup = false, metrics = false} = {}) {
     if (metrics) {
         for (const block of ['b0', 'b1', 'b2', 'b3', 'check']) {
             const originals = rows.filter(row => row.dataset.equipmentBlock === block);
-            for (const original of originals.filter(row => row.dataset.equipmentFilterGroup || row.dataset.equipmentGenerationType === 'ТЭС')) {
+            for (const original of originals.filter(row => row.dataset.equipmentFilterTechnology || row.dataset.equipmentGenerationType === 'ТЭС')) {
                 const count = new Element({...original.dataset, equipmentUnit: 'шт'});
-                count.append(new Element({rawValue: original.dataset.equipmentFilterGroup === '1' ? '2' : '3'}));
+                const countValue = original.dataset.equipmentFilterLabel === 'Без группы' ? '0'
+                    : original.dataset.equipmentFilterTechnology === 'ТЭС' ? '2' : '3';
+                count.append(new Element({rawValue: countValue}));
                 rows.push(count);
             }
             for (const unit of ['МВт', 'шт']) {
                 const thermal = new Element({equipmentBlock: block, equipmentUnit: unit,
-                    equipmentRollup: 'thermal', equipmentGroup: `${block}_thermal`, equipmentFilterLabel: 'Все ТЭС'});
+                    equipmentRollup: 'thermal', equipmentGroup: `${block}_thermal`, equipmentFilterLabel: 'Все ТЭС',
+                    equipmentFilterTechnology: 'ТЭС', equipmentFilterTechnologyLabel: 'ТЭС'});
                 thermal.append(new Element({rawValue: '100'}));
                 rows.push(thermal);
             }
@@ -90,7 +96,7 @@ function fixture({extraGroup = false, metrics = false} = {}) {
     editor.querySelector = selector => ({'[data-equipment-filter]': filter, '#territory-empty-rows': emptyButton})[selector] || null;
     editor.querySelectorAll = selector => ({
         '[data-equipment-block]': rows,
-        '[data-equipment-filter-group]': rows.filter(row => row.dataset.equipmentFilterGroup),
+            '[data-equipment-filter-technology]': rows.filter(row => row.dataset.equipmentFilterTechnology),
         '[data-value-row]': rows.filter(row => !row.dataset.equipmentRollup),
         '[data-equipment-group]': rows.filter(row => row.dataset.equipmentGroup),
         '[data-equipment-rollup]': rows.filter(row => row.dataset.equipmentRollup),
@@ -111,21 +117,21 @@ function fixture({extraGroup = false, metrics = false} = {}) {
 
 const excluded = row => row.classList.contains('territory-group-filter-hidden');
 
-test('one zero group applies to all blocks and verification, keeping its rows and hiding recalculated zero totals', () => {
+test('one technology applies to all blocks and verification, keeping its rows and hiding recalculated zero totals', () => {
     const ui = fixture();
-    assert.equal(ui.controls.options.children.length, 2);
+    assert.equal(ui.controls.options.children.length, 3);
     ui.choose(['1']);
     for (const block of ['b0', 'b1', 'b2', 'b3', 'check']) {
         const rows = ui.rows.filter(row => row.dataset.equipmentBlock === block);
-        assert.deepEqual(rows.map(excluded), [false, true, true, true, true, true, true]);
+        assert.deepEqual(rows.map(excluded), [false, true, false, true, false, true, true]);
         assert.equal(Number(rows[3].children[0].dataset.rawValue), 0);
     }
     ui.emptyButton.click();
-    assert.ok(ui.rows.filter(row => row.dataset.equipmentFilterGroup === '1').every(row => !row.hidden));
+    assert.ok(ui.rows.filter(row => row.dataset.equipmentFilterTechnology === 'ТЭС').every(row => !row.hidden));
     assert.equal(ui.controls.status.textContent, '1');
 });
 
-test('multiple groups, no groups and reset restore the appropriate rows without changing other visibility classes', () => {
+test('multiple technologies, no selections and reset restore rows without changing other visibility classes', () => {
     const ui = fixture({extraGroup: true});
     const row = ui.rows[0];
     for (const name of ['territory-count-hidden', 'territory-transfer-hidden', 'territory-verification-hidden']) {
@@ -135,8 +141,8 @@ test('multiple groups, no groups and reset restore the appropriate rows without 
     assert.ok(ui.rows.filter(row => !row.dataset.equipmentRollup).every(excluded));
     ui.choose(['1', '2']);
     assert.equal(ui.controls.status.textContent, '2');
-    assert.ok(ui.rows.filter(row => ['1', '2'].includes(row.dataset.equipmentFilterGroup)).every(row => !excluded(row)));
-    assert.ok(ui.rows.filter(row => row.dataset.equipmentFilterGroup === '3').every(excluded));
+    assert.ok(ui.rows.filter(row => ['ТЭС', 'АЭС'].includes(row.dataset.equipmentFilterTechnology)).every(row => !excluded(row)));
+    assert.ok(ui.rows.filter(row => row.dataset.equipmentFilterTechnology === 'ГЭС').every(excluded));
     ui.choose(['1', '2', '3']);
     assert.ok(ui.rows.every(row => !excluded(row)));
     ui.choose(['2']);
@@ -150,23 +156,23 @@ test('multiple groups, no groups and reset restore the appropriate rows without 
     assert.ok(ui.controls.options.children.every(label => label.children[0].checked));
 });
 
-test('search is case insensitive, select all affects only found groups, reopening discards unapplied changes', () => {
+test('search is case insensitive, select all affects only found technologies, reopening discards unapplied changes', () => {
     const ui = fixture();
     ui.filter.emit('show.bs.dropdown');
     ui.controls.all.checked = false;
     ui.controls.all.emit('change');
-    ui.controls.search.value = ' группа б ';
+    ui.controls.search.value = ' аэс ';
     ui.controls.search.emit('input');
-    assert.deepEqual(ui.controls.options.children.map(label => label.hidden), [true, false]);
+    assert.deepEqual(ui.controls.options.children.map(label => label.hidden), [true, false, true]);
     ui.controls.all.checked = true;
     ui.controls.all.emit('change');
     ui.controls.apply.click();
-    assert.ok(ui.rows.filter(row => row.dataset.equipmentFilterGroup === '1').every(excluded));
-    assert.ok(ui.rows.filter(row => row.dataset.equipmentFilterGroup === '2').every(row => !excluded(row)));
+    assert.ok(ui.rows.filter(row => row.dataset.equipmentFilterTechnology === 'ТЭС').every(excluded));
+    assert.ok(ui.rows.filter(row => row.dataset.equipmentFilterTechnology === 'АЭС').every(row => !excluded(row)));
     ui.controls.options.children[0].children[0].checked = true;
     ui.filter.emit('show.bs.dropdown');
     assert.equal(ui.controls.search.value, '');
-    assert.deepEqual(ui.controls.options.children.map(label => label.children[0].checked), [false, true]);
+    assert.deepEqual(ui.controls.options.children.map(label => label.children[0].checked), [false, true, false]);
 });
 
 function findRow(ui, block, label, unit = 'МВт') {
@@ -176,7 +182,7 @@ function findRow(ui, block, label, unit = 'МВт') {
 
 const raw = row => row.children[0].dataset.rawValue;
 
-test('filtered totals sum selected groups exactly by year and unit, including thermal totals and signed verification', () => {
+test('filtered totals sum selected technologies by year and unit, including thermal totals and signed verification', () => {
     const ui = fixture({extraGroup: true, metrics: true});
     for (const [index, block] of ['b0', 'b1', 'b2', 'b3'].entries()) {
         const first = findRow(ui, block, 'Группа А');
@@ -187,7 +193,7 @@ test('filtered totals sum selected groups exactly by year and unit, including th
         second.append(new Element({rawValue: '0.0000000002'}));
         for (const row of ui.rows.filter(row => row.dataset.equipmentBlock === block
             && row.dataset.equipmentUnit === 'МВт' && row !== first && row !== second)) {
-            row.append(new Element({rawValue: '100'}));
+            row.append(new Element({rawValue: row.dataset.equipmentFilterLabel === 'Без группы' ? '0' : '100'}));
         }
     }
     for (const row of ui.rows.filter(row => row.dataset.equipmentBlock === 'check' && row.dataset.equipmentUnit === 'МВт')) {
@@ -195,27 +201,52 @@ test('filtered totals sum selected groups exactly by year and unit, including th
     }
     ui.choose(['1', '2']);
     for (const [index, block] of ['b0', 'b1', 'b2', 'b3'].entries()) {
-        for (const label of ['ТЭС', 'Все ТЭС', 'Всего']) {
+        for (const [label, expected] of [['ТЭС', ['0.1', '', '', '0.1'][index]],
+            ['АЭС', ['0.2', '0.01', '0.02', '0.1'][index]],
+            ['Всего', ['0.3', '0.01', '0.02', '0.2'][index]]]) {
             const summary = findRow(ui, block, label);
-            assert.equal(raw(summary), ['0.3', '0.01', '0.02', '0.2'][index]);
-            assert.equal(summary.children[1].dataset.rawValue, '0.0000000003');
+            assert.equal(raw(summary), expected);
         }
+        assert.equal(findRow(ui, block, 'ТЭС').children[1].dataset.rawValue, '0.0000000001');
+        assert.equal(findRow(ui, block, 'АЭС').children[1].dataset.rawValue, '0.0000000002');
+        assert.equal(findRow(ui, block, 'Всего').children[1].dataset.rawValue, '0.0000000003');
         for (const label of ['ТЭС', 'Все ТЭС']) {
             const count = findRow(ui, block, label, 'шт');
-            assert.equal(raw(count), '5');
-            assert.equal(count.children[0].textContent, '5');
+            assert.equal(raw(count), '2');
+            assert.equal(count.children[0].textContent, '2');
         }
         assert.equal(raw(findRow(ui, block, 'ГЭС')), '');
         assert.ok(excluded(findRow(ui, block, 'ГЭС')));
     }
-    for (const label of ['ТЭС', 'Все ТЭС', 'Всего']) {
+    for (const label of ['ТЭС', 'Все ТЭС']) {
+        const check = findRow(ui, 'check', label);
+        assert.equal(raw(check), '0');
+        assert.equal(check.children[1].dataset.rawValue, '-0.0000000002');
+        assert.ok(!check.children[0].classList.contains('territory-verification-error'));
+    }
+    for (const label of ['АЭС', 'Всего']) {
         const check = findRow(ui, 'check', label);
         assert.equal(raw(check), '0.07');
-        assert.equal(check.children[1].dataset.rawValue, '-0.0000000006');
+        assert.equal(check.children[1].dataset.rawValue, label === 'АЭС' ? '-0.0000000004' : '-0.0000000006');
         assert.ok(check.children[0].classList.contains('territory-verification-error'));
     }
-    assert.equal(raw(findRow(ui, 'check', 'Все ТЭС', 'шт')), '-10');
+    assert.equal(raw(findRow(ui, 'check', 'Все ТЭС', 'шт')), '-4');
     assert.equal(raw(findRow(ui, 'b0', 'Группа В')), '10');
+});
+
+test('selected technologies without equipment groups keep their precomputed totals', () => {
+    const ui = fixture();
+    for (const block of ['b0', 'b1', 'b2', 'b3']) {
+        const category = findRow(ui, block, 'ГЭС');
+        category.children[0].dataset.rawValue = '50';
+        category.children[0].textContent = '50,0';
+        category.children[0].title = '50';
+    }
+    ui.choose(['3']);
+    for (const block of ['b0', 'b1', 'b2', 'b3']) {
+        assert.equal(raw(findRow(ui, block, 'ГЭС')), '50');
+        assert.equal(raw(findRow(ui, block, 'Всего')), '50');
+    }
 });
 
 test('changing selection does not accumulate sums and reset restores full totals including types without group leaves', () => {
@@ -229,15 +260,15 @@ test('changing selection does not accumulate sums and reset restores full totals
     assert.ok(ui.rows.filter(row => row.dataset.equipmentRollup).every(excluded));
     ui.controls.reset.click();
     for (const block of ['b0', 'b1', 'b2', 'b3']) {
-        assert.equal(raw(findRow(ui, block, 'ГЭС')), '50');
-        assert.equal(findRow(ui, block, 'ГЭС').children[0].textContent, '50,0');
-        assert.equal(findRow(ui, block, 'ГЭС').children[0].title, '50');
-        assert.equal(raw(findRow(ui, block, 'ТЭС')), '110');
-        assert.equal(raw(findRow(ui, block, 'Все ТЭС')), '110');
-        assert.equal(raw(findRow(ui, block, 'Всего')), '160');
+        assert.equal(raw(findRow(ui, block, 'ГЭС')), '10');
+        assert.equal(findRow(ui, block, 'ГЭС').children[0].textContent, '10,0');
+        assert.equal(findRow(ui, block, 'ГЭС').children[0].title, '10');
+        assert.equal(raw(findRow(ui, block, 'ТЭС')), '');
+        assert.equal(raw(findRow(ui, block, 'Все ТЭС')), '');
+        assert.equal(raw(findRow(ui, block, 'Всего')), '15');
     }
-    assert.equal(raw(findRow(ui, 'check', 'Всего')), '-320');
+    assert.equal(raw(findRow(ui, 'check', 'Всего')), '-30');
     ui.choose(['2']);
     ui.choose(['1', '2', '3']);
-    assert.equal(raw(findRow(ui, 'b0', 'Всего')), '160');
+    assert.equal(raw(findRow(ui, 'b0', 'Всего')), '15');
 });

@@ -14,7 +14,7 @@
     and coeff_base_year is defined
     and active_summary in ('oes', 'fo', 'ez')
 ) %}
-{% set pd_coeff_fixed_cols = 9 + (1 if show_perimeter_variant_column else 0) %}
+{% set pd_coeff_fixed_cols = 10 + (1 if show_perimeter_variant_column else 0) %}
 {% set pd_summary_hist_editable_keys = ('max_power', 'peak_datetime', 'avg_temp', 'entity_note') %}
 {% set pd_summary_hist_restricted = active_summary in ('oes', 'fo', 'ez') %}
 {% set pd_readonly_parameter_keys = ('calculated_max_power_mw', 'calculated_max_fo_mw', 'calculated_max_sa_mw', 'calculated_combined_on_cz_mw', 'calculated_combined_on_ees_mw', 'calculated_max_ees_russia_mw', 'calculated_max_ees_via_oes_mw', 'calculated_max_ees_via_es_mw', 'calculated_max_ees_via_ez_mw', 'calculated_max_power_consumption_mw', 'peak_max_power_usage_hours', 'peak_combined_on_ees_usage_hours', 'peak_combined_on_oes_usage_hours', 'peak_combined_on_es_usage_hours', 'peak_combined_on_fo_usage_hours', 'peak_combined_on_cz_usage_hours', 'peak_combined_on_ez_usage_hours') %}
@@ -676,9 +676,9 @@
     {% set summary_hist_col_w = summary_parameter_col_w %}
     {% set _coeff_mixin_num_col_w = "6.5rem" %}
     {% set _coeff_mixin_sample_col_w = "7rem" %}
-    {% set _coeff_mixin_source_col_w = "7.5rem" %}
+    {% set _coeff_mixin_source_col_w = "10rem" %}
     {# Для coeff ширины числовых колонок не задаем в % – см. комментарий выше. #}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/power_demand_summary_page.css') }}?v=7">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/power_demand_summary_page.css') }}?v=23">
     <style id="pd-summary-col-vars">
     .power-demand-summary-table {
         --pd-summary-entity-col-w: {{ summary_entity_col_w }};
@@ -768,6 +768,9 @@
     .pd-coeff-year-seg-table.pd-coeff-seg-hide-long td[data-coeff-year-segment="long"] {
         display: none !important;
     }
+    .pd-coeff-year-seg-table.pd-coeff-source-hide-long [data-coeff-source-period="long"] {
+        display: none !important;
+    }
     .pd-coeff-year-seg-table .pd-coeff-year-col-hidden {
         display: none !important;
         width: 0 !important;
@@ -797,11 +800,11 @@
             </div>
         </div>
         <div id="powerDemandSummarySegmentLoadingOverlay"
-             class="power-demand-summary-segment-loader-overlay"
+             class="async-data-loading-indicator"
              aria-live="polite"
              aria-hidden="true"
              hidden
-             style="--loader-size: 3.5rem;">
+             style="--loader-size: 2rem;">
             <div class="text-center">
                 <div class="loader loader-dual-ring" aria-hidden="true"></div>
                 <div class="mt-2 small text-muted">Загрузка данных…</div>
@@ -809,7 +812,7 @@
             </div>
         </div>
         <div id="powerDemandSummaryScrollWrap" class="table-responsive power-demand-summary-scroll{% if summary_route_variant == 'coeff' %} pd-coeff-summary-scroll-wrap{% endif %}" style="visibility: hidden;">
-        <table id="powerDemandSummaryTable" class="table table-bordered{% if summary_route_variant != 'coeff' %} table-striped{% endif %}{% if can_edit_summary_cells %} table-hover fuel-params-edit-table{% endif %} align-middle power-demand-summary-table{% if summary_route_variant == 'coeff' %} pd-coeff-year-seg-table pd-coeff-hide-mixin-columns{% if not (coeff_include_long | default(false)) %} pd-coeff-seg-hide-long{% endif %}{% elif pd_pd_max_year_segments %} pd-ec-max-year-visibility-table{% endif %}{% if active_summary in ('oes', 'fo', 'ez') and summary_route_variant != 'coeff' %} pd-summary-hist-col-hidden{% endif %}{% if show_perimeter_variant_column %} pd-summary-perimeter-variant-col-hidden{% endif %}"
+        <table id="powerDemandSummaryTable" class="table table-bordered{% if summary_route_variant != 'coeff' %} table-striped{% endif %}{% if can_edit_summary_cells %} table-hover fuel-params-edit-table{% endif %} align-middle power-demand-summary-table{% if summary_route_variant == 'coeff' %} pd-coeff-year-seg-table pd-coeff-hide-mixin-columns pd-coeff-source-hide-long{% if not (coeff_include_long | default(false)) %} pd-coeff-seg-hide-long{% endif %}{% elif pd_pd_max_year_segments %} pd-ec-max-year-visibility-table{% endif %}{% if active_summary in ('oes', 'fo', 'ez') and summary_route_variant != 'coeff' %} pd-summary-hist-col-hidden{% endif %}{% if show_perimeter_variant_column %} pd-summary-perimeter-variant-col-hidden{% endif %}"
                {% if summary_route_variant == 'coeff' %}data-ec-unify-block-bg="1"{% endif %}
                data-active-summary="{{ active_summary }}"
                {% if active_summary in ('oes', 'fo', 'ez') %}data-summary-view="{{ active_summary }}" data-summary-route-variant="{{ summary_route_variant }}" data-summary-log-scope="{{ active_summary }}"{% endif %}
@@ -818,6 +821,7 @@
                {% if coeff_base_year is defined %}data-coeff-base-year="{{ coeff_base_year }}"{% endif %}
                {% if can_edit_summary_cells %}
                data-save-cell-url="{{ url_for('power_demand_bp.demand_summary_save_cell') }}"
+               data-apply-coefficients-url="{{ url_for('power_demand_bp.demand_summary_apply_coefficients') }}"
                data-save-perimeter-variant-url="{{ url_for('power_demand_bp.demand_summary_save_perimeter_variant') }}"
                data-save-block-variant-url="{{ url_for('power_demand_bp.demand_summary_save_block_variant') }}"
                data-rounding-digits="{{ rounding_digits }}"
@@ -836,7 +840,9 @@
                 <col class="summary-col-coeff-mixin-num" style="width: {{ _coeff_mixin_num_col_w }}; min-width: {{ _coeff_mixin_num_col_w }}; box-sizing: border-box;" />
                 <col class="summary-col-coeff-mixin-sample" style="width: {{ _coeff_mixin_sample_col_w }}; min-width: {{ _coeff_mixin_sample_col_w }}; box-sizing: border-box;" />
                 <col class="summary-col-coeff-mixin-manual" style="width: {{ _coeff_mixin_num_col_w }}; min-width: {{ _coeff_mixin_num_col_w }}; box-sizing: border-box;" />
-                <col class="summary-col-coeff-mixin-source" style="width: {{ _coeff_mixin_source_col_w }}; min-width: {{ _coeff_mixin_source_col_w }}; box-sizing: border-box;" />
+                {% for period in ('medium', 'long') %}
+                <col class="summary-col-coeff-mixin-source" data-coeff-source-period="{{ period }}" style="width: {{ _coeff_mixin_source_col_w }}; min-width: {{ _coeff_mixin_source_col_w }}; box-sizing: border-box;" />
+                {% endfor %}
                 {% endif %}
                 {% if show_hist_col %}
                 <col class="summary-col-hist" style="width: {{ summary_hist_col_w }}; min-width: {{ summary_hist_col_w }}; max-width: {{ summary_hist_col_w }}; box-sizing: border-box;" />
@@ -866,7 +872,9 @@
                 <col class="summary-col-coeff-mixin-num" style="width: {{ _coeff_mixin_num_col_w }}; min-width: {{ _coeff_mixin_num_col_w }}; box-sizing: border-box;" />
                 <col class="summary-col-coeff-mixin-sample" style="width: {{ _coeff_mixin_sample_col_w }}; min-width: {{ _coeff_mixin_sample_col_w }}; box-sizing: border-box;" />
                 <col class="summary-col-coeff-mixin-manual" style="width: {{ _coeff_mixin_num_col_w }}; min-width: {{ _coeff_mixin_num_col_w }}; box-sizing: border-box;" />
-                <col class="summary-col-coeff-mixin-source" style="width: {{ _coeff_mixin_source_col_w }}; min-width: {{ _coeff_mixin_source_col_w }}; box-sizing: border-box;" />
+                {% for period in ('medium', 'long') %}
+                <col class="summary-col-coeff-mixin-source" data-coeff-source-period="{{ period }}" style="width: {{ _coeff_mixin_source_col_w }}; min-width: {{ _coeff_mixin_source_col_w }}; box-sizing: border-box;" />
+                {% endfor %}
                 {% endif %}
                 {% if show_hist_col %}
                 <col class="summary-col-hist" style="width: {{ summary_hist_col_w }}; min-width: {{ summary_hist_col_w }}; max-width: {{ summary_hist_col_w }}; box-sizing: border-box;" />
@@ -973,9 +981,11 @@
                     <th rowspan="1" class="text-center align-middle power-demand-coeff-mixin-th power-demand-coeff-mixin-th-manual">
                         ручной ввод
                     </th>
-                    <th rowspan="1" class="text-center align-middle power-demand-coeff-mixin-th power-demand-coeff-mixin-th-source">
-                        k
+                    {% for period, label in (('medium', 'k СиПР'), ('long', 'k ГС')) %}
+                    <th rowspan="1" class="text-center align-middle power-demand-coeff-mixin-th power-demand-coeff-mixin-th-source" data-coeff-source-period="{{ period }}">
+                        {{ label }}
                     </th>
+                    {% endfor %}
                     {% for year in years %}
                     <th class="text-center align-middle summary-year-col summary-year-mw-col"
                         data-summary-year="{{ year }}"
@@ -1290,26 +1300,32 @@
                     <td class="summary-coeff-mixin-cell summary-coeff-mixin-empty"></td>
                     <td class="summary-coeff-mixin-cell summary-coeff-mixin-empty"></td>
                     <td class="summary-coeff-mixin-cell summary-coeff-mixin-empty summary-coeff-manual-cell"></td>
-                    <td class="summary-coeff-mixin-cell summary-coeff-mixin-empty summary-coeff-source-cell"></td>
+                    {% for period in ('medium', 'long') %}
+                    <td class="summary-coeff-mixin-cell summary-coeff-mixin-empty summary-coeff-source-cell" data-coeff-source-period="{{ period }}"></td>
+                    {% endfor %}
                     {% elif row.parameter_key == 'max_power' %}
                     <td class="summary-coeff-mixin-cell summary-coeff-mixin-empty"></td>
                     <td class="summary-coeff-mixin-cell summary-coeff-mixin-empty"></td>
                     <td class="summary-coeff-mixin-cell summary-coeff-mixin-empty"></td>
                     <td class="summary-coeff-mixin-cell summary-coeff-mixin-empty"></td>
                     <td class="summary-coeff-mixin-cell summary-coeff-mixin-empty summary-coeff-manual-cell"></td>
-                    <td class="summary-coeff-mixin-cell summary-coeff-mixin-empty summary-coeff-source-cell"></td>
+                    {% for period in ('medium', 'long') %}
+                    <td class="summary-coeff-mixin-cell summary-coeff-mixin-empty summary-coeff-source-cell" data-coeff-source-period="{{ period }}"></td>
+                    {% endfor %}
                     {% elif row.parameter_key == 'peak_datetime' or _cz_fo_tot %}
                     <td class="text-center summary-coeff-mixin-cell summary-coeff-gs10-cell">–</td>
                     <td class="text-center summary-coeff-mixin-cell summary-coeff-gs10-minmax-trim-cell">–</td>
                     <td class="text-center summary-coeff-mixin-cell summary-coeff-gs5-cell">–</td>
                     <td class="text-center summary-coeff-mixin-cell summary-coeff-sample-cell">–</td>
                     <td class="text-center summary-coeff-mixin-cell summary-coeff-manual-cell"><span class="text-muted">–</span></td>
-                    <td class="text-center summary-coeff-mixin-cell summary-coeff-source-cell"><span class="text-muted">–</span></td>
+                    {% for period in ('medium', 'long') %}
+                    <td class="text-center summary-coeff-mixin-cell summary-coeff-source-cell" data-coeff-source-period="{{ period }}"><span class="text-muted">–</span></td>
+                    {% endfor %}
                     {% endif %}
                     {% endif %}
                     {% set _pd_south_without_nt_manual = row.get('pd_pd_south_ues_without_nt_manual_row') %}
                     {% set _can_edit_slice = row.demand_model_name and (row.parent_fk_column is none or row.parent_id is not none) %}
-                    {% set _can_edit_cell = can_edit_summary_cells and _can_edit_slice and (row.parameter_key not in pd_readonly_parameter_keys or _pd_south_without_nt_manual) and not row.get('pd_pd_formula_derived_row') and not row.get('pd_pd_chi_row') and not row.get('pd_pd_ee_row') %}
+                    {% set _can_edit_cell = can_edit_summary_cells and _can_edit_slice and (row.parameter_key not in pd_readonly_parameter_keys or _pd_south_without_nt_manual) and not row.get('pd_pd_formula_derived_row') and not row.get('pd_pd_chi_row') and not row.get('pd_pd_ee_row') and not row.get('pd_pd_verify_for_row') %}
                     {% set _hist_param_allowed = (not pd_summary_hist_restricted) or row.parameter_key in pd_summary_hist_editable_keys %}
                     {% set _can_edit_hist_cell = _can_edit_cell and _hist_param_allowed %}
                     {% set _ues_readonly_coeff_display = summary_route_variant == 'coeff' and ((row.demand_model_name == 'UnionEnergySystemDemandParameter' and row.parameter_key in ('calculated_max_power_mw', 'calculated_combined_on_ees_mw')) or (row.demand_model_name == 'FederalDistrictDemandParameter' and row.parameter_key in ('calculated_max_power_mw', 'calculated_combined_on_cz_mw')) or (row.demand_model_name == 'EnergyZoneDemandParameter' and row.parameter_key in ('calculated_max_power_mw', 'calculated_combined_on_ees_mw'))) %}
@@ -1371,11 +1387,11 @@
                     {% set _is_medium_year = coeff_base_year is defined and _yr >= coeff_base_year + 1 and _yr <= coeff_base_year + 6 %}
                     {% set _yr_in_coef_report = coeff_base_year is defined and _yr >= coeff_base_year - 9 and _yr <= coeff_base_year %}
                     {% set _res_combined_medium_exempt = summary_route_variant == 'coeff' and _is_medium_year and row.parameter_key in ('combined_on_oes', 'combined_on_ees', 'combined_on_fo', 'combined_on_cz', 'combined_on_ez') and row.demand_model_name == 'RegionalEnergySystemDemandParameter' %}
-                    {% set _ues_calc_plan_uncollapse = summary_route_variant == 'coeff' and row.demand_model_name == 'UnionEnergySystemDemandParameter' and row.parameter_key in ('calculated_max_power_mw', 'calculated_combined_on_ees_mw') and (_yr_in_coef_report or _is_medium_year) %}
+                    {% set _ues_calc_plan_uncollapse = summary_route_variant == 'coeff' and row.demand_model_name == 'UnionEnergySystemDemandParameter' and row.parameter_key in ('calculated_max_power_mw', 'calculated_combined_on_ees_mw') and (_yr_in_coef_report or _is_medium_year or _plan_col) %}
                     {% set _ues_combined_ees_medium_only = summary_route_variant == 'coeff' and _is_medium_year and row.demand_model_name == 'UnionEnergySystemDemandParameter' and row.parameter_key == 'combined_on_ees' %}
-                    {% set _fd_calc_plan_uncollapse = summary_route_variant == 'coeff' and row.demand_model_name == 'FederalDistrictDemandParameter' and row.parameter_key in ('calculated_max_power_mw', 'calculated_combined_on_cz_mw') and (_yr_in_coef_report or _is_medium_year) %}
+                    {% set _fd_calc_plan_uncollapse = summary_route_variant == 'coeff' and row.demand_model_name == 'FederalDistrictDemandParameter' and row.parameter_key in ('calculated_max_power_mw', 'calculated_combined_on_cz_mw') and (_yr_in_coef_report or _is_medium_year or _plan_col) %}
                     {% set _fd_combined_cz_medium_only = summary_route_variant == 'coeff' and _is_medium_year and row.demand_model_name == 'FederalDistrictDemandParameter' and row.parameter_key == 'combined_on_cz' %}
-                    {% set _ez_calc_plan_uncollapse = summary_route_variant == 'coeff' and row.demand_model_name == 'EnergyZoneDemandParameter' and row.parameter_key in ('calculated_max_power_mw', 'calculated_combined_on_ees_mw') and (_yr_in_coef_report or _is_medium_year) %}
+                    {% set _ez_calc_plan_uncollapse = summary_route_variant == 'coeff' and row.demand_model_name == 'EnergyZoneDemandParameter' and row.parameter_key in ('calculated_max_power_mw', 'calculated_combined_on_ees_mw') and (_yr_in_coef_report or _is_medium_year or _plan_col) %}
                     {% set _ez_combined_ees_medium_only = summary_route_variant == 'coeff' and _is_medium_year and row.demand_model_name == 'EnergyZoneDemandParameter' and row.parameter_key == 'combined_on_ees' %}
                     {% set _territory_plan_editable = can_edit_summary_cells and not row.get('pd_pd_formula_derived_row') and ((active_summary == 'oes' and row.parameter_key in ('peak_datetime', 'avg_temp', 'combined_on_es', 'combined_on_oes', 'combined_on_ees')) or (active_summary == 'fo' and row.parameter_key in ('peak_datetime', 'avg_temp', 'combined_on_cz', 'combined_on_fo')) or (active_summary == 'ez' and row.parameter_key in ('peak_datetime', 'avg_temp', 'combined_on_ez', 'combined_on_ees')) ) %}
 
@@ -1390,7 +1406,9 @@
                     {% if _pv_variant_year_out_of_range %}{% set value = '–' %}{% endif %}
                     {% set _manual_plan_value = summary_route_variant == 'coeff' and pd_coeff_years_applied|default(false) and coeff_base_year is defined and _yr > coeff_base_year and start_year <= _yr <= end_year and value not in (none, '', '–') %}
                     {% set _plan_hide = _plan_col and row.parameter_key != 'max_power' and not _manual_plan_value and not _territory_plan_editable and not _res_combined_medium_exempt and not (_ues_calc_plan_uncollapse or _ues_combined_ees_medium_only) and not (_fd_calc_plan_uncollapse or _fd_combined_cz_medium_only) and not (_ez_calc_plan_uncollapse or _ez_combined_ees_medium_only) and not _cz_fo_tot and not row.get('pd_pd_verify_for_row') %}
-                    {% set _can_edit_year_cell = _can_edit_cell and not _pv_variant_year_out_of_range %}
+                    {% set _plan_combined = summary_route_variant == 'coeff' and _plan_col and row.parameter_key.startswith('combined_on_') %}
+                    {% if _plan_combined %}{% set _plan_hide = false %}{% endif %}
+                    {% set _can_edit_year_cell = _can_edit_cell and not _pv_variant_year_out_of_range and not _plan_combined %}
                     <td class="text-center summary-year-cell{% if summary_route_variant == 'coeff' %} summary-year-mw-cell{% endif %}{% if _plan_hide %} summary-plan-empty{% endif %}"
                         {% if pd_pd_max_year_segments and summary_route_variant != 'coeff' %}data-ec-summary-col-year="{{ _yr }}"{% endif %}
                         {% if summary_route_variant == 'coeff' %}data-summary-year="{{ _yr }}"{% endif %}
@@ -1464,7 +1482,7 @@
                     <td rowspan="{{ _note_rs if _note_rs > 0 else 1 }}"
                         data-original-note-rowspan="{{ _note_rs_params }}"
                         {% if summary_route_variant == 'coeff' %}data-original-note-rowspan-with-k="{{ _note_rs_with_k }}"{% endif %}
-                        class="summary-entity-note-cell text-start">
+                        class="summary-entity-note-cell pd-summary-note-cell text-start">
                         <div class="summary-entity-note-wrap">
                         {% if _can_note %}
                         <textarea rows="1"
@@ -1560,15 +1578,12 @@
                                value=""
                                aria-label="{{ row.entity_label }} – {{ row.parameter_label }}, ручной ввод коэффициента совмещения" />
                     </td>
-                    <td class="text-center summary-coeff-mixin-cell summary-coeff-source-cell">
-                        <select class="form-select form-select-sm pd-coeff-source-select"
-                                aria-label="{{ row.entity_label }} – {{ row.parameter_label }}, используемый коэффициент совмещения">
-                            <option value="gs5" selected>СиПР (5 лет)</option>
-                            <option value="sample">период</option>
-                            <option value="manual">ручной ввод</option>
-                        </select>
+                    {% for period in ('medium', 'long') %}
+                    <td class="text-center summary-coeff-mixin-cell summary-coeff-source-cell" data-coeff-source-period="{{ period }}">
                     </td>
+                    {% endfor %}
                     {% else %}
+                    <td class="text-center summary-coeff-mixin-cell">–</td>
                     <td class="text-center summary-coeff-mixin-cell">–</td>
                     <td class="text-center summary-coeff-mixin-cell">–</td>
                     <td class="text-center summary-coeff-mixin-cell">–</td>
@@ -1582,7 +1597,7 @@
                         'calculated_max_power_mw': 'coeff_k_calculated_max_power_mw',
                         'calculated_combined_on_ees_mw': 'coeff_k_calculated_combined_on_ees_mw',
                     } %}
-                    {% set coeff_k_pkey = coeff_k_map[row.parameter_key] if row.parameter_key in coeff_k_map else '' %}
+                    {% set coeff_k_pkey = 'coeff_k_' ~ row.parameter_key if row.parameter_key.startswith('combined_on_') else coeff_k_map.get(row.parameter_key, '') %}
                     {% for _yr in years %}
                     {% set ix = loop.index0 %}
                     {% set k_disp = row.year_k_values[ix] if row.year_k_values is defined and (row.year_k_values|length) > ix else '–' %}
@@ -1591,21 +1606,23 @@
                     {% set _is_medium_year = coeff_base_year is defined and _yr >= coeff_base_year + 1 and _yr <= coeff_base_year + 6 %}
                     {% set _yr_in_coef_report = coeff_base_year is defined and _yr >= coeff_base_year - 9 and _yr <= coeff_base_year %}
                     {% set _res_combined_medium_exempt = _is_medium_year and row.parameter_key in ('combined_on_oes', 'combined_on_ees', 'combined_on_fo', 'combined_on_cz', 'combined_on_ez') and row.demand_model_name == 'RegionalEnergySystemDemandParameter' %}
-                    {% set _ues_calc_plan_uncollapse = row.demand_model_name == 'UnionEnergySystemDemandParameter' and row.parameter_key in ('calculated_max_power_mw', 'calculated_combined_on_ees_mw') and (_yr_in_coef_report or _is_medium_year) %}
+                    {% set _ues_calc_plan_uncollapse = row.demand_model_name == 'UnionEnergySystemDemandParameter' and row.parameter_key in ('calculated_max_power_mw', 'calculated_combined_on_ees_mw') and (_yr_in_coef_report or _is_medium_year or _plan_col) %}
                     {% set _ues_combined_ees_medium_only = _is_medium_year and row.demand_model_name == 'UnionEnergySystemDemandParameter' and row.parameter_key == 'combined_on_ees' %}
-                    {% set _fd_calc_plan_uncollapse = row.demand_model_name == 'FederalDistrictDemandParameter' and row.parameter_key in ('calculated_max_power_mw', 'calculated_combined_on_cz_mw') and (_yr_in_coef_report or _is_medium_year) %}
+                    {% set _fd_calc_plan_uncollapse = row.demand_model_name == 'FederalDistrictDemandParameter' and row.parameter_key in ('calculated_max_power_mw', 'calculated_combined_on_cz_mw') and (_yr_in_coef_report or _is_medium_year or _plan_col) %}
                     {% set _fd_combined_cz_medium_only = _is_medium_year and row.demand_model_name == 'FederalDistrictDemandParameter' and row.parameter_key == 'combined_on_cz' %}
-                    {% set _ez_calc_plan_uncollapse = row.demand_model_name == 'EnergyZoneDemandParameter' and row.parameter_key in ('calculated_max_power_mw', 'calculated_combined_on_ees_mw') and (_yr_in_coef_report or _is_medium_year) %}
+                    {% set _ez_calc_plan_uncollapse = row.demand_model_name == 'EnergyZoneDemandParameter' and row.parameter_key in ('calculated_max_power_mw', 'calculated_combined_on_ees_mw') and (_yr_in_coef_report or _is_medium_year or _plan_col) %}
                     {% set _ez_combined_ees_medium_only = _is_medium_year and row.demand_model_name == 'EnergyZoneDemandParameter' and row.parameter_key == 'combined_on_ees' %}
                     {% set _manual_plan_k_value = pd_coeff_years_applied|default(false) and coeff_base_year is defined and _yr > coeff_base_year and start_year <= _yr <= end_year and k_disp not in (none, '', '–') %}
                     {% set _plan_hide = _plan_col and row.parameter_key != 'max_power' and not _manual_plan_k_value and not _res_combined_medium_exempt and not (_ues_calc_plan_uncollapse or _ues_combined_ees_medium_only) and not (_fd_calc_plan_uncollapse or _fd_combined_cz_medium_only) and not (_ez_calc_plan_uncollapse or _ez_combined_ees_medium_only) and not _cz_fo_tot and not row.get('pd_pd_verify_for_row') %}
                     {% set _is_medium_k = coeff_base_year is defined and _yr >= coeff_base_year + 1 and _yr <= coeff_base_year + 6 %}
-                    {% set _medium_k_input = _is_medium_k and _can_edit_cell and row.parameter_key not in ('peak_datetime', 'avg_temp', 'max_power') and not _cz_fo_tot %}
+                    {% set _medium_k_input = _plan_col and _can_edit_cell and row.parameter_key.startswith('combined_on_') %}
+                    {% if _plan_col and row.parameter_key.startswith('combined_on_') %}{% set _plan_hide = false %}{% endif %}
                     {% set yrid = row.year_row_ids[ix] if row.year_row_ids is defined and (row.year_row_ids|length) > ix else none %}
                     {% set _ycoeff = row.year_coeff_k_stored|default([], true) %}
                     {% set _k_stored_cell = _ycoeff[ix] if _ycoeff|length > ix else '–' %}
                     <td class="text-center summary-year-cell summary-year-k-cell{% if _plan_hide %} summary-plan-empty{% endif %}"
                         data-summary-year="{{ _yr }}"
+                        {% if _k_stored_cell not in (none, '', '–') %}data-pd-medium-k-override="1"{% endif %}
                         {% if coeff_base_year is defined %}
                         data-coeff-year-segment="{% if _yr >= coeff_base_year - 9 and _yr <= coeff_base_year %}reporting{% elif _yr >= coeff_base_year + 1 and _yr <= coeff_base_year + 6 %}medium{% else %}long{% endif %}"
                         {% endif %}
@@ -1625,7 +1642,12 @@
                                inputmode="decimal"
                                autocomplete="off"
                                class="form-control form-control-lg text-center pd-coeff-medium-k-input"
-                               value=""
+                               value="{{ k_disp if k_disp != '–' else '' }}"
+                               {% if _k_stored_cell not in (none, '', '–') %}data-pd-medium-k-override="1"{% endif %}
+                               data-pd-period-managed="1"
+                               data-db-coefficient="{{ _k_stored_cell if _k_stored_cell not in (none, '', '–') else '' }}"
+                               data-coeff-origin='{{ ((row.year_coeff_k_origins|default([]))[ix] if row.year_coeff_k_origins|default([])|length > ix else none)|tojson }}'
+                               {% if k_full_tt %}title="{{ k_full_tt|e }}"{% endif %}
                                data-summary-year="{{ _yr }}"
                                data-parameter-key="{{ coeff_k_pkey }}"
                                {% if yrid is not none %}data-row-id="{{ yrid }}"{% endif %}
@@ -1633,8 +1655,8 @@
                                {% if row.parent_id is not none %}data-parent-id="{{ row.parent_id }}"{% endif %}
                                data-model="{{ row.demand_model_name }}"
                                data-slice="{{ _yr }}"
-                               data-initial=""
-                               aria-label="{{ row.entity_label }} – {{ row.parameter_label }}, k среднесрочный период, {{ _yr }} год" />
+                               data-initial="{{ k_disp if k_disp != '–' else '' }}"
+                               aria-label="{{ row.entity_label }} – {{ row.parameter_label }}, k планового периода, {{ _yr }} год" />
                         {% else %}
                         <input type="text"
                                inputmode="decimal"
@@ -1643,8 +1665,8 @@
                                value=""
                                data-summary-year="{{ _yr }}"
                                data-parameter-key="{{ row.parameter_key }}"
-                               data-initial=""
-                               aria-label="{{ row.entity_label }} – {{ row.parameter_label }}, k среднесрочный период, {{ _yr }} год" />
+                               data-initial="{{ k_disp if k_disp != '–' else '' }}"
+                               aria-label="{{ row.entity_label }} – {{ row.parameter_label }}, k планового периода, {{ _yr }} год" />
                         {% endif %}
                         {% else %}
                         {% if _ues_readonly_coeff_display %}
@@ -1887,17 +1909,20 @@
 
 {% if pd_summary_client_render | default(false) %}
 <script type="application/json" id="pd-summary-client-render-config">{{ pd_summary_client_render_config | tojson }}</script>
-<script src="{{ url_for('static', filename='js/power_demand/demand_summary_client_render.js') }}?v=35"></script>
+<script src="{{ url_for('static', filename='js/power_demand/demand_summary_client_render.js') }}?v=59"></script>
 {% endif %}
 
-<script src="{{ url_for('static', filename='js/power_demand/demand_summary_page_layout.js') }}?v=6"></script>
+<script src="{{ url_for('static', filename='js/power_demand/demand_summary_page_layout.js') }}?v=17"></script>
 
 {% if can_edit_summary_cells %}
 <script src="{{ url_for('static', filename='js/power_demand/demand_summary_row_paste.js') }}"></script>
-<script src="{{ url_for('static', filename='js/power_demand/demand_summary_year_period_mode.js') }}"></script>
+<script src="{{ url_for('static', filename='js/power_demand/demand_summary_year_period_mode.js') }}?v=2"></script>
 {% endif %}
 <script type="application/json" id="pd-summary-page-config">{"hist_editable_keys": {{ (pd_summary_hist_editable_keys | default([])) | tojson }}, "hist_restricted": {{ (pd_summary_hist_restricted | default(false)) | tojson }}, "csrf_token": {{ csrf_token | tojson }}}</script>
-<script src="{{ url_for('static', filename='js/power_demand/demand_summary_page_main.js') }}?v=6"></script>
+{% if summary_route_variant == 'coeff' %}
+<script src="{{ url_for('static', filename='js/power_demand/coefficient_period_selection.js') }}?v=11"></script>
+{% endif %}
+<script src="{{ url_for('static', filename='js/power_demand/demand_summary_page_main.js') }}?v=19"></script>
 {% if active_summary in ('oes', 'fo', 'ez') %}
 <script src="{{ url_for('static', filename='js/power_demand/demand_summary_cascade_common.js') }}"></script>
 {% endif %}

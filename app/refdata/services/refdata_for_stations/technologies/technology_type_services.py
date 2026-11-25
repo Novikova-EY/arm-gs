@@ -1,8 +1,9 @@
 """Сервисный модуль: Типы технологий."""
 
 from app.extensions import db
+from app.refdata.services.column_filters import filter_refdata_query, paginate_refdata
 from sqlalchemy import func as sa_func, text
-from sqlalchemy.orm import joinedload, selectinload
+from sqlalchemy.orm import selectinload
 from sqlalchemy.exc import IntegrityError
 import pandas as pd
 from io import BytesIO 
@@ -10,6 +11,7 @@ from config import SCHEMA_REFDATA
         
 # Модели
 from app.refdata.models.refdata_for_stations.technologies.technology_type_model import TechnologyType
+from app.refdata.models.refdata_for_stations.station.station_type_model import StationType
 
 # Сервисы
 from app.common.services.help_services import (
@@ -26,12 +28,56 @@ from app.common.services.tranzaction_services import (
 # Фильтрация по версиям
 from app.common.services.database_version_filter import (
     apply_version_filter,
+    filter_by_explicit_db_version,
+    get_current_db_version_id,
     set_db_version_on_create,
 )
 
 # Логирование
 from app.logs.services.logging_service import log_to_db
 from app.logs.services.field_names_ru import format_field_change, get_field_name_ru
+
+
+COLUMN_FILTER_FIELDS = ("display_order", "name", "station_types")
+
+
+def _coerce_station_type_ids(station_type_ids):
+    if station_type_ids in (None, ""):
+        return []
+    if isinstance(station_type_ids, (str, int)):
+        station_type_ids = [station_type_ids]
+    try:
+        ids = [int(value) for value in station_type_ids]
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Выбран некорректный тип станции.") from exc
+    return list(dict.fromkeys(ids))
+
+
+def _resolve_station_types(station_type_ids, version_id):
+    ids = _coerce_station_type_ids(station_type_ids)
+    if not ids:
+        return []
+
+    station_types = filter_by_explicit_db_version(
+        StationType.query,
+        StationType,
+        version_id,
+    ).filter(StationType.id.in_(ids)).all()
+    by_id = {station_type.id: station_type for station_type in station_types}
+    if len(by_id) != len(ids):
+        raise ValueError("Выбранный тип станции не найден в текущей версии БД.")
+    return [by_id[station_type_id] for station_type_id in ids]
+
+
+def _find_technology_type_name_duplicate(name, version_id, exclude_id=None):
+    query = filter_by_explicit_db_version(
+        TechnologyType.query,
+        TechnologyType,
+        version_id,
+    ).filter(TechnologyType.name == name)
+    if exclude_id is not None:
+        query = query.filter(TechnologyType.id != exclude_id)
+    return query.first()
 
 
 def technology_type_query(
@@ -49,7 +95,7 @@ def technology_type_query(
 
     # Базовый запрос
     query = TechnologyType.query.filter(TechnologyType.id.isnot(None), TechnologyType.id > 0)
-    query = apply_version_filter(query, TechnologyType)
+    query = apply_version_filter(query, TechnologyType).options(selectinload(TechnologyType.station_types))
 
     # Фильтрация
     if technology_type_filter:
@@ -94,7 +140,10 @@ def get_technology_type_list(
     )
 
     # Пагинация
-    return query.paginate(page=page, per_page=per_page, error_out=False)
+    return paginate_refdata(
+        query, COLUMN_FILTER_FIELDS,
+        page=page, per_page=per_page,
+    )
 
 
 @no_autoflush
@@ -119,6 +168,7 @@ def update_technology_type_service(data, user, _retried=False):
             technology_type_id = record.get("technology_type_id")
             name = (record.get("name") or "").strip()
             display_order = record.get("display_order")
+            station_type_ids = record.get("station_type_ids")
 
             if not name:
                 log_to_db(
@@ -139,13 +189,17 @@ def update_technology_type_service(data, user, _retried=False):
                     entity_id=technology_type_id)
                 raise ValueError(f"Запись с ID «{technology_type_id}» не найдена.")
 
-            # Проверка уникальности name (глобально – в БД UNIQUE на name без версии)
+            # Наименование уникально в пределах версии БД.
             if name != (obj.name or ""):
-                q = (TechnologyType.query
-                     .filter(TechnologyType.name == name,
-                             TechnologyType.id != technology_type_id))
-                if q.first():
+                if _find_technology_type_name_duplicate(
+                    name,
+                    obj.database_version_id,
+                    exclude_id=technology_type_id,
+                ):
                     raise ValueError(f"Запись с именем «{name}» уже существует.")
+
+            station_types = _resolve_station_types(station_type_ids, obj.database_version_id)
+            previous_station_types = list(obj.station_types)
 
             # Нормализация display_order (из формы может прийти строка или пустое значение)
             if display_order is not None and str(display_order).strip() != "":
@@ -160,8 +214,12 @@ def update_technology_type_service(data, user, _retried=False):
                 "technology_type_id": technology_type_id,
                 "name": name,
                 "display_order": display_order,
+                "station_types": station_types,
                 "obj": obj,
                 "prev_display_order": obj.display_order,
+                "prev_station_type_names": sorted(
+                    station_type.name for station_type in previous_station_types
+                ),
             })
 
         # Сначала сбрасываем порядок у строк, для которых он меняется, чтобы не ловить
@@ -179,6 +237,7 @@ def update_technology_type_service(data, user, _retried=False):
             display_order = item["display_order"]
             obj = item["obj"]
             prev_do = item["prev_display_order"]
+            station_types = item["station_types"]
 
             # Проверка уникальности display_order в рамках текущей версии БД (как в списке на экране)
             if display_order is not None:
@@ -208,6 +267,14 @@ def update_technology_type_service(data, user, _retried=False):
                 new_val = display_order if display_order is not None else "не указано"
                 changes.append(f"Порядок отображения: {old_val} → {new_val}")
                 obj.display_order = display_order
+
+            station_type_ids = {station_type.id for station_type in station_types}
+            previous_station_type_ids = {station_type.id for station_type in obj.station_types}
+            if station_type_ids != previous_station_type_ids:
+                previous_names = ", ".join(item["prev_station_type_names"]) or "не указано"
+                new_names = ", ".join(sorted(station_type.name for station_type in station_types)) or "не указано"
+                changes.append(f"Типы станций: {previous_names} → {new_names}")
+                obj.station_types = station_types
 
             # Если есть реальные изменения – лог и добавление в список
             if changes:
@@ -280,6 +347,7 @@ def add_technology_type_service(data, user):
             for record in data:
                 name = (record.get("name") or "").strip()
                 display_order = record.get("display_order")
+                station_type_ids = record.get("station_type_ids")
                 if not name:
                     log_to_db(
                         user, 
@@ -288,9 +356,16 @@ def add_technology_type_service(data, user):
                         entity_type="technology_type")
                     raise ValueError("Каждая запись должна содержать 'name'.")
 
-                dup = (TechnologyType.query
-                        .filter(TechnologyType.name == name)
-                        .with_for_update().first())
+                obj = TechnologyType(name=name, display_order=display_order)
+                set_db_version_on_create(obj)
+                obj.station_types = _resolve_station_types(
+                    station_type_ids,
+                    obj.database_version_id,
+                )
+                dup = _find_technology_type_name_duplicate(
+                    name,
+                    obj.database_version_id,
+                )
                 if dup:
                     raise ValueError(f"Запись с наименованием «{name}» уже существует.")
 
@@ -312,8 +387,6 @@ def add_technology_type_service(data, user):
                             f"Порядок «{display_order}» уже задан у записи «{other}» (id={dup_order.id})."
                         )
 
-                obj = TechnologyType(name=name, display_order=display_order)
-                set_db_version_on_create(obj)
                 db.session.add(obj)
                 db.session.flush()
 
@@ -451,6 +524,7 @@ def export_technology_type_service(
     )
 
     # Получение данных
+    query = filter_refdata_query(query, COLUMN_FILTER_FIELDS)
     items = query.all()
     log_to_db(
         user, 
@@ -465,6 +539,9 @@ def export_technology_type_service(
             "№": idx,
             "Порядок отображения": o.display_order if o.display_order is not None else "",
             "Наименование": _dash(o.name),
+            "Типы станций": ", ".join(
+                _dash(station_type.name) for station_type in o.station_types
+            ),
         })
 
     log_to_db(
@@ -505,15 +582,23 @@ def add_technology_type_all_versions_service(data, user):
         name = (record.get("name") or "").strip()
         if not name:
             raise ValueError("Каждая запись должна содержать 'name'.")
+        station_type_ids = _coerce_station_type_ids(record.get("station_type_ids"))
+        _resolve_station_types(station_type_ids, get_current_db_version_id())
         return {
             "name": name,
             "display_order": display_order,
+            "station_type_ids": station_type_ids,
         }
 
     def resolve_for_version(clean, version_id):
+        station_types = []
+        for station_type_id in clean["station_type_ids"]:
+            target_id = fk_id_for_version(StationType, station_type_id, version_id)
+            station_types.append(db.session.get(StationType, target_id))
         return {
             "name": clean["name"],
             "display_order": clean["display_order"],
+            "station_types": station_types,
         }
 
     return add_all_versions_records(
@@ -537,16 +622,27 @@ def update_technology_type_all_versions_service(data, user):
         name = (record.get("name") or "").strip()
         if not name:
             raise ValueError("Поле 'name' обязательно для заполнения.")
+        anchor = db.session.get(TechnologyType, technology_type_id)
+        if anchor is None:
+            raise ValueError(f"Запись с ID «{technology_type_id}» не найдена.")
+        station_type_ids = _coerce_station_type_ids(record.get("station_type_ids"))
+        _resolve_station_types(station_type_ids, anchor.database_version_id)
         return {
             "technology_type_id": technology_type_id,
             "name": name,
             "display_order": display_order,
+            "station_type_ids": station_type_ids,
         }
 
     def resolve_for_version(clean, version_id):
+        station_types = []
+        for station_type_id in clean["station_type_ids"]:
+            target_id = fk_id_for_version(StationType, station_type_id, version_id)
+            station_types.append(db.session.get(StationType, target_id))
         return {
             "name": clean["name"],
             "display_order": clean["display_order"],
+            "station_types": station_types,
         }
 
     return update_all_versions_records(
@@ -557,7 +653,7 @@ def update_technology_type_all_versions_service(data, user):
         pk_field="technology_type_id",
         normalize_record=normalize_record,
         resolve_for_version=resolve_for_version,
-        tracked_fields=['name', 'display_order'],
+        tracked_fields=['name', 'display_order', 'station_types'],
         unique_fields=['name', 'display_order'],
         temp_fields=['name'],
         clear_fields=['display_order']

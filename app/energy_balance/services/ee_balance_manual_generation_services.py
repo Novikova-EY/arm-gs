@@ -60,6 +60,8 @@ _OES_MANUAL_GENERATION_KEYS = frozenset({GENERATION_TES_KEY})
 
 _tables_ready = False
 URAL_WITHOUT_TYUMEN_SLUG = "ural-without-tyumen"
+SEVERO_ZAPAD_CENTER_SLUG = "severo-zapad-center"
+SEVERO_ZAPAD_SLUG = "severo-zapad"
 
 
 def _norm_label(raw: Any) -> str:
@@ -94,6 +96,31 @@ def _is_ural_tyumen_energy_system_sheet(sheet: dict[str, Any]) -> bool:
     )
 
 
+def _is_severo_zapad_sheet(sheet: dict[str, Any] | None) -> bool:
+    if not sheet:
+        return False
+    if sheet.get("severo_zapad_child") or str(
+        sheet.get("parent_slug") or ""
+    ).strip() == SEVERO_ZAPAD_SLUG:
+        return True
+    parent_slug = str(sheet.get("parent_slug") or "").strip()
+    parent = get_power_balance_sheet(parent_slug) if parent_slug else None
+    parent_name = _norm_label(
+        (parent or {}).get("sheet_name") or (parent or {}).get("title")
+    )
+    return "северо" in parent_name and "запад" in parent_name
+
+
+def _is_requested_tites_energy_unit_sheet(sheet: dict[str, Any] | None) -> bool:
+    if not sheet or sheet.get("group") != "eu":
+        return False
+    territory = sheet.get("territory") or {}
+    if territory.get("kind") != "eu":
+        return False
+    name = _norm_label(sheet.get("sheet_name") or territory.get("name"))
+    return ("чаун" in name and "билибин" in name) or "сахалин" in name
+
+
 def _is_manual_plan_generation_row_for_sheet(
     slug: Any, key: Any, label: Any = None, *, sheet: dict[str, Any] | None = None
 ) -> bool:
@@ -103,7 +130,7 @@ def _is_manual_plan_generation_row_for_sheet(
     if row_key not in _OES_MANUAL_GENERATION_KEYS:
         return False
     sheet_slug = str(slug or "").strip()
-    if sheet_slug == URAL_WITHOUT_TYUMEN_SLUG:
+    if sheet_slug in {URAL_WITHOUT_TYUMEN_SLUG, SEVERO_ZAPAD_CENTER_SLUG}:
         return True
     if sheet is None:
         sheet = get_power_balance_sheet(sheet_slug)
@@ -111,6 +138,8 @@ def _is_manual_plan_generation_row_for_sheet(
         sheet.get("group") == GROUP_OES
         or sheet.get("layout") == "oes_vostok"
         or _is_ural_tyumen_energy_system_sheet(sheet)
+        or _is_severo_zapad_sheet(sheet)
+        or _is_requested_tites_energy_unit_sheet(sheet)
     )
 
 

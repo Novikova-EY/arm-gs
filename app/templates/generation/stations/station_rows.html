@@ -4,7 +4,7 @@
     <td class="text-center" colspan="4" style="vertical-align: middle; font-weight: bold;">
         {{ station.regional_district.name }}
     </td>
-    <td class="text-center align-middle" colspan="5" style="vertical-align: middle; font-weight: bold;">
+    <td class="text-center align-middle" colspan="{{ 5 if _fuel_wo_eg else 6 }}" style="vertical-align: middle; font-weight: bold;">
         <a href="{{ url_for('station_bp.station_details', station_id=station.id, **request.args) }}" class="text-decoration-none">
             {{ station.name }}
         </a>
@@ -77,6 +77,12 @@
             <td class="rowspan-td" rowspan="{{ machine.total_rows }}" data-machine-base-rowspan="{{ machine.base_rows or 1 }}">
                 {{ machine.tes_types or '–' }}
             </td>
+
+            {% if not _fuel_wo_eg %}
+            <td class="rowspan-td" rowspan="{{ machine.total_rows }}" data-machine-base-rowspan="{{ machine.base_rows or 1 }}"{% if machine.station_ved_tes_mismatch %} style="color: #dc3545 !important;"{% endif %}>
+                {{ machine.station_ved_type or '–' }}
+            </td>
+            {% endif %}
 
             <td class="rowspan-td" rowspan="{{ machine.total_rows }}" data-machine-base-rowspan="{{ machine.base_rows or 1 }}">
                 {% if machine.tes_machine_type and machine.tes_machine_type.id != 0 %}
@@ -193,6 +199,8 @@
         </tr>
 
 
+    {% elif machine.pgu_components_only %}
+        {% include 'generation/stations/_pgu_components_only_rows.html' %}
     {% else %}
 
         <tr class="text-center machine-row{{ archived_row_class }}" style="vertical-align: middle;">
@@ -253,6 +261,12 @@
             <td class="rowspan-td" rowspan="{{ machine.total_rows }}" data-machine-base-rowspan="{{ machine.base_rows or 1 }}">
                 {{ machine.tes_types or '–' }}
             </td>
+
+            {% if not _fuel_wo_eg %}
+            <td class="rowspan-td" rowspan="{{ machine.total_rows }}" data-machine-base-rowspan="{{ machine.base_rows or 1 }}"{% if machine.station_ved_tes_mismatch %} style="color: #dc3545 !important;"{% endif %}>
+                {{ machine.station_ved_type or '–' }}
+            </td>
+            {% endif %}
 
             <td>
                 {% if machine.tes_machine_type and machine.tes_machine_type.id != 0 %}
@@ -391,6 +405,7 @@
         <!-- Вторая строка: p_ogr -->
         <tr class="text-center p-ogr-row machine-ogr-row{{ archived_row_class }}">
             <td colspan="{{ 5 if _fuel_wo_eg else 8 }}"></td>
+            <td></td>
             <td class="text-center align-middle" style="font-weight: bold;">Рогр</td>
             {% for year in range(start_year, end_year + 1) %}
                 {% set p_ogr_value = machine.powers_by_year.get(year, {}).get("p_ogr") %}
@@ -408,7 +423,7 @@
 
         <!-- Третья строка: p_rasp -->
         <tr class="text-center p-rasp-row machine-rasp-row{{ archived_row_class }}">
-            <td colspan="{{ 4 if _fuel_wo_eg else 7 }}"></td>
+            <td colspan="{{ 5 if _fuel_wo_eg else 8 }}"></td>
             <td></td>
             <td class="text-center align-middle" style="font-weight: bold;">Ррасп</td>
             {% for year in range(start_year, end_year + 1) %}

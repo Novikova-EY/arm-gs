@@ -1,6 +1,7 @@
 """Сервисный модуль: Виды топлива."""
 
 from app.extensions import db
+from app.refdata.services.column_filters import filter_refdata_query, paginate_refdata
 from sqlalchemy import or_, text
 from sqlalchemy.orm import joinedload, selectinload
 from sqlalchemy.exc import IntegrityError
@@ -10,6 +11,7 @@ from config import SCHEMA_REFDATA
 
 # Модели
 from app.refdata.models.fuels.fuel_type_model import FuelType
+from app.refdata.services.filter_values import parse_multi_filter
 
 # Сервисы
 from app.common.services.help_services import (
@@ -29,6 +31,9 @@ from app.logs.services.field_names_ru import format_field_change, get_field_name
 
 # Фильтрация по версиям
 from app.common.services.database_version_filter import apply_version_filter, set_db_version_on_create
+
+
+COLUMN_FILTER_FIELDS = ("display_order", "name", "nazvl")
 
 
 def _invalidate_fuel_type_caches() -> None:
@@ -77,9 +82,16 @@ def fuel_type_query(
     query = apply_version_filter(query, FuelType)
 
     # Фильтрация
-    if fuel_type_filter:
+    fuel_type_values = parse_multi_filter(fuel_type_filter)
+    if fuel_type_values is not None:
+        query = query.filter(FuelType.name.in_(fuel_type_values))
+    elif fuel_type_filter:
         query = query.filter(FuelType.name.ilike(f"%{fuel_type_filter}%"))
-    if nazvl_filter:
+
+    nazvl_values = parse_multi_filter(nazvl_filter)
+    if nazvl_values is not None:
+        query = query.filter(FuelType.nazvl.in_(nazvl_values))
+    elif nazvl_filter:
         query = query.filter(FuelType.nazvl.ilike(f"%{nazvl_filter}%"))
     # Сортировка
     if sort_by == "name":
@@ -126,7 +138,10 @@ def get_fuel_type_list(
     )
 
     # Пагинация
-    return query.paginate(page=page, per_page=per_page, error_out=False)
+    return paginate_refdata(
+        query, COLUMN_FILTER_FIELDS,
+        page=page, per_page=per_page,
+    )
 
 
 @no_autoflush
@@ -479,6 +494,7 @@ def export_fuel_type_service(
     )
 
     # Получение данных
+    query = filter_refdata_query(query, COLUMN_FILTER_FIELDS)
     items = query.all()
     log_to_db(user, "Получение данных завершено", f"Найдено записей: {len(items)}", entity_type="fuel_type")
 

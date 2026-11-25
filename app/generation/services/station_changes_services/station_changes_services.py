@@ -1,12 +1,11 @@
 from config import Config
 from app.extensions import db
-from sqlalchemy import and_, func, select, or_
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.orm import selectinload, joinedload
 
 # Модели
 from app.generation.models.station.station_model import Station
 from app.generation.models.machine.machine_model import Machine
-from app.generation.models.machine.machine_power_model import MachinePower
 from app.generation.models.machine.machine_fuel_model import MachineFuel
 from app.generation.models.machine.machine_tes_type_model import MachineTesType
 from app.refdata.models.energy_systems.regional_energy_system_model import RegionalEnergySystem
@@ -98,7 +97,8 @@ from app.common.services.get_services.gen_companies.gen_company_get_services imp
 from app.generation.services.station_services.groupped_services import (
     fetch_machines_with_rowspans,
     machine_year_then_number_sort_key,
-    )
+    sort_pgu_components_by_number,
+)
 from app.generation.services.station_changes_services.aggregation_station_changes_services.aggregation_services_energy_units import (
     aggregate_changes_by_energy_units,
     aggregate_changes_energy_units_by_station_types,
@@ -167,22 +167,364 @@ EVENT_TYPES = [
     ("change_power", "Изменение мощности"),
 ]
 
+_MACHINE_EVENT_YEAR_FIELDS = {
+    "commission": (
+        ("date_commission_fact", "date_joining_fact"),
+        ("date_exploitation_expected",),
+    ),
+    "decommission": (
+        ("date_decompressing_fact", "date_detatchment_fact"),
+        ("date_decompressing_expected",),
+    ),
+    "before_modernization": (
+        ("date_relabing_fact", "date_update_fact"),
+        ("date_modernization_power_change_expected",),
+    ),
+    "after_modernization": (
+        ("date_relabing_fact", "date_update_fact"),
+        ("date_modernization_power_change_expected",),
+    ),
+    "change_power": (
+        ("date_relabing_fact", "date_update_fact"),
+        ("date_modernization_power_change_expected",),
+    ),
+}
+
 
 def _normalize_year_feature_label(label) -> str:
     return str(label or "").strip().lower().replace(" ", "")
 
 
-def power_row_matches_changes_mode(power_row: dict, changes_mode: str, year_features: dict, current_year_split) -> bool:
-    """Фильтр строк powers_by_year для режима fact|plan (changes_mode).
+def _station_changes_current_year(year_features=None):
+    features = (get_year_feature_dict() or {}) if year_features is None else year_features
+    for year, label in (features or {}).items():
+        if _normalize_year_feature_label(label) == "текущий(оценка)":
+            try:
+                return int(year)
+            except (TypeError, ValueError):
+                continue
+    return get_current_year()
 
-    - fact: годы с признаком «факт» + bucket=fact у текущего (оценка) года
-    - plan: годы с признаком «план» + bucket≠fact у текущего (оценка) года
-    """
+
+def _station_changes_total_years(start_year, end_year, changes_mode, year_features, current_year=None):
+    """Return years included in the total column for the selected mode and range."""
+    try:
+        first_year = int(start_year)
+        last_year = int(end_year)
+    except (TypeError, ValueError):
+        return []
+
+    if str(changes_mode or "plan").strip().lower() == "fact":
+        total_years = [
+            year
+            for year in range(first_year, last_year + 1)
+            if _normalize_year_feature_label((year_features or {}).get(year, "")).startswith("факт")
+        ]
+        try:
+            current_year = int(current_year)
+        except (TypeError, ValueError):
+            current_year = None
+        if current_year is not None and first_year <= current_year <= last_year:
+            total_years.append(current_year)
+        return sorted(set(total_years))
+
+    return [
+        year
+        for year in range(first_year, last_year + 1)
+        if str((year_features or {}).get(year, "")).strip().lower() == "план"
+    ]
+
+
+def _station_changes_display_years(start_year, end_year, changes_mode, year_features, current_year):
+    """Return table years, limiting fact mode to the current and previous five years."""
+    try:
+        first_year = int(start_year)
+        last_year = int(end_year)
+    except (TypeError, ValueError):
+        return []
+
+    is_plan_mode = str(changes_mode or "plan").strip().lower() == "plan"
+    if current_year is not None:
+        try:
+            current_year = int(current_year)
+        except (TypeError, ValueError):
+            current_year = None
+
+    if is_plan_mode and current_year is not None:
+        first_year = max(first_year, current_year)
+    elif not is_plan_mode and current_year is not None:
+        first_year = max(first_year, current_year - 5)
+        last_year = min(last_year, current_year)
+
+    return [
+        year
+        for year in range(first_year, last_year + 1)
+        if not (
+            is_plan_mode
+            and _normalize_year_feature_label((year_features or {}).get(year, "")) == "факт"
+        )
+    ]
+
+
+def _machine_event_years(machine, event: str) -> tuple[set[int], set[int]]:
+    """Вернуть фактические и ожидаемые годы события из полей карточки агрегата."""
+    fields = _MACHINE_EVENT_YEAR_FIELDS.get(event)
+    if fields is None:
+        return set(), set()
+
+    fact_fields, expected_fields = fields
+    fact_years = set()
+    for field in fact_fields:
+        value = getattr(machine, field, None)
+        year_parser = getattr(machine, "_fact_display_years", None)
+        if value and callable(year_parser):
+            fact_years.update(year_parser(value))
+
+    expected_years = set()
+    for field in expected_fields:
+        try:
+            expected_years.add(int(getattr(machine, field, None)))
+        except (TypeError, ValueError):
+            continue
+    return fact_years, expected_years
+
+
+def _machine_event_year_mode(machine, power_row: dict) -> str | None:
+    """Определить режим события только по фактическим/ожидаемым датам карточки."""
+    try:
+        year = int(power_row.get("year"))
+    except (TypeError, ValueError):
+        return None
+
+    event = power_row.get("event")
+    fact_years, expected_years = _machine_event_years(machine, event)
+    if year in fact_years:
+        return "fact"
+    if year in expected_years:
+        return "plan"
+    return None
+
+
+def _machine_general_event_year_pattern(start_year: int, end_year: int) -> str:
+    calendar_years = "|".join(str(year) for year in range(start_year, end_year + 1))
+    shifted_years = "|".join(str(year) for year in range(start_year + 1, end_year + 2))
+    return (
+        rf"(?<!\d)(?!01[./-]01[./-])\d{{1,2}}[./-]\d{{1,2}}[./-](?:{calendar_years})"
+        rf"|(?:{calendar_years})-(?!01-01)\d{{2}}-\d{{2}}"
+        rf"|(?:01[.-]01[.-](?:{shifted_years})|(?:{shifted_years})-01-01|01/01/(?:{shifted_years}))"
+        rf"|(?:^\s*|[;,]\s*)(?:{shifted_years})(?=\s*(?:[;,]|$))"
+    )
+
+
+def _machine_general_event_year_filter(start_year: int, end_year: int):
+    """SQL filter for event dates in the aggregate card general section."""
+    integer_fields = (
+        "date_exploitation_expected",
+        "date_decompressing_expected",
+        "date_modernization_power_change_expected",
+    )
+    date_fields = (
+        "date_commission_fact",
+        "date_joining_fact",
+        "date_decompressing_fact",
+        "date_detatchment_fact",
+        "date_relabing_fact",
+        "date_update_fact",
+    )
+    clauses = [
+        getattr(Machine, field).between(start_year, end_year)
+        for field in integer_fields
+    ]
+
+    fact_date_pattern = _machine_general_event_year_pattern(start_year, end_year)
+    clauses.extend(
+        getattr(Machine, field).op("~")(fact_date_pattern)
+        for field in date_fields
+    )
+    return or_(*clauses)
+
+
+def _group_modernization_rows_for_display(power_rows: list[dict]) -> list[dict]:
+    """Свернуть строки модернизации по типу события, сохранив значения по годам."""
+    modernization_events = {"before_modernization", "after_modernization", "change_power"}
+    grouped_rows = []
+    groups_by_key = {}
+
+    for row in power_rows or []:
+        if not isinstance(row, dict) or row.get("event") not in modernization_events:
+            grouped_rows.append(row)
+            continue
+
+        key = (
+            row.get("event"),
+            row.get("pgu_part_id"),
+            row.get("display_machine_name"),
+            row.get("display_machine_number"),
+        )
+        grouped_row = groups_by_key.get(key)
+        if grouped_row is None:
+            grouped_row = dict(row)
+            grouped_row["values_by_year"] = {}
+            grouped_row["current_year_bucket_by_year"] = {}
+            groups_by_key[key] = grouped_row
+            grouped_rows.append(grouped_row)
+
+        try:
+            year = int(row.get("year"))
+        except (TypeError, ValueError):
+            continue
+        grouped_row["values_by_year"][year] = row.get("p_ust")
+        grouped_row["current_year_bucket_by_year"][year] = row.get("current_year_bucket")
+
+    return grouped_rows
+
+
+def _annotate_event_type_cells(machine, power_rows: list[dict]) -> None:
+    """Give each PGU component its own outcome cell and keep other rows machine-scoped."""
+    part_outcomes = {
+        part.id: getattr(part, "relabing_outcome", None)
+        for part in getattr(machine, "pgu_submachines", None) or []
+    }
+    index = 0
+    while index < len(power_rows):
+        row = power_rows[index]
+        part_id = row.get("pgu_part_id") if isinstance(row, dict) else None
+        group_key = ("pgu", part_id) if part_id is not None else ("machine",)
+        end = index + 1
+        while end < len(power_rows):
+            next_row = power_rows[end]
+            next_part_id = next_row.get("pgu_part_id") if isinstance(next_row, dict) else None
+            next_key = ("pgu", next_part_id) if next_part_id is not None else ("machine",)
+            if next_key != group_key:
+                break
+            end += 1
+
+        row["event_type_rowspan"] = end - index
+        row["event_type_value"] = (
+            part_outcomes.get(part_id)
+            if part_id is not None
+            else machine.relabing_outcome
+        )
+        for continuation in power_rows[index + 1:end]:
+            continuation["event_type_rowspan"] = 0
+
+        index = end
+
+
+def _build_machine_relabing_outcome_filter(machine_cls, pgu_cls, values, database_version_id):
+    """Filter parent machines by their value or a matching PGU component value."""
+    if not values:
+        return None
+
+    selected = {str(value).strip() for value in values if value is not None}
+    if not selected:
+        return None
+    specifics = {value for value in selected if value}
+    machine_table = machine_cls.__table__
+    pgu_table = pgu_cls.__table__
+    parent_outcome = machine_table.c.relabing_outcome
+    child_outcome = pgu_table.c.relabing_outcome
+
+    parent_parts = []
+    if specifics:
+        parent_parts.append(parent_outcome.in_(specifics))
+    if "" in selected:
+        parent_parts.append(
+            or_(
+                parent_outcome.is_(None),
+                func.trim(parent_outcome) == "",
+            )
+        )
+    parent_filter = or_(*parent_parts)
+
+    child_parts = []
+    if specifics:
+        child_parts.append(child_outcome.in_(specifics))
+    if "" in selected:
+        child_parts.append(
+            or_(
+                child_outcome.is_(None),
+                func.trim(child_outcome) == "",
+            )
+        )
+    child_filter = or_(*child_parts)
+
+    pgu_version_filter = (
+        pgu_table.c.database_version_id == database_version_id
+        if database_version_id is not None
+        else pgu_table.c.database_version_id.is_(None)
+    )
+    matching_child = exists(
+        select(pgu_table.c.id).where(
+            pgu_table.c.id_parent_machine == machine_table.c.id,
+            child_filter,
+            pgu_version_filter,
+        )
+    )
+    has_current_version_child = exists(
+        select(pgu_table.c.id).where(
+            pgu_table.c.id_parent_machine == machine_table.c.id,
+            pgu_version_filter,
+        )
+    )
+    return or_(matching_child, and_(~has_current_version_child, parent_filter))
+
+
+def _changes_column_years(
+    power_rows: list[dict], commission_year_fallback=None
+) -> dict[str, list[int]]:
+    """Годы событий с резервным годом ввода из карточки агрегата."""
+    years = {
+        "commission": set(),
+        "decommission": set(),
+        "modernization": set(),
+    }
+    modernization_events = {"before_modernization", "after_modernization", "change_power"}
+
+    for row in power_rows or []:
+        if not isinstance(row, dict):
+            continue
+        event = row.get("event")
+        column = (
+            "commission" if event == "commission"
+            else "decommission" if event == "decommission"
+            else "modernization" if event in modernization_events
+            else None
+        )
+        if column is None:
+            continue
+        try:
+            years[column].add(int(row.get("year")))
+        except (TypeError, ValueError):
+            continue
+
+    if not years["commission"] and commission_year_fallback is not None:
+        try:
+            years["commission"].add(int(commission_year_fallback))
+        except (TypeError, ValueError):
+            pass
+
+    return {column: sorted(column_years) for column, column_years in years.items()}
+
+
+def power_row_matches_changes_mode(
+    power_row: dict,
+    changes_mode: str,
+    year_features: dict,
+    current_year_split,
+    machine=None,
+) -> bool:
+    """Фильтрует события по их фактическим/ожидаемым датам, затем по типу года."""
     if not isinstance(power_row, dict):
         return False
     mode = str(changes_mode or "plan").strip().lower()
     if mode not in ("fact", "plan"):
         mode = "plan"
+
+    if machine is not None and power_row.get("event") in _MACHINE_EVENT_YEAR_FIELDS:
+        event_mode = _machine_event_year_mode(machine, power_row)
+        return event_mode is not None and mode == event_mode
+
     year = power_row.get("year")
     bucket = str(power_row.get("current_year_bucket") or "").strip().lower()
     feat = _normalize_year_feature_label((year_features or {}).get(year, ""))
@@ -222,8 +564,6 @@ def get_station_changes_list(
 
     start_year = start_year or get_filter_start_year()
     end_year = end_year or get_filter_end_year()
-    year_range = set(range(start_year, end_year + 1))
-    current_year = get_current_year()
     current_db_version_id = get_current_db_version_id()
 
     # 1. Общие фильтры по агрегатам
@@ -258,60 +598,32 @@ def get_station_changes_list(
         build_date_exploitation_filter,
         build_date_decompressing_filter,
         build_date_modernization_filter,
+        build_relabing_outcome_filter,
     )
     for build_fn in (
         build_date_commission_filter,
         build_date_exploitation_filter,
         build_date_decompressing_filter,
         build_date_modernization_filter,
+        build_relabing_outcome_filter,
     ):
         cond = build_fn(Machine, filters)
         if cond is not None:
             base_machine_filters.append(cond)
 
-    # 2. Агрегаты по вводу/выводу
-    query_input_output = db.session.query(
+    # 2. Отбор агрегатов только по датам из общего блока карточки.
+    # Таблица мощностей по годам используется ниже для значений, но не определяет
+    # наличие события и его год.
+    machine_query = db.session.query(
         Machine.id.label("id"),
         Machine.id_station.label("id_station")
     ).filter(
         *base_machine_filters,
-        or_(
-            and_(
-                Machine.date_exploitation >= start_year,
-                Machine.date_exploitation <= end_year
-            ),
-            and_(
-                Machine.date_decompressing_expected >= start_year,
-                Machine.date_decompressing_expected <= end_year
-            )
-        )
+        _machine_general_event_year_filter(start_year, end_year),
     )
-    query_input_output = filter_by_explicit_db_version(query_input_output, Machine, current_db_version_id)
+    machine_query = filter_by_explicit_db_version(machine_query, Machine, current_db_version_id)
 
-    # 3. Агрегаты по изменению мощности
-    subq_query = (
-        db.session.query(MachinePower.id_machine)
-        .filter(MachinePower.year_number.in_(year_range))
-    )
-    subq_query = filter_by_explicit_db_version(subq_query, MachinePower, current_db_version_id)
-    subq = (
-        subq_query
-        .group_by(MachinePower.id_machine)
-        .having(func.count(func.distinct(MachinePower.p_ust)) > 1)
-        .subquery()
-    )
-
-    query_power_change = db.session.query(
-        Machine.id.label("id"),
-        Machine.id_station.label("id_station")
-    ).filter(
-        *base_machine_filters,
-        Machine.id.in_(select(subq))
-    )
-    query_power_change = filter_by_explicit_db_version(query_power_change, Machine, current_db_version_id)
-
-    # 4. Объединение запросов
-    machine_query = query_input_output.union_all(query_power_change)
+    # 3. Список выбранных агрегатов
     machine_subquery = machine_query.subquery()
 
     # 5. Получение station_ids
@@ -523,6 +835,7 @@ def get_station_changes_list_data(
         end_year=end_year,
         rounding_digits=rounding_digits,
         event_type_filter=filters.get("event_type_filter"),
+        relabing_outcome_filter=filters.get("relabing_outcome_filter"),
         tes_type_filter=filters.get("tes_type_filter"),
         tes_machine_type_filter=filters.get("tes_machine_type_filter"),
         fuel_type_filter=filters.get("fuel_type_filter"),
@@ -583,6 +896,8 @@ def get_station_changes_list_data(
     except Exception:
         current_year_split = None
 
+    current_year_marker = current_year_split
+
     # Режим факт/план: changes_mode=fact|plan (по умолчанию plan)
     try:
         changes_mode = str(filters.get("changes_mode") or "plan").strip().lower()
@@ -595,32 +910,44 @@ def get_station_changes_list_data(
             filtered = [
                 p for p in rows
                 if power_row_matches_changes_mode(
-                    p, changes_mode, year_features_for_mode, split_for_mode
+                    p, changes_mode, year_features_for_mode, split_for_mode, machine=m
                 )
             ]
             m.powers_by_year = filtered
             m.total_rows = len(filtered)
             m.event_types = set(p.get("event") for p in filtered if isinstance(p, dict) and p.get("event"))
+            m.changes_column_years = _changes_column_years(
+                filtered, commission_year_fallback=getattr(m, "date_commission_year", None)
+            )
+            m.powers_by_year_display = _group_modernization_rows_for_display(filtered)
+            _annotate_event_type_cells(m, m.powers_by_year_display)
+            m.total_rows = len(m.powers_by_year_display)
         # В однорежимном виде не дублируем колонку факт/план
         current_year_split = None
     except Exception:
         pass
 
-    # 3.1. Итоги по отображаемому периоду (только годы с признаком "план")
+    # 3.1. Итоги по выбранному периоду: фактический режим суммирует годы с признаком "факт" и текущий год,
+    # плановый – только годы с признаком "план".
     try:
         from decimal import Decimal
         year_features = get_year_feature_dict() or {}
-        plan_years_set = {
-            y
-            for y in range(int(start_year or 0), int(end_year or -1) + 1)
-            if str(year_features.get(y, "")).strip().lower() == "план"
-        }
+        is_fact_mode = str(filters.get("changes_mode") or "plan").strip().lower() == "fact"
+        total_years_set = set(
+            _station_changes_total_years(
+                start_year,
+                end_year,
+                filters.get("changes_mode"),
+                year_features,
+                current_year=_station_changes_current_year(year_features) or date.today().year,
+            )
+        )
 
-        if plan_years_set:
+        if total_years_set:
             for m in all_machines:
                 rows = getattr(m, "powers_by_year", None) or []
-                has_plan_rows = any((p.get("year") in plan_years_set) for p in rows if isinstance(p, dict))
-                if not has_plan_rows:
+                has_period_rows = any((p.get("year") in total_years_set) for p in rows if isinstance(p, dict))
+                if not has_period_rows:
                     setattr(m, "plan_period_sum", None)
                     setattr(m, "plan_period_sum_by_event", {})
                     continue
@@ -629,10 +956,10 @@ def get_station_changes_list_data(
                 for p in rows:
                     if not isinstance(p, dict):
                         continue
-                    if p.get("year") not in plan_years_set:
+                    if p.get("year") not in total_years_set:
                         continue
                     # Факт текущего года не входит в плановые итоги периода
-                    if str(p.get("current_year_bucket") or "").strip().lower() == "fact":
+                    if not is_fact_mode and str(p.get("current_year_bucket") or "").strip().lower() == "fact":
                         continue
                     v = p.get("p_ust")
                     if v is None:
@@ -775,6 +1102,7 @@ def get_station_changes_list_data(
         "page": page,
         "per_page": per_page,
         "current_year_split": current_year_split,
+        "current_year_marker": current_year_marker,
         "should_show_parent_totals": parent_totals_flags,
         }
     
@@ -905,9 +1233,9 @@ def load_all_machines_with_changes(
     tes_type_filter: list[int] | None = None,
     tes_machine_type_filter: list[int] | None = None,
     fuel_type_filter: list[int] | None = None,
+    relabing_outcome_filter: list[str] | None = None,
 ) -> list[Machine]:
     from app.generation.models.pgu_machine.pgu_machine_model import PGUMachine
-
     current_db_version_id = get_current_db_version_id()
     machines_query = Machine.query.options(
         joinedload(Machine.machine_station).joinedload(Station.regional_district),
@@ -941,8 +1269,16 @@ def load_all_machines_with_changes(
                 MachineFuel.fuel.has(Fuel.id_fuel_type.in_(fuel_type_filter))
             )
         )
+    outcome_filter = _build_machine_relabing_outcome_filter(
+        Machine, PGUMachine, relabing_outcome_filter, current_db_version_id
+    )
+    if outcome_filter is not None:
+        machines_query = machines_query.filter(outcome_filter)
 
     machines = machines_query.all()
+    selected_outcomes = {
+        str(value).strip() for value in relabing_outcome_filter or [] if value is not None
+    }
 
     # Фильтруем связанные данные по версии БД после загрузки
     # (selectinload загружает все связанные записи, нужно отфильтровать вручную)
@@ -987,7 +1323,15 @@ def load_all_machines_with_changes(
                         or (current_db_version_id is None and getattr(pp, "database_version_id", None) is None)
                     ]
                 parts.append(part)
-            m.pgu_submachines = parts
+            m.pgu_submachines = sort_pgu_components_by_number(parts)
+
+        if relabing_outcome_filter and m.pgu_submachines:
+            m.pgu_submachines = [
+                part
+                for part in m.pgu_submachines
+                if str(getattr(part, "relabing_outcome", None) or "").strip()
+                in selected_outcomes
+            ]
 
     # Назначаем данные по годам
     for m in machines:
@@ -1075,11 +1419,17 @@ def apply_all_rowspans_for_station(machines: list[Machine]):
     )
 
 
+def _decimal_power_value(p_ust_val):
+    from decimal import Decimal
+
+    return Decimal(str(p_ust_val if p_ust_val is not None else 0))
+
+
 def _round_power_value(p_ust_val, rounding_digits):
     """Округление p_ust для событий изменений мощности (Decimal, без float-шума)."""
     from decimal import Decimal, ROUND_HALF_UP, localcontext
 
-    value = Decimal(str(p_ust_val if p_ust_val is not None else 0))
+    value = _decimal_power_value(p_ust_val)
     if rounding_digits == 0:
         # «Не округлять»: убираем артефакты float, оставляем до 3 знаков (QA по итогам ОЭС/субъектов).
         with localcontext() as ctx:
@@ -1506,13 +1856,17 @@ def assign_machine_powers_changes_by_year(machine, start_year, end_year, roundin
     # Собираем мощности по годам в словарь (на случай дублей по году берем последнюю)
     # rounding_digits: 0 = не округлять (с ограничением float-шума), -1 = целое, >0 = знаков
     year_to_power: dict[int, Decimal] = {}
+    exact_year_to_power: dict[int, Decimal] = {}
     for mp in machine.machine_powers:
         y = getattr(mp, "year_number", None)
         if y is None:
             continue
         if y < start_year - 1 or y > end_year + 1:
             continue
-        year_to_power[int(y)] = _round_power_value(getattr(mp, "p_ust", 0), rounding_digits)
+        year = int(y)
+        raw_power = _decimal_power_value(getattr(mp, "p_ust", 0))
+        exact_year_to_power[year] = raw_power
+        year_to_power[year] = _round_power_value(raw_power, rounding_digits)
 
     if not year_to_power:
         return
@@ -1521,8 +1875,13 @@ def assign_machine_powers_changes_by_year(machine, start_year, end_year, roundin
         # Для шаблонов/JSON оставляем Decimal; сравнение уже точное.
         return value
 
-    # 1) Изменение мощности (before/after/delta) – событие относится к году Y,
-    # где значение изменилось относительно предыдущего года (Y-1).
+    # Год события модернизации берем из общего блока карточки, а значения до/после
+    # – из таблицы мощностей по годам.
+    modernization_fact_years, modernization_expected_years = _machine_event_years(
+        machine, "change_power"
+    )
+    modernization_years = modernization_fact_years | modernization_expected_years
+
     # Для ПГУ: если есть части – показываем только изменившиеся части, не весь ПГУ.
     pgu_parts = list(getattr(machine, "pgu_submachines", None) or [])
 
@@ -1532,10 +1891,12 @@ def assign_machine_powers_changes_by_year(machine, start_year, end_year, roundin
             y = getattr(pp, "year_number", None)
             if y is None or y < start_year - 1 or y > end_year + 1:
                 continue
-            out[int(y)] = _round_power_value(getattr(pp, "p_ust", 0), rounding_digits)
+            out[int(y)] = _decimal_power_value(getattr(pp, "p_ust", 0))
         return out
 
     for year in range(start_year, end_year + 1):
+        if year not in modernization_years:
+            continue
         if year not in year_to_power or (year - 1) not in year_to_power:
             continue
         prev_value = year_to_power[year - 1]
@@ -1543,14 +1904,20 @@ def assign_machine_powers_changes_by_year(machine, start_year, end_year, roundin
         if value != prev_value and prev_value > 0 and value > 0:
             part_change_rows = []
             for part in pgu_parts:
-                part_map = _part_year_powers(part)
+                exact_part_map = _part_year_powers(part)
+                part_map = {
+                    part_year: _round_power_value(power, rounding_digits)
+                    for part_year, power in exact_part_map.items()
+                }
                 if year not in part_map or (year - 1) not in part_map:
                     continue
                 p_prev = part_map[year - 1]
                 p_val = part_map[year]
                 if p_val == p_prev or not (p_prev > 0 and p_val > 0):
                     continue
-                p_delta = p_val - p_prev
+                p_delta = _round_power_value(
+                    exact_part_map[year] - exact_part_map[year - 1], rounding_digits
+                )
                 part_name = getattr(part, "machine_name", None) or machine.machine_name
                 part_number = getattr(part, "machine_number", None)
                 part_change_rows.extend([
@@ -1585,7 +1952,9 @@ def assign_machine_powers_changes_by_year(machine, start_year, end_year, roundin
                 machine.powers_by_year.extend(part_change_rows)
                 machine.total_rows += len(part_change_rows)
             else:
-                delta = value - prev_value
+                delta = _round_power_value(
+                    exact_year_to_power[year] - exact_year_to_power[year - 1], rounding_digits
+                )
                 machine.event_types.update({"before_modernization", "after_modernization", "change_power"})
                 machine.powers_by_year.extend([
                     {"year": year, "p_ust": _as_display_number(prev_value), "event": "before_modernization"},
@@ -1594,9 +1963,14 @@ def assign_machine_powers_changes_by_year(machine, start_year, end_year, roundin
                 ])
                 machine.total_rows += 3
 
-    # 2) Вывод из эксплуатации – фиксируем год (Y), где мощность стала 0,
-    # а в предыдущем году (Y-1) была > 0.
+    # 2) Год вывода из эксплуатации берем из общего блока карточки.
+    decommission_fact_years, decommission_expected_years = _machine_event_years(
+        machine, "decommission"
+    )
+    decommission_years = decommission_fact_years | decommission_expected_years
     for year in range(start_year, end_year + 1):
+        if year not in decommission_years:
+            continue
         if year not in year_to_power or (year - 1) not in year_to_power:
             continue
         prev_value = year_to_power[year - 1]
@@ -1610,19 +1984,24 @@ def assign_machine_powers_changes_by_year(machine, start_year, end_year, roundin
             })
             machine.total_rows += 1
 
-    # 3) Ввод мощности – фиксируем ТОЛЬКО фактический год первого положительного значения,
-    # но добавляем его лишь если он попадает в [start_year; end_year] (без "перетекания").
-    positive_years = sorted([y for y, v in year_to_power.items() if v > 0])
-    if positive_years:
-        commission_year = positive_years[0]
-        if start_year <= commission_year <= end_year:
-            machine.event_types.add("commission")
-            machine.powers_by_year.append({
-                "year": commission_year,
-                "p_ust": _as_display_number(year_to_power[commission_year]),
-                "event": "commission",
-            })
-            machine.total_rows += 1
+    # 3) Год ввода мощности берем только из фактической/ожидаемой даты карточки.
+    commission_fact_years, commission_expected_years = _machine_event_years(
+        machine, "commission"
+    )
+    commission_years = commission_fact_years | commission_expected_years
+    for commission_year in sorted(commission_years):
+        if not (start_year <= commission_year <= end_year):
+            continue
+        commission_power = year_to_power.get(commission_year)
+        if commission_power is None or commission_power <= 0:
+            continue
+        machine.event_types.add("commission")
+        machine.powers_by_year.append({
+            "year": commission_year,
+            "p_ust": _as_display_number(commission_power),
+            "event": "commission",
+        })
+        machine.total_rows += 1
 
     if not machine.powers_by_year:
         machine.total_rows = 0
@@ -2634,19 +3013,27 @@ def get_station_list_template_context(form, data, rounding_digits, filters, show
     # Для новой структуры верхний уровень уже отсортирован в сервисе.
     sorted_energy_system_type_ids = list(stations_grouped.keys()) if stations_grouped else []
 
-    # Годы с признаком "план" в отображаемом периоде (для итого-колонки)
-    try:
-        _sy = int(filters.get("start_year") or 0)
-        _ey = int(filters.get("end_year") or -1)
-        plan_years = [
-            y for y in range(_sy, _ey + 1)
-            if str(year_features.get(y, "")).strip().lower() == "план"
-        ]
-    except Exception:
-        plan_years = []
-
-    plan_period_start = plan_years[0] if plan_years else None
-    plan_period_end = plan_years[-1] if plan_years else None
+    # Фактические итоги суммируются по годам с признаком "факт" и текущему году;
+    # плановые – только по годам с признаком "план".
+    is_fact_mode = str(filters.get("changes_mode") or "plan").strip().lower() == "fact"
+    from datetime import date
+    current_year = _station_changes_current_year(year_features) or date.today().year
+    total_years = _station_changes_total_years(
+        filters.get("start_year"),
+        filters.get("end_year"),
+        filters.get("changes_mode"),
+        year_features,
+        current_year=current_year,
+    )
+    plan_period_start = filters.get("start_year") if is_fact_mode else (total_years[0] if total_years else None)
+    plan_period_end = filters.get("end_year") if is_fact_mode else (total_years[-1] if total_years else None)
+    display_years = _station_changes_display_years(
+        filters.get("start_year"),
+        filters.get("end_year"),
+        filters.get("changes_mode"),
+        year_features,
+        current_year,
+    )
 
     context = {
         "form": form,
@@ -2663,7 +3050,8 @@ def get_station_list_template_context(form, data, rounding_digits, filters, show
         "per_page": str(data.get("per_page")).lower() if data.get("per_page") is not None else "none",
         "start_year": filters.get("start_year"),
         "end_year": filters.get("end_year"),
-        "plan_years": plan_years,
+        "display_years": display_years,
+        "total_years": total_years,
         "plan_period_start": plan_period_start,
         "plan_period_end": plan_period_end,
         "rounding_digits": rounding_digits,
@@ -2725,6 +3113,7 @@ def get_station_list_template_context(form, data, rounding_digits, filters, show
         "station_fuel_type_filter": filters.get("station_fuel_type_filter"),
         "year_features": year_features,
         "current_year_split": data.get("current_year_split"),
+        "current_year_marker": data.get("current_year_marker"),
         "machine_tes_types_map": machine_tes_types_map,
         "energy_unit_names": energy_unit_names,
         "energy_unit_names_dp": energy_unit_names_dp,

@@ -68,6 +68,7 @@
     <section class="home-outline__section" aria-label="Нормативно-справочная информация">
         <h2 class="home-outline__section-title">Нормативно-справочная информация</h2>
         <div class="home-outline__tiles">
+            {{ home_tile(url_for('rational_structure_module_bp.technical_characteristics_hub'), 'Технические характеристики энергооборудования', 'bi-gear-wide-connected') }}
             {{ home_tile(url_for('refdata_bp.refdata'), 'Справочники', 'bi-book') }}
             {{ home_tile(url_for('start.output_documents_transfer'), 'Передача данных для выходных документов', 'bi-file-earmark-arrow-up') }}
         </div>

@@ -10,6 +10,30 @@
     min-width: 100%;
 }
 
+#station-total-powers-panel .station-total-powers-table {
+    width: 100%;
+    table-layout: fixed;
+}
+#station-total-powers-panel .station-total-powers-table th:first-child,
+#station-total-powers-panel .station-total-powers-table td:first-child {
+    width: 300px !important;
+    min-width: 300px;
+    max-width: 300px;
+}
+#station-total-powers-panel .station-total-powers-table thead th.machines-year-th-with-feature {
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+}
+#station-total-powers-panel .station-total-powers-table input {
+    width: 100%;
+    min-width: 0;
+}
+#station-total-powers-panel .station-total-power-label {
+    font-size: 1.25rem;
+    font-weight: 700;
+}
+
 .ves-ses-plan-calc-cell .ves-ses-plan-calc-input {
     background-color: #fff8e1;
 }
@@ -835,6 +859,14 @@
                                 Ррасп
                             </label>
 
+                            <button id="toggleStationTotalPowersBtn"
+                                    class="btn btn-outline-success text-nowrap"
+                                    type="button"
+                                    aria-expanded="false"
+                                    aria-controls="station-total-powers-panel">
+                                Задать суммарные значения мощностей
+                            </button>
+
                             <!-- Подсветка -->
                             <button id="highlightChangesBtn"
                                     class="btn btn-outline-secondary text-dark"
@@ -921,6 +953,57 @@
                 </table>
             </div>
         </div>
+        <div id="station-total-powers-panel" class="mt-3" hidden>
+            {% for power_field, power_title, power_summary_title in [
+                ('p_ust', 'Установленная мощность (p_ust)', 'Суммарная установленная мощность, МВт'),
+                ('p_ogr', 'Ограничение мощности (p_ogr)', 'Суммарная мощность ограничения, МВт'),
+                ('p_rasp', 'Располагаемая мощность (p_rasp)', 'Суммарная располагаемая мощность, МВт'),
+            ] %}
+            <div class="table-responsive mb-3">
+                <table class="table table-sm table-bordered table-striped machines-table station-total-powers-table" data-auto-export-excel="off">
+                    <thead class="table-success">
+                        <tr>
+                            <th class="align-middle"></th>
+                            {% for year in range(start_year, end_year + 1) %}
+                            <th class="text-center align-middle{% if year_features and year_features.get(year) %} machines-year-th-with-feature{% endif %}">
+                                {{ year }}
+                                {% if year_features and year_features.get(year) %}
+                                <div class="machines-year-feature-caption">{{ year_features.get(year) }}</div>
+                                {% endif %}
+                            </th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <th class="align-middle station-total-power-label">{{ power_summary_title }}</th>
+                            {% for year in range(start_year, end_year + 1) %}
+                            {% set total_value = station.powers_by_year.get(year, {}).get(power_field, 0) %}
+                            {% set total_display = total_value | format_decimal(rounding_digits) %}
+                            {% set has_station_total_source = power_field in station.station_total_power_sources_by_year.get(year, []) %}
+                            <td class="text-center align-middle">
+                                {% if can_edit %}
+                                <input type="hidden" name="station_total_{{ power_field }}_{{ year }}_orig" value="{% if has_station_total_source %}{{ total_display }}{% endif %}" form="stationUnifiedSaveForm">
+                                <input type="text"
+                                       name="station_total_{{ power_field }}_{{ year }}"
+                                       value="{% if has_station_total_source %}{{ total_display }}{% endif %}"
+                                       placeholder="{{ total_display }}"
+                                       class="form-control form-control-sm text-center"
+                                       inputmode="decimal"
+                                       autocomplete="off"
+                                       form="stationUnifiedSaveForm"
+                                       aria-label="{{ power_title }}, {{ year }} год, МВт">
+                                {% else %}
+                                {{ total_display }}
+                                {% endif %}
+                            </td>
+                            {% endfor %}
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            {% endfor %}
+        </div>
                 </div>
             </div>
         </div>
@@ -928,12 +1011,14 @@
         <style>
             #station-energy-generation-table td.is-save-success,
             #station-owner-energy-generation-table td.is-save-success,
-            #station-snee-energy-consumption-table td.is-save-success {
+            #station-snee-energy-consumption-table td.is-save-success,
+            .hydro-forecast-table td.is-save-success {
                 box-shadow: inset 0 0 0 2px var(--bs-success);
             }
             #station-energy-generation-table td.is-save-error,
             #station-owner-energy-generation-table td.is-save-error,
-            #station-snee-energy-consumption-table td.is-save-error {
+            #station-snee-energy-consumption-table td.is-save-error,
+            .hydro-forecast-table td.is-save-error {
                 box-shadow: inset 0 0 0 2px var(--bs-danger);
             }
             #station-snee-efficiency-control.is-save-success {
@@ -953,6 +1038,46 @@
                 box-shadow: 0 0 0 .15rem rgba(var(--bs-danger-rgb), .2);
             }
         </style>
+        {% if is_tes_station and not station.is_generation_only %}
+        <div class="container-fluid mt-4">
+            <div class="row g-3">
+                <div class="col-12">
+                    <h3 class="mb-3 ms-3">Основной вид топлива электростанции</h3>
+                    <div class="table-responsive">
+                        <table class="table table-hover table-striped table-bordered align-middle mb-0 w-100" id="station-main-fuel-table" data-auto-export-excel="off">
+                            <thead class="table-success">
+                                <tr class="text-center align-middle">
+                                    <th class="align-middle" style="min-width: 260px;"></th>
+                                    {% for year in range(start_year, end_year + 1) %}
+                                    <th class="text-center align-middle{% if year_features and year_features.get(year) %} machines-year-th-with-feature{% endif %}"{% if not (year_features and year_features.get(year)) %} style="min-width: 4.5rem;"{% endif %}>
+                                        {{ year }}
+                                        {% if year_features and year_features.get(year) %}
+                                            <div class="machines-year-feature-caption">{{ year_features.get(year) }}</div>
+                                        {% endif %}
+                                    </th>
+                                    {% endfor %}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <th class="align-middle">Основной вид топлива</th>
+                                    {% for year in range(start_year, end_year + 1) %}
+                                    <td class="text-center align-middle">{{ station_main_fuel_by_year.get(year) or '–' }}</td>
+                                    {% endfor %}
+                                </tr>
+                                <tr>
+                                    <th class="align-middle">Подвид основного топлива</th>
+                                    {% for year in range(start_year, end_year + 1) %}
+                                    <td class="text-center align-middle">{{ station_extra_fuel_by_year.get(year) or '–' }}</td>
+                                    {% endfor %}
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
         <!-- Выработка электроэнергии; для ГАЭС – в одной форме с блоком «Потребление на заряд», кнопки внизу -->
         <div class="container-fluid mt-4">
             <div class="row g-3">
@@ -993,6 +1118,7 @@
                         {{ form_machines.hidden_tag() }}
                         <input type="hidden" name="station_details_unified_save" value="1">
                         <input type="hidden" name="station_gaes_combined_energy_submit" value="1">
+                        {% if can_edit %}<input type="hidden" name="station_total_powers_submit" value="1">{% endif %}
                         {% if station.version is defined %}
                         <input type="hidden" name="version" value="{{ station.version }}">
                         {% endif %}
@@ -1002,6 +1128,7 @@
                         {{ form_machines.hidden_tag() }}
                         <input type="hidden" name="station_details_unified_save" value="1">
                         <input type="hidden" name="station_energy_generation_submit" value="1">
+                        {% if can_edit %}<input type="hidden" name="station_total_powers_submit" value="1">{% endif %}
                         {% if station.version is defined %}
                         <input type="hidden" name="version" value="{{ station.version }}">
                         {% endif %}
@@ -1026,7 +1153,9 @@
                                 </tbody>
                             </table>
                         </div>
-                        {% if not station.is_generation_only and (is_ges_station or is_gaes_station) and hydro_forecast %}
+                        {% if not station.is_generation_only and is_ges_station and hydro_forecast %}
+                        {% include 'generation/prospective_places/_hydro_energy_forecast_ges_tables.html' %}
+                        {% elif not station.is_generation_only and is_gaes_station and hydro_forecast %}
                         {% include 'generation/prospective_places/_hydro_energy_forecast_table.html' %}
                         {% endif %}
                         {% if is_snee_station and not station.is_generation_only %}
@@ -1136,6 +1265,11 @@
                         if (ownerTable && typeof window.initProspectivePlaceForecastRowPaste === 'function') {
                             window.initProspectivePlaceForecastRowPaste(ownerTable);
                         }
+                        document.querySelectorAll('.hydro-forecast-table').forEach(function (hydroTable) {
+                            if (typeof window.initProspectivePlaceForecastRowPaste === 'function') {
+                                window.initProspectivePlaceForecastRowPaste(hydroTable);
+                            }
+                        });
                         var saveUrl = {{ url_for('station_bp.station_details_energy_value', station_id=station.id, start_year=start_year, end_year=end_year)|tojson }};
                         var saveRequests = new WeakMap();
                         var csrfInput = document.querySelector('#stationUnifiedSaveForm input[name="csrf_token"]');
@@ -1203,6 +1337,10 @@
                                 // Значение план-ячейки приходит в ответе уже округленным.
                                 var roundingSelect = document.getElementById('rounding_digits_gen');
                                 payload.rounding = roundingSelect ? roundingSelect.value : '';
+                            } else if (payload.kind === 'hydro_forecast') {
+                                payload.scenario = input.getAttribute('data-scenario');
+                                payload.month = input.getAttribute('data-month');
+                                payload.hydro_field = input.getAttribute('data-hydro-field');
                             }
                             fetch(saveUrl, {
                                 method: 'PATCH',
@@ -1414,6 +1552,18 @@
             });
             obs.observe(tbody, { childList: true, subtree: true });
         }
+    })();
+</script>
+
+<script>
+    (function() {
+        const button = document.getElementById('toggleStationTotalPowersBtn');
+        const panel = document.getElementById('station-total-powers-panel');
+        if (!button || !panel) return;
+        button.addEventListener('click', function() {
+            panel.hidden = !panel.hidden;
+            button.setAttribute('aria-expanded', String(!panel.hidden));
+        });
     })();
 </script>
 

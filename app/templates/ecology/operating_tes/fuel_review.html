@@ -51,7 +51,6 @@
 </div>
 <template id="fuel-review-filter-template">
   <div class="fuel-review-filter-menu p-2 bg-body border rounded shadow" role="dialog" aria-modal="false" hidden>
-    <div class="fw-semibold mb-2" data-filter-title></div>
     <input type="search" class="form-control form-control-sm mb-2" placeholder="Поиск…" aria-label="Поиск значений">
     <label class="d-flex align-items-center gap-2 mb-2"><input type="checkbox" data-filter-all> Выбрать все</label>
     <div class="fuel-review-filter-values d-flex flex-column gap-1"></div>
@@ -62,5 +61,5 @@
     </div>
   </div>
 </template>
-<script src="{{ url_for('static', filename='js/ecology/fuel_review_filters.js') }}?v=1"></script>
+<script src="{{ url_for('static', filename='js/ecology/fuel_review_filters.js') }}?v=2"></script>
 {% endblock %}

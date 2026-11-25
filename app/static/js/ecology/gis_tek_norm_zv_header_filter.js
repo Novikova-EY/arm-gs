@@ -181,15 +181,8 @@
 
         var hint = document.createElement("div");
         hint.className = "norm-zv-filter-hint flex-shrink-0 pb-1";
-        var hintTitle = document.createElement("div");
-        hintTitle.className = "fw-semibold";
-        hintTitle.textContent =
-            "Слагаемые столбца «" +
-            (selectEl.getAttribute("data-placeholder") || "Нормируемые ЗВ") +
-            "»";
         var hintCount = document.createElement("div");
         hintCount.className = "text-muted";
-        hint.appendChild(hintTitle);
         hint.appendChild(hintCount);
 
         var list = document.createElement("div");

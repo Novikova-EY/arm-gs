@@ -127,7 +127,11 @@ def data_revision():
 @login_required
 def refresh_data():
     invalidate_power_demand_display_caches()
-    response = jsonify(ok=True, revision=_revision())
+    response = jsonify(
+        ok=True,
+        revision=_revision(),
+        **capture_history("demand"),
+    )
     response.headers["Cache-Control"] = "no-store, private"
     return response
 

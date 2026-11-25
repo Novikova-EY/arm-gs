@@ -2083,25 +2083,21 @@ def _graph_point_db_years_from_fd_ved_map(
     ved_id: int,
     ei_year_by_ved: dict[tuple[int, str, int], Decimal | None],
 ) -> frozenset[int]:
-    excluded_keys = getattr(ei_year_by_ved, "excluded_years", frozenset())
     return frozenset(
         year
-        for (v_id, row_kind, year), value in ei_year_by_ved.items()
+        for v_id, row_kind, year in ei_year_by_ved
         if v_id == ved_id
         and row_kind == ROW_KIND_GRAPH_POINT
-        and (value is not None or (ved_id, year) in excluded_keys)
     )
 
 
 def _graph_point_db_years_from_kind_year_map(
     values_by_kind_year: dict[tuple[str, int], Decimal | None],
 ) -> frozenset[int]:
-    excluded_years = getattr(values_by_kind_year, "excluded_years", frozenset())
     return frozenset(
         year
-        for (row_kind, year), value in values_by_kind_year.items()
+        for row_kind, year in values_by_kind_year
         if row_kind == ROW_KIND_GRAPH_POINT
-        and (value is not None or year in excluded_years)
     )
 
 
@@ -4413,8 +4409,10 @@ def build_electrical_intensity_page_context(
     ved_filter_ids: frozenset[int],
     population_filter_selected: bool = False,
     has_active_filters: bool,
+    version_id: int | None = None,
 ) -> dict[str, Any]:
-    version_id = get_current_version()
+    if version_id is None:
+        version_id = get_current_version()
     current_year = _ei_current_year_number()
     all_ved_types = _refdata_ved_types_for_version(version_id)
     refdata_ved_ids = frozenset(int(v.id) for v in all_ved_types)
@@ -5678,17 +5676,23 @@ def save_electrical_intensity_from_post(form_data: Any) -> tuple[int, int]:
             and dec is None
             and (orig_dec is not None or gp_had_display)
         )
-        delete_graph_point = (
+        # Сохраненная пустая точка блокирует повторное автозаполнение формулой.
+        clear_graph_point = (
             rk == ROW_KIND_GRAPH_POINT
             and not is_population_cell
             and dec is None
             and not graph_point_excluded
         )
-        if delete_graph_point:
-            if existing_row is None:
-                continue
-        elif (
+        if (
+            clear_graph_point
+            and existing_row is None
+            and orig_dec is None
+            and not gp_had_display
+        ):
+            continue
+        if (
             not clear_population_graph_point
+            and not (clear_graph_point and existing_row is None)
             and not (graph_point_excluded and existing_row is None)
             and graph_point_excluded == old_graph_point_excluded
             and is_same_decimal(to_decimal(old_val), to_decimal(dec))
@@ -5698,13 +5702,7 @@ def save_electrical_intensity_from_post(form_data: Any) -> tuple[int, int]:
             skipped += 1
             continue
 
-        if delete_graph_point:
-            db.session.delete(existing_row)
-            if kind == "rf":
-                rf_year_cache.pop((rk, year_n), None)
-            else:
-                fd_year_cache.pop((fd_id, ved_id, rk, year_n), None)
-        elif kind == "rf":
+        if kind == "rf":
             row = _resolve_rf_year_row(
                 rf_year_cache, version_id, rk, year_n, user
             )
@@ -5717,11 +5715,10 @@ def save_electrical_intensity_from_post(form_data: Any) -> tuple[int, int]:
                 fd_year_cache, version_id, fd_id, ved_id, rk, year_n, user
             )
 
-        if not delete_graph_point:
-            row.parameter_value = dec
-            row.modified_by = user
-            if rk == ROW_KIND_GRAPH_POINT and not is_population_cell:
-                row.is_excluded_from_calculation = graph_point_excluded
+        row.parameter_value = dec
+        row.modified_by = user
+        if rk == ROW_KIND_GRAPH_POINT and not is_population_cell:
+            row.is_excluded_from_calculation = graph_point_excluded
         terr_key = (kind, fd_id, ved_id)
         if terr_key not in territory_cache:
             parts = [_territory_label_for_log(kind, fd_id)]

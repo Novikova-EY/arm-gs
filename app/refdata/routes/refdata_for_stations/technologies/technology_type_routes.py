@@ -29,6 +29,7 @@ from app.refdata.services.refdata_for_stations.technologies.technology_type_serv
 )
 
 # Логирование
+from app.common.services.get_services.stations.station_type_get_services import get_station_type_list_full
 from app.logs.services.logging_service import log_to_db
 
 
@@ -45,6 +46,7 @@ def technology_type_list():
     
     # Создание формы
     form = TechnologyTypeFilterForm()
+    station_types = get_station_type_list_full() if getattr(current_user, "has_admin", False) else []
 
     # Получение параметров запроса
     page                = request.args.get("page", 1, type=int)
@@ -95,7 +97,7 @@ def technology_type_list():
             display_orders_padded = (display_orders + [""] * n)[:n]  # дополняем пустыми до n
             names_padded = (list(technology_type_names) + [""] * n)[:n]
             technology_type_data = []
-            # Порядок полей в строке таблицы: id → порядок отображения → наименование
+            # Порядок полей в строке таблицы: id → порядок отображения → наименование → типы станций
             for technology_type_id, display_order, technology_type_name in zip(
                 technology_type_ids, display_orders_padded, names_padded
             ):
@@ -105,10 +107,14 @@ def technology_type_list():
                     do_val = int(display_order) if display_order and str(display_order).strip() else None
                 except (TypeError, ValueError):
                     do_val = None
+                selected_station_type_ids = request.form.getlist(
+                    f"station_type_ids[{technology_type_id}][]"
+                )
                 technology_type_data.append({
                     "technology_type_id": int(technology_type_id) if technology_type_id else None,
                     "name": technology_type_name.strip(),
                     "display_order": do_val,
+                    "station_type_ids": selected_station_type_ids,
                 })
             
             if not technology_type_data:
@@ -170,7 +176,8 @@ def technology_type_list():
         technology_type_filter=technology_type_filter,
         sort_by=sort_by,
         sort_dir=sort_dir,
-        per_page=per_page
+        per_page=per_page,
+        station_types=station_types,
     )
 
 
@@ -187,6 +194,10 @@ def add_technology_type():
 
     # Создание формы
     form = AddTechnologyTypeForm()
+    station_types = get_station_type_list_full()
+    form.station_type_ids.choices = [
+        (station_type.id, station_type.name) for station_type in station_types
+    ]
 
     # Сохранение текущих фильтров и параметров отображения
     page                = request.args.get("page", 1, type=int)
@@ -210,6 +221,7 @@ def add_technology_type():
                 sort_by=sort_by,
                 sort_dir=sort_dir,
                 technology_type_filter=technology_type_filter,
+                station_types=station_types,
             )
         
         try:
@@ -217,6 +229,7 @@ def add_technology_type():
             payload = [{
                 "name": (form.name.data or "").strip(),
                 "display_order": display_order,
+                "station_type_ids": form.station_type_ids.data or [],
             }]
 
             # Добавление новой записи через сервис
@@ -269,6 +282,7 @@ def add_technology_type():
         sort_dir=sort_dir,
         form=form,
         technology_type_filter=technology_type_filter,
+        station_types=station_types,
     )
 
 

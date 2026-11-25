@@ -1,6 +1,7 @@
 """Сервисный модуль: зарубежные страны, имеющие общие границы с РФ."""
 
 from app.extensions import db
+from app.refdata.services.column_filters import filter_refdata_query, paginate_refdata
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 import pandas as pd
@@ -21,6 +22,9 @@ from app.logs.services.logging_service import log_to_db
 from app.logs.services.field_names_ru import format_field_change
 
 from app.common.services.database_version_filter import apply_version_filter, set_db_version_on_create
+
+
+COLUMN_FILTER_FIELDS = ("display_order", "name")
 
 
 def foreign_border_country_query(
@@ -83,7 +87,10 @@ def get_foreign_border_country_list(
         sort_by=sort_by,
         sort_dir=sort_dir,
     )
-    return query.paginate(page=page, per_page=per_page, error_out=False)
+    return paginate_refdata(
+        query, COLUMN_FILTER_FIELDS,
+        page=page, per_page=per_page,
+    )
 
 
 @no_autoflush
@@ -408,6 +415,7 @@ def export_foreign_border_country_service(
         sort_dir=sort_dir,
     )
 
+    query = filter_refdata_query(query, COLUMN_FILTER_FIELDS)
     items = query.all()
     log_to_db(
         user,

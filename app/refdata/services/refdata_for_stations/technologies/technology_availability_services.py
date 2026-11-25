@@ -1,6 +1,7 @@
 """Сервисный модуль: Доступность технологий."""
 
 from app.extensions import db
+from app.refdata.services.column_filters import filter_refdata_query, paginate_refdata
 from sqlalchemy import func as sa_func, text
 from sqlalchemy.orm import joinedload, selectinload
 from sqlalchemy.exc import IntegrityError
@@ -32,6 +33,9 @@ from app.common.services.database_version_filter import (
 # Логирование
 from app.logs.services.logging_service import log_to_db
 from app.logs.services.field_names_ru import format_field_change, get_field_name_ru
+
+
+COLUMN_FILTER_FIELDS = ("name",)
 
 
 def technology_availability_query(
@@ -83,7 +87,10 @@ def get_technology_availability_list(
     )
 
     # Пагинация
-    return query.paginate(page=page, per_page=per_page, error_out=False)
+    return paginate_refdata(
+        query, COLUMN_FILTER_FIELDS,
+        page=page, per_page=per_page,
+    )
 
 
 @no_autoflush
@@ -352,6 +359,7 @@ def export_technology_availability_service(
     )
 
     # Получение данных
+    query = filter_refdata_query(query, COLUMN_FILTER_FIELDS)
     items = query.all()
     log_to_db(
         user, 

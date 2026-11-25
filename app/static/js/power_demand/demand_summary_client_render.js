@@ -78,7 +78,7 @@
     }
 
     /** После отсечения строк «Сводной таблицы» / prefix пересчитать rowspan блоков сущностей. */
-    function prepareRowsForClientRender(rows) {
+    function prepareRowsForClientRender(rows, cfg) {
         var result = [];
         var i = 0;
         while (i < rows.length) {
@@ -104,6 +104,20 @@
                 continue;
             }
             var noteSource = null;
+            var visibleCoeffKRows = 0;
+            if (isCoeffRoute(cfg) && coeffKColumnsVisibleInDom()) {
+                visible.forEach(function (r) {
+                    var pk = r.parameter_key || "";
+                    if (
+                        shouldBuildCoeffKRow(r) &&
+                        pk !== "peak_datetime" &&
+                        pk !== "avg_temp" &&
+                        computeRowClasses(r, cfg).indexOf("summary-row-hidden") < 0
+                    ) {
+                        visibleCoeffKRows += 1;
+                    }
+                });
+            }
             for (var bi = 0; bi < block.length; bi++) {
                 if (block[bi].show_entity_note_cell) {
                     noteSource = block[bi];
@@ -114,6 +128,7 @@
                 var copy = Object.assign({}, r);
                 copy.show_entity_cell = idx === 0;
                 copy.entity_rowspan = visible.length;
+                copy.entity_rowspan_with_k = visible.length + visibleCoeffKRows;
                 if (idx === 0 && noteSource) {
                     copy.show_entity_note_cell = true;
                     if (noteSource.entity_note_text !== undefined) {
@@ -473,7 +488,7 @@
 
     function coeffPlanHideYear(row, year, yearIsPlan, cfg, displayValue) {
         var pk = row.parameter_key || "";
-        if (!yearIsPlan[String(year)] || pk === "max_power") {
+        if (!yearIsPlan[String(year)] || pk === "max_power" || pk.indexOf("combined_on_") === 0) {
             return false;
         }
         var manualRange = coeffManualVisibleYearRange();
@@ -512,7 +527,7 @@
             row.demand_model_name === "UnionEnergySystemDemandParameter" &&
             (pk === "calculated_max_power_mw" ||
                 pk === "calculated_combined_on_ees_mw") &&
-            (inReport || isMedium);
+            (inReport || isMedium || !!yearIsPlan[String(year)]);
         var uesCombinedEesMediumOnly =
             isMedium &&
             row.demand_model_name === "UnionEnergySystemDemandParameter" &&
@@ -521,7 +536,7 @@
             row.demand_model_name === "FederalDistrictDemandParameter" &&
             (pk === "calculated_max_power_mw" ||
                 pk === "calculated_combined_on_cz_mw") &&
-            (inReport || isMedium);
+            (inReport || isMedium || !!yearIsPlan[String(year)]);
         var fdCombinedCzMediumOnly =
             isMedium &&
             row.demand_model_name === "FederalDistrictDemandParameter" &&
@@ -530,7 +545,7 @@
             row.demand_model_name === "EnergyZoneDemandParameter" &&
             (pk === "calculated_max_power_mw" ||
                 pk === "calculated_combined_on_ees_mw") &&
-            (inReport || isMedium);
+            (inReport || isMedium || !!yearIsPlan[String(year)]);
         var ezCombinedEesMediumOnly =
             isMedium &&
             row.demand_model_name === "EnergyZoneDemandParameter" &&
@@ -615,7 +630,7 @@
     }
 
     function canEditCell(row, cfg) {
-        if (row.pd_pd_chi_row || row.pd_pd_ee_row) {
+        if (row.pd_pd_chi_row || row.pd_pd_ee_row || row.pd_pd_verify_for_row) {
             return false;
         }
         var pk = row.parameter_key || "";
@@ -980,7 +995,8 @@
         var uesReadonlyCoeffDisplay =
             coeff && isCoeffResSumCalcMaxRow(row);
 
-        if (canEditCell(row, cfg) && !pvYearOutOfRange) {
+        var planCombined = coeff && yearIsPlan[String(year)] && pk.indexOf("combined_on_") === 0;
+        if (canEditCell(row, cfg) && !pvYearOutOfRange && !planCombined) {
             var yv = value !== "–" ? value : "";
             if (pk === "peak_datetime") {
                 var ta = document.createElement("textarea");
@@ -1086,6 +1102,16 @@
         return td;
     }
 
+    function appendCoeffSourceCells(tr, extraClass, placeholder) {
+        ["medium", "long"].forEach(function (period) {
+            var td = document.createElement("td");
+            td.className = "summary-coeff-mixin-cell summary-coeff-source-cell " + extraClass;
+            td.setAttribute("data-coeff-source-period", period);
+            td.textContent = placeholder;
+            tr.appendChild(td);
+        });
+    }
+
     function appendCoeffMixinEmptyCells(tr, row) {
         var pk = row.parameter_key || "";
         var mixinUi =
@@ -1103,10 +1129,7 @@
             manual.className =
                 "summary-coeff-mixin-cell summary-coeff-mixin-empty summary-coeff-manual-cell";
             tr.appendChild(manual);
-            var source = document.createElement("td");
-            source.className =
-                "summary-coeff-mixin-cell summary-coeff-mixin-empty summary-coeff-source-cell";
-            tr.appendChild(source);
+            appendCoeffSourceCells(tr, "summary-coeff-mixin-empty", "");
             return;
         }
         // peak_datetime / cz totals – заглушки «–»
@@ -1116,14 +1139,12 @@
             "summary-coeff-gs5-cell",
             "summary-coeff-sample-cell",
             "summary-coeff-manual-cell",
-            "summary-coeff-source-cell",
         ];
         classes.forEach(function (cls) {
             var td = document.createElement("td");
             td.className = "text-center summary-coeff-mixin-cell " + cls;
             if (
-                cls === "summary-coeff-manual-cell" ||
-                cls === "summary-coeff-source-cell"
+                cls === "summary-coeff-manual-cell"
             ) {
                 var span = document.createElement("span");
                 span.className = "text-muted";
@@ -1134,6 +1155,7 @@
             }
             tr.appendChild(td);
         });
+        appendCoeffSourceCells(tr, "text-center text-muted", "–");
     }
 
     function buildCoeffKRowTr(row, cfg, years, yearIsPlan) {
@@ -1243,40 +1265,15 @@
             );
             manTd.appendChild(manInp);
             tr.appendChild(manTd);
-            var srcTd = document.createElement("td");
-            srcTd.className =
-                "text-center summary-coeff-mixin-cell summary-coeff-source-cell pd-summary-control-cell";
-            var sel = document.createElement("select");
-            sel.className = "form-select form-select-sm pd-coeff-source-select";
-            sel.setAttribute(
-                "aria-label",
-                (row.entity_label || "") +
-                    " – " +
-                    (row.parameter_label || "") +
-                    ", используемый коэффициент совмещения"
-            );
-            [
-                ["gs5", "СиПР (5 лет)", true],
-                ["sample", "период", false],
-                ["manual", "ручной ввод", false],
-            ].forEach(function (opt) {
-                var o = document.createElement("option");
-                o.value = opt[0];
-                o.textContent = opt[1];
-                if (opt[2]) {
-                    o.selected = true;
-                }
-                sel.appendChild(o);
-            });
-            srcTd.appendChild(sel);
-            tr.appendChild(srcTd);
+            appendCoeffSourceCells(tr, "text-center pd-summary-control-cell", "");
         } else {
-            for (var mi = 0; mi < 6; mi++) {
+            for (var mi = 0; mi < 5; mi++) {
                 var dash = document.createElement("td");
                 dash.className = "text-center summary-coeff-mixin-cell";
                 dash.textContent = "–";
                 tr.appendChild(dash);
             }
+            appendCoeffSourceCells(tr, "text-center text-muted", "–");
         }
 
         var kValues = row.year_k_values || [];
@@ -1306,7 +1303,40 @@
                 tr.appendChild(td);
                 return;
             }
-            if (isCoeffResSumCalcMaxRow(row)) {
+            var stored = (row.year_coeff_k_stored || [])[ix];
+            if (stored != null && stored !== "" && stored !== "–") {
+                td.setAttribute("data-pd-medium-k-override", "1");
+            }
+            if (yearIsPlan[String(year)] && canEditCell(row, cfg) &&
+                pk.indexOf("combined_on_") === 0 && !summaryYearOutOfRange(row, year)) {
+                var kInput = document.createElement("input");
+                kInput.type = "text";
+                kInput.inputMode = "decimal";
+                kInput.autocomplete = "off";
+                kInput.className = "form-control form-control-lg text-center pd-coeff-medium-k-input";
+                kInput.value = kDisp === "–" ? "" : kDisp;
+                kInput.setAttribute("data-initial", kInput.value);
+                kInput.setAttribute("data-pd-period-managed", "1");
+                kInput.setAttribute("data-db-coefficient", stored == null || stored === "–" ? "" : String(stored));
+                kInput.setAttribute("data-coeff-origin", JSON.stringify((row.year_coeff_k_origins || [])[ix] || null));
+                kInput.setAttribute("data-summary-year", String(year));
+                kInput.setAttribute("data-slice", String(year));
+                kInput.setAttribute("data-model", row.demand_model_name);
+                kInput.setAttribute("data-parameter-key", "coeff_k_" + pk);
+                setDataAttr(kInput, "data-parent-fk", row.parent_fk_column);
+                setDataAttr(kInput, "data-parent-id", row.parent_id);
+                var rowIds = row.year_row_ids || [];
+                setDataAttr(kInput, "data-row-id", rowIds[ix]);
+                if (stored != null && stored !== "" && stored !== "–") {
+                    kInput.setAttribute("data-pd-medium-k-override", "1");
+                }
+                if (kTt) {
+                    kInput.setAttribute("title", kTt);
+                }
+                kInput.setAttribute("aria-label", (row.entity_label || "") + " – k, " + year + " год");
+                td.classList.add("pd-summary-control-cell");
+                td.appendChild(kInput);
+            } else if (isCoeffResSumCalcMaxRow(row)) {
                 var kRo = document.createElement("input");
                 kRo.type = "text";
                 kRo.readOnly = true;
@@ -1414,7 +1444,7 @@
         if (isCoeffRoute(cfg)) {
             td.setAttribute(
                 "data-entity-rowspan-with-k",
-                String((row.entity_rowspan || 1) * 2)
+                String(row.entity_rowspan_with_k || row.entity_rowspan || 1)
             );
         }
         var div = document.createElement("div");
@@ -1443,7 +1473,7 @@
         if (isCoeffRoute(cfg)) {
             td.setAttribute(
                 "data-original-note-rowspan-with-k",
-                String((row.entity_rowspan || 1) * 2)
+                String(row.entity_rowspan_with_k || row.entity_rowspan || 1)
             );
         }
         var wrap = document.createElement("div");
@@ -1620,7 +1650,7 @@
         if (row.pd_pd_aggregation_level_row && SUMMARY_SCOPES[cfg.active_summary || ""]) {
             var aggHeaderTd = document.createElement("td");
             aggHeaderTd.colSpan = isCoeffRoute(cfg)
-                ? 9 + years.length + (showPerimeterCol ? 1 : 0)
+                ? 10 + years.length + (showPerimeterCol ? 1 : 0)
                 : pdSummaryAggregationLevelColspan(years.length);
             aggHeaderTd.setAttribute("data-pd-aggregation-header-cell", "1");
             aggHeaderTd.className =
@@ -1635,7 +1665,7 @@
         if (row.pd_pd_aggregation_level_full_row) {
             var aggTd = document.createElement("td");
             var nCols = isCoeffRoute(cfg)
-                ? 9 + years.length + (showPerimeterCol ? 1 : 0)
+                ? 10 + years.length + (showPerimeterCol ? 1 : 0)
                 : (showHistCol ? 3 : 2) +
                   years.length +
                   1 +
@@ -1650,7 +1680,10 @@
             return tr;
         }
 
-        var entityRs = row.entity_rowspan || 1;
+        var entityRs =
+            isCoeffRoute(cfg) && row.entity_rowspan_with_k != null
+                ? row.entity_rowspan_with_k
+                : row.entity_rowspan || 1;
         if (row.show_entity_cell) {
             if (showPerimeterCol && !row.pd_pd_aggregation_level_row) {
                 tr.appendChild(buildPerimeterVariantCell(row, cfg, entityRs));
@@ -2202,7 +2235,7 @@
         var names = (segmentNames || []).slice();
         var scope = (shellConfig && shellConfig.scope) || "";
         if (
-            scope === "oes" &&
+            (scope === "oes" || scope === "fo") &&
             (names.indexOf("chi") >= 0 || names.indexOf("ee") >= 0) &&
             names.indexOf("nt_extra") < 0
         ) {
@@ -3082,7 +3115,7 @@
         var years = payload.years || [];
         var yearIsPlan = payload.year_is_plan || {};
         var rows = payload.summary_rows || [];
-        rows = prepareRowsForClientRender(rows);
+        rows = prepareRowsForClientRender(rows, cfg);
         var showPerimeterCol = !!cfg.show_perimeter_variant_column;
         var showHistCol = cfg.show_hist_col !== false;
 
@@ -3310,7 +3343,9 @@
             } else {
                 pdSummaryRefreshEntityLayout();
             }
-        } else {
+        } else if (
+            typeof window.__pdPdSummaryReapplyRowVisibility !== "function"
+        ) {
             pdSummaryRefreshEntityLayout();
         }
         if (typeof window.pdSummarySyncAggregationLevelColspans === "function") {
@@ -3341,7 +3376,9 @@
             } else {
                 pdSummaryRefreshEntityLayout();
             }
-        } else {
+        } else if (
+            typeof window.__pdPdSummaryReapplyRowVisibility !== "function"
+        ) {
             pdSummaryRefreshEntityLayout();
         }
         if (typeof window.pdSummarySyncAggregationLevelColspans === "function") {
@@ -3350,10 +3387,27 @@
         document.dispatchEvent(new CustomEvent("pd-summary-rows-rendered"));
     }
 
-    var RENDER_ROWS_CHUNK_SIZE = 256;
+    var RENDER_ROWS_CHUNK_SIZE = 16;
     var lastRenderedSummaryPayload = null;
+    var resolveFirstSummaryChunkReady;
+    var firstSummaryChunkReady = false;
+    window.__pdSummaryFirstChunkReady = new Promise(function (resolve) {
+        resolveFirstSummaryChunkReady = resolve;
+    });
+
+    function markFirstSummaryChunkReady(payload) {
+        if (firstSummaryChunkReady) {
+            return;
+        }
+        firstSummaryChunkReady = true;
+        resolveFirstSummaryChunkReady(payload || null);
+        document.dispatchEvent(new CustomEvent("pd-summary-first-chunk-rendered"));
+    }
 
     function renderSummaryTableBody(payload) {
+        if (window.pdCoeffPeriods && !window.pdCoeffPeriods.confirmDiscard()) {
+            return Promise.reject(new Error("Подбор коэффициентов не завершен. Таблица не обновлена."));
+        }
         var tbody =
             document.getElementById("powerDemandSummaryTbody") ||
             document.querySelector("#powerDemandSummaryTable tbody");
@@ -3366,12 +3420,11 @@
         var rows = payload.summary_rows || [];
         var showPerimeterCol = !!cfg.show_perimeter_variant_column;
         var showHistCol = cfg.show_hist_col !== false;
-
         if (!rows.length) {
             var emptyTr = document.createElement("tr");
             var emptyTd = document.createElement("td");
             emptyTd.colSpan = isCoeffRoute(cfg)
-                ? 9 + years.length + (showPerimeterCol ? 1 : 0)
+                ? 10 + years.length + (showPerimeterCol ? 1 : 0)
                 : (showHistCol ? 3 : 2) +
                   years.length +
                   1 +
@@ -3381,10 +3434,11 @@
             emptyTr.appendChild(emptyTd);
             tbody.replaceChildren(emptyTr);
             finishSummaryTableBodyRender(tbody, payload);
+            markFirstSummaryChunkReady(payload);
             return Promise.resolve();
         }
 
-        rows = prepareRowsForClientRender(rows);
+        rows = prepareRowsForClientRender(rows, cfg);
 
         if (rows.length <= RENDER_ROWS_CHUNK_SIZE) {
             var frag = document.createDocumentFragment();
@@ -3406,13 +3460,15 @@
             });
             tbody.replaceChildren(frag);
             finishSummaryTableBodyRender(tbody, payload);
+            markFirstSummaryChunkReady(payload);
             return Promise.resolve();
         }
 
-        tbody.replaceChildren();
+        // Build off-DOM in small tasks, then replace the complete body once.
+        // Partial blocks have unfinished rowspans and change auto column widths.
         var rowIndex = 0;
-        var renderChunkSize = rows.length <= 1024 ? rows.length : RENDER_ROWS_CHUNK_SIZE;
-        return new Promise(function (resolve) {
+        var pendingRowsFragment = document.createDocumentFragment();
+        return new Promise(function (resolve, reject) {
             function scheduleRenderChunk() {
                 if (document.visibilityState === "hidden") {
                     window.setTimeout(renderChunk, 0);
@@ -3422,8 +3478,20 @@
             }
 
             function renderChunk() {
-                var fragChunk = document.createDocumentFragment();
-                var end = Math.min(rowIndex + renderChunkSize, rows.length);
+                try {
+                    renderChunkContents();
+                } catch (error) {
+                    console.error("[power_demand summary render]", {
+                        rowIndex: rowIndex,
+                        totalRows: rows.length,
+                        error: error,
+                    });
+                    reject(error);
+                }
+            }
+
+            function renderChunkContents() {
+                var end = Math.min(rowIndex + RENDER_ROWS_CHUNK_SIZE, rows.length);
                 for (; rowIndex < end; rowIndex++) {
                     buildRowNodes(
                         rows[rowIndex],
@@ -3440,15 +3508,16 @@
                                     : null,
                         }
                     ).forEach(function (node) {
-                        fragChunk.appendChild(node);
+                        pendingRowsFragment.appendChild(node);
                     });
                 }
-                tbody.appendChild(fragChunk);
                 if (rowIndex < rows.length) {
                     scheduleRenderChunk();
                     return;
                 }
+                tbody.replaceChildren(pendingRowsFragment);
                 finishSummaryTableBodyRender(tbody, payload);
+                markFirstSummaryChunkReady(payload);
                 resolve();
             }
             scheduleRenderChunk();
@@ -3770,6 +3839,9 @@
     }
 
     function loadEntityPaginationPage(page, pageSize) {
+        if (window.pdCoeffPeriods && !window.pdCoeffPeriods.confirmDiscard()) {
+            return Promise.resolve();
+        }
         // Сначала вверх + clear save-restore (клик был внизу таблицы).
         scrollSummaryToTopAfterPagination();
         syncEntityPaginationUrl(page, pageSize);
@@ -3866,8 +3938,12 @@
             shell.setAttribute("aria-busy", "true");
         }
         pdSummarySegmentToggleButtons().forEach(function (btn) {
-            btn.disabled = true;
-            btn.setAttribute("aria-disabled", "true");
+            btn.setAttribute("aria-busy", "true");
+            // Только смена структуры таблицы конфликтует со слиянием загружаемых строк.
+            if (btn.id === "pdPdSummaryTerritoryCompactToggle") {
+                btn.disabled = true;
+                btn.setAttribute("aria-disabled", "true");
+            }
         });
     }
 
@@ -3891,6 +3967,7 @@
         pdSummarySegmentToggleButtons().forEach(function (btn) {
             btn.disabled = false;
             btn.removeAttribute("aria-disabled");
+            btn.removeAttribute("aria-busy");
         });
     }
 
@@ -3921,23 +3998,30 @@
     }
 
     function fetchSegmentPayload(segments) {
+        var targetLoadedSegments = loadedSegments;
+        var requestCache = segmentLoadPromises;
         var sorted = segments.slice().sort();
         // Include pagination in cache key: compact on/off changes page_size.
         var pageSize = effectiveEntityPaginationPageSize();
         var page =
             pageSize > 0 ? effectiveEntityPaginationPage(pageSize) : 1;
+        var params = new URLSearchParams(window.location.search || "");
         var cacheKey =
-            sorted.join(",") + "|p" + String(page) + "|s" + String(pageSize);
-        if (segmentLoadPromises[cacheKey]) {
-            return segmentLoadPromises[cacheKey].then(function (payload) {
+            sorted.join(",") +
+            "|p" + String(page) +
+            "|s" + String(pageSize) +
+            "|r" + String(params.get("rounding_digits") || "") +
+            "|k" + String(params.get("rounding_digits_k") || "");
+        if (requestCache[cacheKey]) {
+            return requestCache[cacheKey].then(function (payload) {
                 // Re-mark after tbody rebuild cleared loadedSegments flags.
                 sorted.forEach(function (s) {
-                    loadedSegments[s] = true;
+                    targetLoadedSegments[s] = true;
                 });
                 return payload;
             });
         }
-        segmentLoadPromises[cacheKey] = fetch(buildDataUrl(sorted), {
+        requestCache[cacheKey] = fetch(buildDataUrl(sorted), {
             credentials: "same-origin",
             headers: { Accept: "application/json" },
         })
@@ -3954,11 +4038,15 @@
                     );
                 }
                 sorted.forEach(function (s) {
-                    loadedSegments[s] = true;
+                    targetLoadedSegments[s] = true;
                 });
                 return payload;
+            })
+            .catch(function (error) {
+                delete requestCache[cacheKey];
+                throw error;
             });
-        return segmentLoadPromises[cacheKey];
+        return requestCache[cacheKey];
     }
 
     function loadSegmentIntoTable(segmentName) {
@@ -3974,9 +4062,15 @@
         if (loadedSegments[segmentName]) {
             return Promise.resolve();
         }
+        var targetLoadedSegments = loadedSegments;
         var loadPayload = function (name) {
-            return fetchSegmentPayload([name]).then(function (payload) {
-                mergeSegmentRowsIntoTbody(tbody, payload, false);
+            if (loadedSegments !== targetLoadedSegments) return Promise.resolve();
+            return Promise.all([
+                fetchSegmentPayload([name]), window.__pdSummaryRowsReady
+            ]).then(function (results) {
+                if (loadedSegments === targetLoadedSegments) {
+                    mergeSegmentRowsIntoTbody(tbody, results[0], false);
+                }
             });
         };
         if (
@@ -4002,16 +4096,21 @@
         if (!tbody) {
             return Promise.reject(new Error("tbody не найден"));
         }
-        return ordered.reduce(function (chain, name) {
-            return chain.then(function () {
-                if (loadedSegments[name]) {
-                    return;
-                }
-                return fetchSegmentPayload([name]).then(function (payload) {
-                    mergeSegmentRowsIntoTbody(tbody, payload, false);
-                });
-            });
-        }, Promise.resolve());
+        var toLoad = ordered.filter(function (name) {
+            return !loadedSegments[name];
+        });
+        if (!toLoad.length) {
+            return Promise.resolve();
+        }
+        // Сервер поддерживает набор сегментов: строим данные и обновляем DOM один раз.
+        var targetLoadedSegments = loadedSegments;
+        return Promise.all([
+            fetchSegmentPayload(toLoad), window.__pdSummaryRowsReady
+        ]).then(function (results) {
+            if (loadedSegments === targetLoadedSegments) {
+                mergeSegmentRowsIntoTbody(tbody, results[0], false);
+            }
+        });
     }
 
     window.__pdPdSummaryRerenderTableBody = function () {
@@ -4039,7 +4138,33 @@
     window.__pdPdSummaryCollectActiveOptionalSegments =
         collectActiveOptionalSegmentsFromWindowFlags;
 
+    window.__pdPdSummaryRefreshForRounding = function () {
+        var segments = defaultSegments();
+        collectActiveOptionalSegmentsFromWindowFlags().forEach(function (name) {
+            if (segments.indexOf(name) < 0) segments.push(name);
+        });
+        resetLoadedSegmentsState();
+        return fetchSegmentPayload(segments)
+            .then(function (payload) {
+                return renderSummaryTableBody(payload).then(function () {
+                    return payload;
+                });
+            })
+            .finally(function () {
+                reapplyVisibilityAfterSegmentChange();
+            });
+    };
+
+    window.__pdPdSummaryRefreshAfterDataUpdate = function () {
+        return window.__pdSummaryRowsReady.then(function () {
+            return window.__pdPdSummaryRefreshForRounding();
+        });
+    };
+
     window.__pdSummaryEnsureSegments = function (segmentNames) {
+        if (window.pdCoeffPeriods && !window.pdCoeffPeriods.confirmDiscard()) {
+            return Promise.reject(new Error("Сначала примените или отмените подбор коэффициентов."));
+        }
         if (!segmentNames || !segmentNames.length) {
             return Promise.resolve();
         }
@@ -4086,6 +4211,7 @@
             });
         })
         .catch(function (err) {
+            markFirstSummaryChunkReady(null);
             var tbody =
                 document.getElementById("powerDemandSummaryTbody") ||
                 document.querySelector("#powerDemandSummaryTable tbody");

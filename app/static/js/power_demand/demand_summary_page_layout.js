@@ -46,19 +46,19 @@ window.__pdCoeffClipStickyLeadHeaders = function pdCoeffClipStickyLeadHeaders() 
         "thead th.power-demand-coeff-mixin-group-th, " +
         "thead th.summary-year-col, " +
         "thead th.power-demand-coeff-mixin-th";
-    table.querySelectorAll(sel).forEach(function (th) {
+    // Измеряем всю шапку до записи стилей, иначе каждый th вызывает пересчет таблицы.
+    var clips = Array.from(table.querySelectorAll(sel), function (th) {
         var r = th.getBoundingClientRect();
-        var thLeft = r.left - wrapRect.left;
-        var cut = edge - thLeft;
-        if (cut <= 0.5) {
-            th.style.clipPath = "";
-            return;
+        var cut = edge - (r.left - wrapRect.left);
+        var clipPath = cut <= 0.5 ? "" :
+            (cut >= r.width - 0.5 ? "inset(0 0 0 100%)" :
+                "inset(0 0 0 " + Math.ceil(cut) + "px)");
+        return { th: th, clipPath: clipPath };
+    });
+    clips.forEach(function (item) {
+        if (item.th.style.clipPath !== item.clipPath) {
+            item.th.style.clipPath = item.clipPath;
         }
-        if (cut >= r.width - 0.5) {
-            th.style.clipPath = "inset(0 0 0 100%)";
-            return;
-        }
-        th.style.clipPath = "inset(0 0 0 " + Math.ceil(cut) + "px)";
     });
 };
 
@@ -74,6 +74,9 @@ if (powerDemandSummaryScrollWrap) {
     );
 }
 window.addEventListener("resize", function () {
+    if (typeof window.__pdPdSummarySyncNoteFieldHeights === "function") {
+        window.__pdPdSummarySyncNoteFieldHeights();
+    }
     if (typeof window.__pdCoeffClipStickyLeadHeaders === "function") {
         window.__pdCoeffClipStickyLeadHeaders();
     }
@@ -167,13 +170,28 @@ function finishPowerDemandSummaryInitialRender() {
 
 window.__pdPdSummaryFinishInitialRender = finishPowerDemandSummaryInitialRender;
 
+document.addEventListener(
+    "pd-summary-first-chunk-rendered",
+    function () {
+        if (powerDemandSummaryScrollWrap) {
+            powerDemandSummaryScrollWrap.style.visibility = "";
+        }
+        if (powerDemandSummaryLoadingOverlay) {
+            powerDemandSummaryLoadingOverlay.style.display = "none";
+        }
+    },
+    { once: true }
+);
+
 (async function () {
     if (typeof window.__pdPdSummaryFinishInitialRender === "function") {
         window.__pdPdSummaryFinishInitialRender();
     }
-    if (window.__pdSummaryRowsReady && typeof window.__pdSummaryRowsReady.then === "function") {
+    var initialRowsReady =
+        window.__pdSummaryFirstChunkReady || window.__pdSummaryRowsReady;
+    if (initialRowsReady && typeof initialRowsReady.then === "function") {
         try {
-            await window.__pdSummaryRowsReady;
+            await initialRowsReady;
         } catch (ePdSummaryRowsReady) {
             /* сообщение об ошибке уже в tbody */
         }
@@ -301,15 +319,6 @@ if (summaryTable) {
         return null;
     }
     function pdSummaryNavigateServerEntityPagination(page, pageSize) {
-        // Не тащить позицию после save на другую страницу пагинации.
-        if (window.armGsPageScrollRestore) {
-            try {
-                var navTable = document.getElementById("powerDemandSummaryTable");
-                window.armGsPageScrollRestore.clear(
-                    window.armGsPageScrollRestore.defaultScope(navTable)
-                );
-            } catch (eNavClr) { /* */ }
-        }
         var params = new URLSearchParams(window.location.search || "");
         if (pageSize > 0) {
             params.set("pd_page_size", String(pageSize));
@@ -319,9 +328,24 @@ if (summaryTable) {
             params.delete("pd_page");
         }
         var qs = params.toString();
-        window.location.assign(
-            qs ? window.location.pathname + "?" + qs : window.location.pathname
-        );
+        var destination = qs ? window.location.pathname + "?" + qs : window.location.pathname;
+        var navigate = function () {
+            // Не тащить позицию после save на другую страницу пагинации.
+            if (window.armGsPageScrollRestore) {
+                try {
+                    var navTable = document.getElementById("powerDemandSummaryTable");
+                    window.armGsPageScrollRestore.clear(
+                        window.armGsPageScrollRestore.defaultScope(navTable)
+                    );
+                } catch (eNavClr) { /* */ }
+            }
+            window.location.assign(destination);
+        };
+        if (window.pdCoeffPeriods && window.pdCoeffPeriods.requestNavigation) {
+            window.pdCoeffPeriods.requestNavigation(navigate);
+        } else {
+            navigate();
+        }
     }
     if (pdPdTerritoryCompactBtn) {
         try {
@@ -1029,6 +1053,9 @@ if (summaryTable) {
     }
 
     window.__pdPdSummaryRefreshLayoutAfterVisibility = function () {
+        if (window.__pdPdSummaryDeferSegmentVisibility === true) {
+            return;
+        }
         if (typeof window.pdSummarySyncAggregationLevelColspans === "function") {
             window.pdSummarySyncAggregationLevelColspans();
         }
@@ -1187,27 +1214,24 @@ if (summaryTable) {
             measurements.forEach(function (item) {
                 var td = item.wrap.closest("td.summary-entity-note-cell");
                 item.cellH = td && td.offsetHeight >= 1 ? td.clientHeight : 0;
-                item.contentH = item.ta ? item.ta.scrollHeight : 0;
+                item.contentH = item.ta ? item.ta.scrollHeight : item.wrap.scrollHeight;
+                item.borderH = item.ta ? item.ta.offsetHeight - item.ta.clientHeight : 0;
             });
             measurements.forEach(function (item) {
                 if (!item.cellH) {
                     return;
                 }
-                item.wrap.style.height = item.cellH + "px";
+                var height = Math.max(item.cellH, item.contentH + item.borderH);
+                item.wrap.style.height = height + "px";
                 if (!item.ta) {
                     return;
                 }
-                item.ta.style.height = item.cellH + "px";
-                item.ta.style.minHeight = item.cellH + "px";
-                if (item.contentH <= item.cellH) {
-                    var padTotal = item.cellH - item.contentH;
-                    var padTop = Math.floor(padTotal / 2);
-                    item.ta.style.paddingTop = padTop + "px";
-                    item.ta.style.paddingBottom = (padTotal - padTop) + "px";
-                } else {
-                    item.ta.style.paddingTop = "0.2rem";
-                    item.ta.style.paddingBottom = "0.2rem";
-                }
+                item.ta.style.height = height + "px";
+                item.ta.style.minHeight = height + "px";
+                var padTotal = height - item.contentH - item.borderH;
+                var padTop = Math.floor(padTotal / 2);
+                item.ta.style.paddingTop = padTop + "px";
+                item.ta.style.paddingBottom = (padTotal - padTop) + "px";
             });
         }
 
@@ -1311,9 +1335,9 @@ if (summaryTable) {
                 }
             });
             clampRowspansBeforeAggregationHeaders(tbody);
-            syncSummaryNoteFieldHeights();
             applyPdBlockRowBackgrounds();
             applyPdEntityLevelBorders();
+            syncSummaryNoteFieldHeights();
         }
 
         if (!summaryTable.dataset.pdNoteFieldInputBound) {
@@ -1430,6 +1454,48 @@ if (summaryTable) {
             });
         }
 
+        var previousLayoutRows = null;
+        var previousLayoutRowStates = null;
+        var previousLayoutKVisibility = null;
+
+        function pdSummaryLayoutVisibilityChanged() {
+            var rows = Array.prototype.slice.call(
+                summaryTable.querySelectorAll(
+                    "tbody tr.summary-row-param, tbody tr.summary-row-coeff-k"
+                )
+            );
+            var rowStates = rows.map(function (tr) {
+                return [
+                    tr.classList.contains("summary-row-hidden") ? "1" : "0",
+                    tr.classList.contains("summary-row-empty-block-hidden") ? "1" : "0",
+                    tr.classList.contains("pd-pd-verify-for-row") ? "1" : "0",
+                    tr.getAttribute("data-is-block-start") || "",
+                    tr.getAttribute("data-pd-pd-aggregation-level") || "",
+                    tr.getAttribute("data-parent-id") || "",
+                ].join("|");
+            });
+            var hideK = summaryTable.classList.contains("pd-coeff-hide-k-columns");
+            var changed =
+                !previousLayoutRows ||
+                rows.length !== previousLayoutRows.length ||
+                hideK !== previousLayoutKVisibility;
+            if (!changed) {
+                for (var i = 0; i < rows.length; i++) {
+                    if (
+                        rows[i] !== previousLayoutRows[i] ||
+                        rowStates[i] !== previousLayoutRowStates[i]
+                    ) {
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+            previousLayoutRows = rows;
+            previousLayoutRowStates = rowStates;
+            previousLayoutKVisibility = hideK;
+            return changed;
+        }
+
         function applyVisibilityFromKeys(keyMap) {
             var ntDetailBtnPresent = document.getElementById("pdPdSummaryNtDetailToggle");
             var ntDetailOn = !ntDetailBtnPresent || window.__pdPdSummaryNtDetailMode === true;
@@ -1492,10 +1558,10 @@ if (summaryTable) {
             summaryTable.querySelectorAll("tbody tr.summary-row-coeff-k").forEach(applyRowVisibilityOne);
             pdSummaryApplyOptionalRowLayers();
             applyPdSummaryHideEmptyEntityBlocks();
-            repositionEntityCellsAndRowspans();
+            if (pdSummaryLayoutVisibilityChanged()) {
+                repositionEntityCellsAndRowspans();
+            }
             syncPdPdNtAdjustedEntityLabels();
-            applyPdBlockRowBackgrounds();
-            applyPdEntityLevelBorders();
             if (
                 summaryTable.classList.contains("pd-coeff-year-seg-table") &&
                 typeof window.refreshPowerDemandCoeffMixins === "function"
@@ -1927,15 +1993,9 @@ if (summaryTable) {
         return out;
     }
 
-    if (typeof window.__pdSummaryEnsureSegments === "function") {
-        try {
-            window.__pdPdSummaryDeferSegmentVisibility = true;
-            var sessionOptionalSegments = pdSummaryStoredOptionalSegmentsFromSession();
-            if (sessionOptionalSegments.length) {
-                await window.__pdSummaryEnsureSegments(sessionOptionalSegments);
-            }
-        } catch (eEarlyOptionalSeg) { /* */ }
-    }
+    // Подключаем все обработчики до ожидания дополнительных данных, иначе кнопки
+    // видны рядом с первой порцией строк, но еще не реагируют на нажатия.
+    window.__pdPdSummaryDeferSegmentVisibility = true;
 
     if (summaryView === "oes") {
         initPdSummaryRowPicker({
@@ -2070,7 +2130,7 @@ if (summaryTable) {
             "pd-summary-rows-rendered",
             syncPdPdNtDetailAfterRowsRendered
         );
-        ensurePdPdNtDetailRowsVisible();
+        reapplyPdPdNtDetailVisibilitySoon();
     }
 
     // Кнопка «Варианты периметра» – столбец «Варианты периметра»
@@ -2297,13 +2357,9 @@ if (summaryTable) {
                 });
             }
             rowPickerOptionalSegments = pdSummaryMergeSegmentNames(
-                [],
+                pdSummaryStoredOptionalSegmentsFromSession(),
                 rowPickerOptionalSegments
-            ).filter(function (seg) {
-                return (
-                    pdSummaryStoredOptionalSegmentsFromSession().indexOf(seg) < 0
-                );
-            });
+            );
             if (rowPickerOptionalSegments.length) {
                 await window.__pdSummaryEnsureSegments(rowPickerOptionalSegments);
             }

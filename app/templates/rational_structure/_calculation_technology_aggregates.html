@@ -1,0 +1,20 @@
+<div class="dropdown d-inline-block ms-1">
+    <button class="btn btn-link dropdown-toggle territory-equipment-toggle" type="button"
+            data-bs-toggle="dropdown" data-bs-boundary="viewport"
+            data-bs-config='{"popperConfig":{"strategy":"fixed"}}'
+            aria-expanded="false" aria-controls="technology-equipment-{{ row.id }}"
+            aria-label="Состав агрегатов: {{ row.name }}, энергозона {{ row.zone_number }}">
+    </button>
+    <div class="dropdown-menu territory-equipment-menu" id="technology-equipment-{{ row.id }}">
+        <div class="fw-bold mb-2">Учтенные агрегаты{% if row.aggregate_year %} – {{ row.aggregate_year }} год{% endif %}</div>
+        {% if row.aggregates %}
+        <ul class="territory-equipment-list">
+            {% for aggregate in row.aggregates %}
+            {% set station_url = url_for('station_bp.station_details', station_id=aggregate.station_id) %}
+            {% set machine_url = url_for('station_bp.machine_details', station_id=aggregate.station_id, machine_id=aggregate.machine_id) %}
+            <li>{% if aggregate.year is not none %}{{ aggregate.year }}: {% endif %}<a href="{{ station_url }}" target="_blank" rel="noopener">{{ aggregate.station }}</a>, <a href="{{ machine_url }}" target="_blank" rel="noopener">{{ aggregate.number }} – {{ aggregate.name }}</a>, Руст <span title="{{ aggregate.power|trim_decimal if aggregate.power is not none else 'Мощность не указана' }}">{{ aggregate.power|trim_decimal if aggregate.power is not none else '–' }}</span> МВт</li>
+            {% endfor %}
+        </ul>
+        {% else %}<p class="mb-0">Агрегаты не найдены</p>{% endif %}
+    </div>
+</div>

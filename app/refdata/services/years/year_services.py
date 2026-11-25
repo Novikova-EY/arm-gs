@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
 
 from app.extensions import db
+from app.refdata.services.column_filters import filter_refdata_query, paginate_refdata
 
 # Модели
 from app.refdata.models.years.year_model import Year
@@ -20,6 +21,17 @@ from app.common.services.database_version_filter import apply_version_filter, se
 # Логирование
 from app.logs.services.logging_service import log_to_db
 from app.logs.services.field_names_ru import format_field_change
+
+
+COLUMN_FILTER_FIELDS = ("number", "year_feature")
+
+
+def _clear_year_feature_dict_cache():
+    from app.common.services.get_services.years.year_feature_services import (
+        get_year_feature_dict_for_version,
+    )
+
+    get_year_feature_dict_for_version.cache_clear()
 
 
 def year_query(year_filter=None, sort_by="number", sort_dir="asc"):
@@ -69,7 +81,10 @@ def get_year_list(page, per_page, year_filter=None, sort_by="number", sort_dir="
         sort_by=sort_by,
         sort_dir=sort_dir,
     )
-    return query.paginate(page=page, per_page=per_page, error_out=False)
+    return paginate_refdata(
+        query, COLUMN_FILTER_FIELDS,
+        page=page, per_page=per_page,
+    )
 
 
 @no_autoflush
@@ -151,6 +166,7 @@ def update_year_service(data, user):
 
     try:
         _commit_with_retry()
+        _clear_year_feature_dict_cache()
         return updated_ids
     except IntegrityError as e:
         db.session.rollback()
@@ -219,6 +235,7 @@ def add_year_service(payload, user):
         db.session.flush()
 
     _commit_with_retry()
+    _clear_year_feature_dict_cache()
     return created_ids
 
 
@@ -263,6 +280,7 @@ def delete_year_service(ids, user):
         db.session.rollback()
         raise ValueError("Невозможно удалить запись: есть связанные данные.") from e
 
+    _clear_year_feature_dict_cache()
     return len(objects)
 
 
@@ -285,6 +303,7 @@ def export_years_service(user, year_filter=None, sort_by="number", sort_dir="asc
 
     query = year_query(year_filter=year_filter, sort_by=sort_by, sort_dir=sort_dir)
     query = query.options(joinedload(Year.year_feature))
+    query = filter_refdata_query(query, COLUMN_FILTER_FIELDS)
     items = query.all()
 
     data = []

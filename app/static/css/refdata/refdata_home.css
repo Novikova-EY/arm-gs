@@ -1,0 +1,105 @@
+.refdata-outline {
+    max-width: 1500px;
+}
+
+.refdata-outline__section + .refdata-outline__section {
+    margin-top: 1.5rem;
+}
+
+.refdata-outline__tiles {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 1rem;
+}
+
+.refdata-outline__tile {
+    width: auto;
+    max-width: calc((100% - 2rem) / 3);
+    min-width: min(100%, 15rem);
+    min-height: 5.25rem;
+    flex: 0 1 calc((100% - 2rem) / 3);
+    padding: 1rem;
+    font-size: 1.5rem;
+}
+
+.refdata-outline__periods {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem;
+    align-items: end;
+}
+
+.refdata-outline__period-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    min-width: 0;
+    margin: 0;
+}
+
+.refdata-outline__period-label {
+    color: var(--home-navy);
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.refdata-outline__period-item .form-control,
+.refdata-outline__period-item .form-select,
+.refdata-outline__period-item .btn {
+    min-height: 3rem;
+    font-size: 1.05rem;
+}
+
+.refdata-outline__period-item .form-control {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-color: #c5d6ea;
+    color: var(--home-navy);
+}
+
+.refdata-outline__period-item .input-group > .form-select {
+    min-width: 0;
+}
+
+.refdata-outline__years-link .refdata-outline__tile {
+    width: 100%;
+    max-width: 100%;
+    min-height: 3rem;
+    padding: 0.5rem 1rem;
+    font-size: 1.5rem;
+}
+
+@media (max-width: 991.98px) {
+    .refdata-outline__tile {
+        max-width: calc((100% - 1rem) / 2);
+        flex-basis: calc((100% - 1rem) / 2);
+    }
+
+    .refdata-outline__periods {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 575.98px) {
+    .refdata-outline {
+        padding: 1.25rem 1rem 2rem;
+    }
+
+    .refdata-outline__periods {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .refdata-outline__tile {
+        width: 100%;
+        max-width: 100%;
+        min-height: 4.5rem;
+        flex-basis: 100%;
+        font-size: 1.25rem;
+    }
+
+    .refdata-outline__years-link .refdata-outline__tile {
+        font-size: 1.25rem;
+    }
+}

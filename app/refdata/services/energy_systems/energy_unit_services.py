@@ -1,6 +1,7 @@
 """Сервисный модуль: Энергоузлы."""
 
 from app.extensions import db
+from app.refdata.services.column_filters import filter_refdata_query, paginate_refdata
 from sqlalchemy import or_, func
 from sqlalchemy.orm import joinedload, selectinload
 from sqlalchemy.exc import IntegrityError
@@ -14,6 +15,7 @@ from app.refdata.models.energy_systems.regional_energy_system_model import Regio
 from app.refdata.models.energy_systems.union_energy_system_model import UnionEnergySystem
 
 from app.refdata.models.territories.regional_district_model import RegionalDistrict
+from app.refdata.services.filter_values import parse_multi_filter_ids
 
 # Сервисы
 from app.common.services.get_services.energy_systems.regional_energy_system_get_services import (
@@ -50,6 +52,9 @@ from app.logs.services.logging_service import log_to_db
 from app.logs.services.field_names_ru import format_field_change, get_field_name_ru
 
 
+COLUMN_FILTER_FIELDS = ("name", "name_rp", "name_dp", "name_dat", "regional_district", "regional_energy_system", "union_energy_system")
+
+
 def energy_unit_query(
         energy_unit_filter=None, 
         regional_district_filter=None, 
@@ -67,9 +72,12 @@ def energy_unit_query(
     sort_dir = "desc" if sort_dir == "desc" else "asc"
 
     # Безопасная конвертация ID-фильтров
-    regional_district_id = _to_int_or_none(regional_district_filter)
-    regional_energy_system_id = _to_int_or_none(regional_energy_system_filter)
-    union_energy_system_id = _to_int_or_none(union_energy_system_filter)
+    regional_district_ids = parse_multi_filter_ids(regional_district_filter)
+    regional_energy_system_ids = parse_multi_filter_ids(regional_energy_system_filter)
+    union_energy_system_ids = parse_multi_filter_ids(union_energy_system_filter)
+    regional_district_id = _to_int_or_none(regional_district_filter) if regional_district_ids is None else None
+    regional_energy_system_id = _to_int_or_none(regional_energy_system_filter) if regional_energy_system_ids is None else None
+    union_energy_system_id = _to_int_or_none(union_energy_system_filter) if union_energy_system_ids is None else None
 
     # Базовый запрос
     query = (
@@ -89,7 +97,9 @@ def energy_unit_query(
     # Фильтрация по субъекту РФ
     if regional_district_filter:
         query = query.join(EnergyUnit.regional_district)
-        if regional_district_id is not None:
+        if regional_district_ids is not None:
+            query = query.filter(RegionalDistrict.id.in_(regional_district_ids))
+        elif regional_district_id is not None:
             query = query.filter(RegionalDistrict.id == regional_district_id)
         else:
             query = query.filter(RegionalDistrict.name.ilike(f"%{regional_district_filter}%"))
@@ -98,7 +108,9 @@ def energy_unit_query(
     if regional_energy_system_filter:
         query = query.join(EnergyUnit.regional_district).filter(
             RegionalDistrict.regional_energy_systems.any(
-                RegionalEnergySystem.id == regional_energy_system_id
+                RegionalEnergySystem.id.in_(regional_energy_system_ids)
+                if regional_energy_system_ids is not None
+                else RegionalEnergySystem.id == regional_energy_system_id
                 if regional_energy_system_id is not None
                 else RegionalEnergySystem.name.ilike(f"%{regional_energy_system_filter}%")
             )
@@ -109,7 +121,9 @@ def energy_unit_query(
         query = query.join(EnergyUnit.regional_district).filter(
             RegionalDistrict.regional_energy_systems.any(
                 RegionalEnergySystem.union_energy_system.has(
-                    UnionEnergySystem.id == union_energy_system_id
+                    UnionEnergySystem.id.in_(union_energy_system_ids)
+                    if union_energy_system_ids is not None
+                    else UnionEnergySystem.id == union_energy_system_id
                     if union_energy_system_id is not None
                     else UnionEnergySystem.name.ilike(f"%{union_energy_system_filter}%")
                 )
@@ -211,7 +225,10 @@ def get_energy_unit_list(
     )
 
     # Пагинация
-    return query.paginate(page=page, per_page=per_page, error_out=False)
+    return paginate_refdata(
+        query, COLUMN_FILTER_FIELDS,
+        page=page, per_page=per_page,
+    )
 
 
 @no_autoflush
@@ -569,6 +586,7 @@ def export_energy_unit_service(
     )
 
     # Получение данных
+    query = filter_refdata_query(query, COLUMN_FILTER_FIELDS)
     items = query.all()
     log_to_db(
         user, 

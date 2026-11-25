@@ -84,6 +84,7 @@ from app.power_demand.models.territories.regional_district_demand_parameter_mode
 from app.energy_consumption.models.territories.federal_district_energy_consumption_parameter_model import (
     FederalDistrictEnergyConsumptionParameter,
 )
+from app.power_demand.services.pd_summary_page_cache import cached_load_pd_ec_hub_indexes
 from app.power_demand.services.demand_summary_services import (
     _format_full_numeric_tooltip,
     _format_numeric,
@@ -980,11 +981,15 @@ def _hub_indexes_for_summary_blocks(
         # Several injected segments need the same EC summary pipeline. Build its
         # indexes once per request rather than reconstructing the whole EC summary
         # independently for ЧЧИ, combined ЧЧИ, and energy-consumption rows.
-        cached_cz, cached_ees_sa = _build_oes_top_hub_ec_indexes(
-            years,
-            rounding_digits,
-            need_cz=True,
-            need_ees_sa=True,
+        def load_indexes():
+            return _build_oes_top_hub_ec_indexes(
+                years, rounding_digits, need_cz=True, need_ees_sa=True
+            )
+
+        cached_cz, cached_ees_sa = (
+            cached_load_pd_ec_hub_indexes(years, rounding_digits, load_indexes)
+            if request_cache is not None
+            else load_indexes()
         )
         if request_cache is not None:
             request_cache[cache_key] = (cached_cz, cached_ees_sa)

@@ -6,6 +6,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 
+
 def export_territory_inputs(context):
     book = Workbook()
     sheet = book.active
@@ -14,7 +15,8 @@ def export_territory_inputs(context):
     sheet.append(['ЕЭС России' if context.get('is_ees') else f"Энергозона {zone.number}: {zone.name}"])
     sheet.append(["№ п/п", "Показатель", "Единица измерения", *context["years"], "Примечание"])
     sheet.sheet_properties.outlinePr.summaryBelow = False
-    rows = list(context['rows'])
+    rows = [row for row in context['rows'] if not (
+        context['sheet'] == 'equipment' and row.get('price_input'))]
     if context.get('export_equipment_check'):
         rows.extend(context.get('equipment_verification_rows', []))
     for row in rows:

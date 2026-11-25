@@ -92,7 +92,7 @@ def test_consumption_changes_invalidate_balance_but_logs_do_not(source_db):
     ("app.energy_balance.models.ee_import_export_oes_value_model", 1),
     ("app.generation.prospective_places.models.hydro_forecast", 0),
     ("app.electrical_intensity.models.test_source", 0),
-    ("app.fuel.models.fue_equipment_group_fuel_param_model", 0),
+    ("app.fuel.models.fue_equipment_group_fuel_param_model", 1),
     ("app.refdata.models.energy_systems.regional_energy_system_model", 0),
     ("app.territories.models.territory", 0),
 ])

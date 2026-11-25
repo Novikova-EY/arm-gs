@@ -80,7 +80,7 @@ def test_electrical_intensity_refresh_routes_clear_sources_and_disable_http_cach
 
     refreshed = client.post("/electrical_intensity/refresh-data/")
     assert refreshed.status_code == 200
-    assert refreshed.json == {"ok": True, "revision": "7:data:4"}
+    assert refreshed.json == {"ok": True, "revision": "7:data:5"}
     assert "no-store" in refreshed.headers["Cache-Control"]
     assert invalidate == [7]
 

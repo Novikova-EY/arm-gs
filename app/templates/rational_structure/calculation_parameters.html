@@ -1,0 +1,381 @@
+{% extends 'base.html' %}
+{% block title %}Данные для расчета рациональной структуры{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/rational_structure/pages.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/rational_structure/calculation_pages.css') }}?v=4">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/rational_structure/calculation_parameters.css') }}?v=49">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/rational_structure/territory_inputs.css') }}?v=14">
+{% endblock %}
+{% block content %}
+<div class="container-fluid mt-2 rs-data-page rs-calculation-page rs-optimization-page">
+    <div class="page-table-scroll rs-calculation-scroll">
+        <div class="pd-ec-summary-sticky-stack bg-body rs-calculation-stack">
+            <div class="d-flex justify-content-end gap-2 w-100 mb-2">
+                <a class="btn btn-secondary fs-5 text-nowrap flex-shrink-0" href="{{ url_for('rational_structure_module_bp.hub') }}">Модуль «Рациональная структура»</a>
+            </div>
+            <h1 class="text-center mb-2">Данные для расчета рациональной структуры</h1>
+            <div class="rs-optimization-toolbar">
+                <div class="rs-optimization-toolbar__selection">
+                    <strong>Расчет:</strong>
+                    <form method="get" action="{{ url_for('rational_structure_module_bp.calculation_parameters') }}" class="d-flex align-items-center gap-2">
+                        <label class="visually-hidden" for="calculation-select">Выбрать расчет</label>
+                        <select class="form-select w-auto" id="calculation-select" name="calculation_id" onchange="this.form.submit()">
+                            {% for item in calculations %}
+                            <option value="{{ item.id }}" {% if calculation.id == item.id %}selected{% endif %}>№{{ item.number }} от {{ item.calculation_date.strftime('%d.%m.%Y') }}</option>
+                            {% endfor %}
+                        </select>
+                    </form>
+                    <span>Версия БД: <strong>{{ database_version.version_number if database_version else 'не выбрана' }}</strong></span>
+                    {% if can_edit %}
+                    <form method="post" action="{{ url_for('rational_structure_module_bp.create_calculation_parameters') }}" class="rs-optimization-create-form">
+                        {{ form.hidden_tag() }}
+                        <input type="hidden" name="database_version_id" value="{{ version_id if version_id is not none else '' }}">
+                        <button class="btn btn-outline-primary" type="submit">Создать новый расчет</button>
+                    </form>
+                    {% endif %}
+                </div>
+                <div class="rs-optimization-toolbar__toggles">
+                    <button class="btn btn-outline-primary flex-shrink-0" type="button" id="calculation-energy-zones-toggle"
+                            aria-expanded="false" aria-pressed="false" aria-controls="calculation-energy-zone-tables">
+                        Энергозоны
+                    </button>
+                    <button class="btn btn-outline-primary flex-shrink-0" type="button" id="calculation-parameters-toggle"
+                            aria-expanded="false" aria-pressed="false" aria-controls="calculation-parameters-tables">
+                        Параметры расчета
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="rs-optimization-tables-grid" id="calculation-parameters-tables" hidden>
+            <section class="rs-optimization-panel" aria-labelledby="optimization-parameters-title">
+                <h2 class="rs-optimization-panel-title" id="optimization-parameters-title">Параметры оптимизации</h2>
+                <form method="post" id="optimization-parameters-form" action="{{ url_for('rational_structure_module_bp.calculation_parameters', calculation_id=calculation.id) }}"
+                      data-save-url="{{ url_for('rational_structure_module_bp.calculation_parameters', calculation_id=calculation.id) }}"
+                      data-database-version-id="{{ version_id if version_id is not none else '' }}">
+                    {{ form.hidden_tag() }}
+                    <div class="table-responsive rs-optimization-scroll">
+                        <table class="table table-bordered table-striped table-hover rs-data-table rs-optimization-table rs-optimization-parameters-table">
+                            <thead>
+                                <tr><th scope="col">Параметр</th><th scope="col">Значение</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for row in rows %}
+                                <tr>
+                                    <th scope="row">{{ row.label }}</th>
+                                    <td class="rs-optimization-value-cell">
+                                        <input
+                                            class="form-control rs-cell-input rs-number-input rs-optimization-input"
+                                            type="number"
+                                            name="parameter_{{ row.key }}"
+                                            data-parameter-key="{{ row.key }}"
+                                            id="parameter-{{ loop.index }}"
+                                            value="{{ row.value }}"
+                                            {% if row.integer %}step="1" min="0"{% else %}step="any"{% endif %}
+                                            aria-label="{{ row.label }}"
+                                            {% if not can_edit %}readonly{% endif %}
+                                            required
+                                        >
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="visually-hidden" id="optimization-save-status" aria-live="polite"></div>
+                </form>
+            </section>
+
+            <section class="rs-optimization-panel" aria-labelledby="functionals-title">
+                <h2 class="rs-optimization-panel-title" id="functionals-title">Функционалы</h2>
+                <div class="table-responsive rs-optimization-scroll">
+                    <table class="table table-bordered table-striped table-hover rs-data-table rs-optimization-table rs-optimization-data-table">
+                        <thead><tr><th scope="col">Номер</th><th scope="col">Функционал</th><th scope="col">Ед.изм.</th><th scope="col">Предельн.знач.</th><th scope="col">Статус</th></tr></thead>
+                        <tbody>
+                            {% for row in functional_rows %}
+                            <tr>
+                                <td>{{ row.number }}</td>
+                                <td>{{ row.name }}</td>
+                                <td>{{ row.unit }}</td>
+                                <td>
+                                    {% if can_edit %}
+                                    <input class="form-control rs-optimization-input" type="number" step="any" value="{{ row.maximum }}"
+                                           data-save-table="functional" data-row-id="{{ row.id }}" data-field="maximum"
+                                           aria-label="Предельное значение функционала {{ row.number }}" required>
+                                    {% else %}{{ row.maximum }}{% endif %}
+                                </td>
+                                <td>
+                                    {% if can_edit %}
+                                    <select class="form-select rs-optimization-input" data-save-table="functional" data-row-id="{{ row.id }}"
+                                            data-field="status" aria-label="Статус функционала {{ row.number }}">
+                                        <option value="0" {% if row.status == 0 %}selected{% endif %}>0</option>
+                                        <option value="1" {% if row.status == 1 %}selected{% endif %}>1</option>
+                                    </select>
+                                    {% else %}{{ row.status }}{% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+        </div>
+
+        <div class="rs-optimization-tables-grid" id="calculation-energy-zone-tables" hidden>
+            <section class="rs-optimization-panel" aria-labelledby="energy-zones-title">
+                <h2 class="rs-optimization-panel-title" id="energy-zones-title">Энергозоны</h2>
+                <div class="table-responsive rs-optimization-scroll">
+                    <table class="table table-bordered table-striped table-hover rs-data-table rs-optimization-table rs-optimization-data-table">
+                        <thead><tr><th scope="col">Номер</th><th scope="col">Цена ущерба</th><th scope="col">Кнакл.</th><th scope="col">МДП(пр)</th><th scope="col">МДП(обр)</th></tr></thead>
+                        <tbody>
+                            {% for row in zone_rows %}
+                            <tr>
+                                <td>{{ row.number }}</td>
+                                <td>
+                                    {% if can_edit %}
+                                    <input class="form-control rs-optimization-input" type="number" min="0" step="any" value="{{ row.damage_price }}"
+                                           data-save-table="zone" data-row-id="{{ row.id }}" data-field="damage_price"
+                                           aria-label="Цена ущерба, энергозона {{ row.number }}" required>
+                                    {% else %}{{ row.damage_price }}{% endif %}
+                                </td>
+                                <td>
+                                    {% if can_edit %}
+                                    <input class="form-control rs-optimization-input" type="number" min="0" step="any" value="{{ row.slope }}"
+                                           data-save-table="zone" data-row-id="{{ row.id }}" data-field="slope"
+                                           aria-label="Кнакл., энергозона {{ row.number }}" required>
+                                    {% else %}{{ row.slope }}{% endif %}
+                                </td>
+                                <td>
+                                    {% if can_edit %}
+                                    <input class="form-control rs-optimization-input" type="number" min="0" step="any" value="{{ row.forward_limit }}"
+                                           data-save-table="zone" data-row-id="{{ row.id }}" data-field="forward_limit"
+                                           aria-label="МДП прямое, энергозона {{ row.number }}" required>
+                                    {% else %}{{ row.forward_limit }}{% endif %}
+                                </td>
+                                <td>
+                                    {% if can_edit %}
+                                    <input class="form-control rs-optimization-input" type="number" min="0" step="any" value="{{ row.reverse_limit }}"
+                                           data-save-table="zone" data-row-id="{{ row.id }}" data-field="reverse_limit"
+                                           aria-label="МДП обратное, энергозона {{ row.number }}" required>
+                                    {% else %}{{ row.reverse_limit }}{% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="rs-optimization-panel" aria-labelledby="transfer-matrix-title">
+                <h2 class="rs-optimization-panel-title" id="transfer-matrix-title">Матрица МСК</h2>
+                <div class="table-responsive rs-optimization-scroll">
+                    <table class="table table-bordered table-striped table-hover rs-data-table rs-optimization-table rs-optimization-data-table rs-transfer-calculation-table">
+                        <thead>
+                            <tr><th scope="col">Сечение / ЭЗ</th>{% for zone in energy_zones %}<th scope="col" title="{{ zone.name }}">{{ zone.number }}</th>{% endfor %}</tr>
+                        </thead>
+                        <tbody>
+                            {% for row in transfer_rows %}
+                            <tr>
+                                <th scope="row">{{ row.name|replace('--', '→') }}</th>
+                                {% for zone in energy_zones %}
+                                {% set cell = row.cells.get(zone.id) %}
+                                <td>
+                                    {% if can_edit and cell %}
+                                    <input class="form-control rs-optimization-input" type="number" min="0" max="1" step="1" value="{{ cell.membership }}"
+                                           data-save-table="transfer_cell" data-row-id="{{ cell.id }}" data-field="membership"
+                                           aria-label="Матрица МСК, сечение {{ row.name }}, энергозона {{ zone.number }}" required>
+                                    {% elif cell %}{{ cell.membership }}{% else %}0{% endif %}
+                                </td>
+                                {% endfor %}
+                            </tr>
+                            {% else %}<tr><td colspan="{{ 1 + energy_zones|length }}" class="text-center">Матрица МСК не заполнена для этого расчета.</td></tr>{% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+
+        <section class="rs-optimization-panel rs-optimization-panel--full" aria-labelledby="technologies-title">
+            <div class="rs-calculation-technologies-heading">
+                <h2 class="rs-optimization-panel-title" id="technologies-title">Технологии</h2>
+                <div class="rs-calculation-heading-actions">
+                    <div class="rs-calculation-heading-links">
+                        <a class="btn btn-outline-primary text-nowrap flex-shrink-0" href="{{ url_for('rational_structure_module_bp.territory_inputs', sheet='equipment', end_year=technology_quantity_year, rounding_digits=1) }}">Исходные данные по территориям</a>
+                        <a class="btn btn-outline-primary text-nowrap flex-shrink-0" href="/generation/lcoe/calculation-parameters">Исходные параметры для расчета</a>
+                        <a class="btn btn-outline-primary text-nowrap flex-shrink-0" href="/generation/lcoe/territorial-coefficients">Территориальные коэффициенты</a>
+                        <button type="button" class="btn btn-outline-primary rs-cost-factor-open" data-bs-toggle="modal" data-bs-target="#technology-cost-factor-modal">
+                            Коэффициент удорожания
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div class="table-responsive rs-optimization-scroll rs-calculation-technologies-scroll">
+                <table class="table table-bordered table-striped table-hover rs-data-table rs-optimization-table rs-optimization-data-table rs-calculation-technologies-table">
+                    <thead class="table-success">
+                        <tr>
+                            <th scope="colgroup" colspan="2">Тип</th>
+                            <th scope="col" rowspan="2" data-technology-filter-column="2">№ энерго-<br>зоны</th>
+                            <th scope="col" rowspan="2" data-technology-filter-column="3">Ред., <span class="rs-technology-unit">МВт</span>
+                                {% if can_edit and calculation.id == calculations[0].id %}
+                                <button type="button" class="btn btn-link p-0 border-0 bi bi-info-circle text-primary rs-technology-formula-info" data-bs-html="true" data-bs-custom-class="rs-calculation-formula-tooltip" title="<p class='rs-formula-tip__heading'>Ред., МВт</p><ul class='rs-formula-tip__list'><li><strong>АЭС.</strong> Эквивалентная (средняя) мощность действующих агрегатов, действующих в текущем году и сохраняющих Руст &gt; 0 в {{ technology_quantity_year }} году.</li><li><strong>Блочные технологии.</strong> Эквивалентная (средняя) мощность агрегатов с Руст &gt; 0 в {{ technology_quantity_year }} году.</li><li><strong>Неблочные технологии.</strong> 1 МВт.</li></ul>" aria-label="Формула для столбца Ред., МВт"></button>
+                                {% endif %}
+                            </th>
+                            <th scope="col" rowspan="2" data-technology-filter-column="4">Pmin, <span class="rs-technology-unit">о.е.</span>
+                                {% if can_edit and calculation.id == calculations[0].id %}
+                                <button type="button" class="btn btn-link p-0 border-0 bi bi-info-circle text-primary rs-technology-formula-info" data-bs-html="true" data-bs-custom-class="rs-calculation-formula-tooltip" title="<p class='rs-formula-tip__heading'>Pmin, о.е.</p><ul class='rs-formula-tip__list'><li><strong>АЭС</strong> – 1.</li><li><strong>Газовые ТЭС</strong> – 0,4.</li><li><strong>Угольные ТЭС</strong> – 0,6.</li><li><strong>Все остальные технологии</strong> – 0.</li></ul>" aria-label="Формула для столбца Pmin, о.е."></button>
+                                {% endif %}
+                            </th>
+                            <th scope="colgroup" colspan="4">КИУМ
+                                {% if can_edit and calculation.id == calculations[0].id %}
+                                <button type="button" class="btn btn-link p-0 border-0 bi bi-info-circle text-primary rs-technology-formula-info" data-bs-html="true" data-bs-custom-class="rs-calculation-formula-tooltip" title="&lt;p class='rs-formula-tip__heading'&gt;Расчет КИУМ&lt;/p&gt;&lt;ul class='rs-formula-tip__list'&gt;&lt;li&gt;&lt;strong&gt;АЭС и ТЭС:&lt;/strong&gt; 1.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;ВЭС:&lt;/strong&gt; 0,28.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;СЭС:&lt;/strong&gt; 0,17.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Энергозоны с комбинированным размещением ВЭС и СЭС:&lt;/strong&gt; средний КИУМ ВЭС и СЭС&lt;/li&gt;&lt;/ul&gt;" aria-label="Формула для столбца КИУМ"></button>
+                                {% endif %}
+                            </th>
+                            <th scope="col" rowspan="2" data-technology-filter-column="9">СКО
+                                {% if can_edit and calculation.id == calculations[0].id %}
+                                <button type="button" class="btn btn-link p-0 border-0 bi bi-info-circle text-primary rs-technology-formula-info" data-bs-html="true" data-bs-custom-class="rs-calculation-formula-tooltip" title="<p class='rs-formula-tip__heading'>Среднеквадратическое отклонение.</p><ul class='rs-formula-tip__list'><li><strong>ВИЭ</strong> – 0,2.</li><li><strong>Все остальные технологии</strong> – 0.</li></ul>" aria-label="Формула для столбца СКО"></button>
+                                {% endif %}
+                            </th>
+                            <th scope="col" rowspan="2" data-technology-filter-column="10">
+                                Кап. затраты, <span class="rs-technology-unit">млн&nbsp;руб./МВт</span>
+                                <button type="button" class="btn btn-link p-0 border-0 bi bi-info-circle text-primary rs-technology-formula-info"
+                                        data-bs-html="true" data-bs-custom-class="rs-calculation-formula-tooltip"
+                                        title="&lt;p class='rs-formula-tip__heading'&gt;Расчет удельных капитальных затрат&lt;/p&gt;&lt;p class='mb-0'&gt;Удельные капиталовложения * территориальный коэффициент * коэффициент удорожания.&lt;/p&gt;"
+                                        aria-label="Как рассчитываются капитальные затраты"></button>
+                            </th>
+                            <th scope="col" rowspan="2" data-technology-filter-column="11">
+                                Затраты на мод., <span class="rs-technology-unit">млн&nbsp;руб./МВт</span>
+                                <button type="button" class="btn btn-link p-0 border-0 bi bi-info-circle text-primary rs-technology-formula-info"
+                                        data-bs-html="true" data-bs-custom-class="rs-calculation-formula-tooltip"
+                                        title="&lt;p class='rs-formula-tip__heading'&gt;Затраты на модернизацию&lt;/p&gt;&lt;p class='mb-0'&gt;Значение берется из строки «Удельные затраты на модернизацию (продление ресурса)» страницы исходных параметров для расчета.&lt;/p&gt;"
+                                        aria-label="Как рассчитываются затраты на модернизацию"></button>
+                            </th>
+                            <th scope="colgroup" colspan="2">
+                                Топл. затраты, <span class="rs-technology-unit">руб./кВт.ч</span>
+                                <button type="button" class="btn btn-link p-0 border-0 bi bi-info-circle text-primary rs-technology-formula-info"
+                                        data-bs-html="true" data-bs-custom-class="rs-calculation-formula-tooltip"
+                                        title="&lt;p class='rs-formula-tip__heading'&gt;Расчет топливных затрат, руб./кВт·ч&lt;/p&gt;&lt;p&gt;Заполняются только для АЭС и ТЭС. Для остальных технологий – 0.&lt;/p&gt;&lt;p&gt;&lt;strong&gt;Для АЭС с открытой технологией.&lt;/strong&gt; ОЗП и ВЛП берутся из строки «Удельная топливная составляющая» таблицы исходных параметров LCOE по группе оборудования, например ВВЭР-1200 (1100).&lt;/p&gt;&lt;p&gt;&lt;strong&gt;Для АЭС с закрытой технологией.&lt;/strong&gt; Значения ОЗП и ВЛП берутся из строки «Удельная топливная составляющая» таблицы исходных параметров LCOE. При мощности менее 1000 МВт используется столбец «АЭС-600», при мощности 1000 МВт и выше – столбец «АЭС-1200».&lt;/p&gt;&lt;p&gt;&lt;strong&gt;Для ТЭС:&lt;/strong&gt;&lt;/p&gt;&lt;ul class='rs-formula-tip__list'&gt;&lt;li&gt;&lt;strong&gt;ОЗП, ТЭЦ.&lt;/strong&gt; Для технологий с «ТЭЦ» в названии: расход топлива из строки «на отпуск электроэнергии в теплофикационном цикле» таблицы исходных параметров LCOE × для газа – цена из строки «Средняя цена газа», для угля – цена из строки «Средняя цена угля» таблицы исходных данных территории для своей энергозоны за последний год Генеральной схемы.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;ОЗП, КЭС.&lt;/strong&gt; Расход топлива из строки «Удельный расход топлива на отпуск электрической энергии в кондесационном цикле» таблицы исходных параметров LCOE × для газа – цена из строки «Средняя цена газа», для угля – цена из строки «Средняя цена угля» таблицы исходных данных территории для своей энергозоны за последний год Генеральной схемы.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;ВЛП, ТЭЦ и КЭС.&lt;/strong&gt; Расход топлива из строки «Удельный расход топлива на отпуск электрической энергии в кондесационном цикле» таблицы исходных параметров LCOE × для газа – цена из строки «Средняя цена газа», для угля – цена из строки «Средняя цена угля» таблицы исходных данных территории для своей энергозоны за последний год Генеральной схемы.&lt;/li&gt;&lt;/ul&gt;"
+                                        aria-label="Как рассчитываются топливные затраты"></button>
+                            </th>
+                            <th scope="col" rowspan="2" data-technology-filter-column="14">Усл. пост. затраты, <span class="rs-technology-unit">млн&nbsp;руб./МВт.год</span></th>
+                            <th scope="col" rowspan="2" data-technology-filter-column="15">Затраты на передачу ЕНЭС, <span class="rs-technology-unit">руб./кВт.ч</span>
+                                {% if can_edit and calculation.id == calculations[0].id %}
+                                <button type="button" class="btn btn-link p-0 border-0 bi bi-info-circle text-primary rs-technology-formula-info" data-bs-html="true" data-bs-custom-class="rs-calculation-formula-tooltip" title="<p class='rs-formula-tip__heading'>Затраты на передачу ЕНЭС, руб./кВт.ч</p><ul class='rs-formula-tip__list'><li><strong>ВИЭ, ГТУ и неблочные ТЭС</strong> – 0.</li><li><strong>Все остальные технологии</strong> – 0,33.</li></ul>" aria-label="Формула для столбца Затраты на передачу ЕНЭС, руб./кВт.ч"></button>
+                                {% endif %}
+                            </th>
+                            <th scope="colgroup" colspan="2">
+                                Вер-ть простоя
+                                <button type="button" class="btn btn-link p-0 border-0 bi bi-info-circle text-primary rs-technology-formula-info"
+                                        data-bs-html="true" data-bs-custom-class="rs-calculation-formula-tooltip"
+                                        title="<p class='rs-formula-tip__heading'>Расчет вероятности простоя</p><p>Для АЭС, кроме планируемых, и ТЭС исходные значения – «Вероятность аварийного простоя» и «Относительная продолжительность планового простоя» на странице параметров LCOE. Для планируемых АЭС значения берутся из карточки ТЭП.</p><ul class='rs-formula-tip__list'><li><strong>АЭС, кроме планируемых.</strong> ОЗП = ВЛП = вероятность аварийного простоя + относительная продолжительность планового простоя.</li><li><strong>Планируемые АЭС.</strong> ОЗП и ВЛП берутся напрямую из одноименных полей таблицы «Относительная продолжительность плановых простоев» карточки ТЭП.</li><li><strong>ТЭС.</strong> ОЗП = вероятность аварийного простоя + относительная продолжительность планового простоя / 2; ВЛП = вероятность аварийного простоя + относительная продолжительность планового простоя × 1,5.</li><li><strong>Остальные технологии.</strong> ОЗП = ВЛП = 0.</li></ul>"
+                                        aria-label="Формулы расчета вероятности простоя"></button>
+                            </th>
+                            <th scope="colgroup" colspan="2">Эмиссия СО2</th>
+                            <th scope="colgroup" colspan="3">Количество единиц или МВт на {{ technology_quantity_year }} год</th>
+                        </tr>
+                        <tr>
+                            <th scope="col" data-technology-filter-column="0">Название</th>
+                            <th scope="col" data-technology-filter-column="1">№</th>
+                            <th scope="col" data-technology-filter-column="5" class="rs-technology-content-width">I</th>
+                            <th scope="col" data-technology-filter-column="6" class="rs-technology-content-width">II</th>
+                            <th scope="col" data-technology-filter-column="7" class="rs-technology-content-width">III</th>
+                            <th scope="col" data-technology-filter-column="8" class="rs-technology-content-width">IV</th>
+                            <th scope="col" data-technology-filter-column="12" class="rs-technology-content-width">ОЗП</th>
+                            <th scope="col" data-technology-filter-column="13" class="rs-technology-content-width">ВЛП</th>
+                            <th scope="col" data-technology-filter-column="16" class="rs-technology-content-width">ОЗП</th>
+                            <th scope="col" data-technology-filter-column="17" class="rs-technology-content-width">ВЛП</th>
+                            <th scope="col" data-technology-filter-column="18"><span class="rs-technology-unit">кг/тут</span></th>
+                            <th scope="col" data-technology-filter-column="19"><span class="rs-technology-unit">г/кВт.ч</span></th>
+                            <th scope="col" data-technology-filter-column="20">мин.
+                                {% if can_edit and calculation.id == calculations[0].id %}
+                                <button type="button" class="btn btn-link p-0 border-0 bi bi-info-circle text-primary rs-technology-formula-info" data-bs-html="true" data-bs-custom-class="rs-calculation-formula-tooltip" title="<p class='rs-formula-tip__heading'>Мин.</p><ul class='rs-formula-tip__list'><li><strong>АЭС.</strong> Количество агрегатов, действующих в текущем году и сохраняющих Руст &gt; 0 в {{ technology_quantity_year }} году.</li><li><strong>ГЭС, ГАЭС и ВИЭ.</strong> Учитываются агрегаты, действующие в текущем году и сохраняющие Руст &gt; 0 в {{ technology_quantity_year }} году. Для технологий с единицей мощности 1 МВт используется суммарная мощность в МВт. Для планируемых вводов – 0.</li><li><strong>Блочные ТЭС.</strong> Количество агрегатов с Руст &gt; 0 в {{ technology_quantity_year }} году, в штуках.</li><li><strong>Неблочные ТЭС.</strong> Суммарная мощность с Руст &gt; 0 в {{ technology_quantity_year }} году, в МВт.</li></ul>" aria-label="Формула для столбца мин."></button>
+                                {% endif %}
+                            </th>
+                            <th scope="col" data-technology-filter-column="21">мод.
+                                {% if can_edit and calculation.id == calculations[0].id %}
+                                <button type="button" class="btn btn-link p-0 border-0 bi bi-info-circle text-primary rs-technology-formula-info" data-bs-html="true" data-bs-custom-class="rs-calculation-formula-tooltip" title="<p class='rs-formula-tip__heading'>Мод.</p><ul class='rs-formula-tip__list'><li><strong>Блочные ТЭС.</strong> Количество агрегатов на конец СиПР минус количество на {{ technology_quantity_year }} год, в штуках.</li><li><strong>Неблочные ТЭС.</strong> Мощность на конец СиПР минус мощность на {{ technology_quantity_year }} год, в МВт.</li><li><strong>Все остальные технологии.</strong> 0.</li></ul>" aria-label="Формула для столбца мод."></button>
+                                {% endif %}
+                            </th>
+                            <th scope="col" data-technology-filter-column="22">макс.
+                                {% if can_edit and calculation.id == calculations[0].id %}
+                                <button type="button" class="btn btn-link p-0 border-0 bi bi-info-circle text-primary rs-technology-formula-info" data-bs-html="true" data-bs-custom-class="rs-calculation-formula-tooltip" title="<p class='rs-formula-tip__heading'>Макс.</p><ul class='rs-formula-tip__list'><li><strong>Доступность «закрытая».</strong> Мин. + мод.</li><li><strong>АЭС с другой доступностью.</strong> Количество агрегатов с положительной Руст в {{ technology_quantity_year }} году, включая планируемые вводы.</li><li><strong>Остальные технологии.</strong> Значение задается вручную.</li></ul>" aria-label="Формула для столбца макс."></button>
+                                {% endif %}
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in technology_rows %}
+                        <tr class="{% if row.is_closed %}rs-technology-closed{% else %}rs-technology-open{% endif %}{% if loop.last or (not loop.last and row.energy_zone_id != technology_rows[loop.index].energy_zone_id) %} rs-energy-zone-last-row{% endif %}">
+                            <th scope="row">
+                                {% if row.get('planned_station_id') is not none %}
+                                <a href="{{ url_for('station_bp.station_details', station_id=row.get('planned_station_id')) }}">{{ row.name }}</a>
+                                {% else %}{{ row.name }}{% endif %}
+                                {% if row.get('aggregates') %}{% include 'rational_structure/_calculation_technology_aggregates.html' %}{% endif %}
+                            </th>
+                            <td>
+                                {% if can_edit %}
+                                <input class="form-control rs-optimization-input rs-technology-readonly-input" type="number" min="1" step="1" value="{{ row.technology_number if row.technology_number is not none else '' }}"
+                                       data-save-table="technology" data-row-id="{{ row.id }}" data-field="technology_number" data-allow-empty="true"
+                                       aria-label="Тип №, {{ row.name }}" readonly>
+                                {% else %}{{ row.technology_number if row.technology_number is not none else '–' }}{% endif %}
+                            </td>
+                            <td title="{{ row.zone_name }}">{{ row.zone_number }}</td>
+                            {% for field, label in technology_columns %}
+                            {% set value = row.numeric_values.get(field, '') %}
+                            <td{% if field in ('capacity_factor_1', 'capacity_factor_2', 'capacity_factor_3', 'capacity_factor_4', 'outage_probability_winter', 'outage_probability_summer') %} class="rs-technology-content-width"{% endif %}>
+                                {% if can_edit %}
+                                <input class="form-control rs-optimization-input{% if field in ('unit_power', 'minimum_power', 'quantity_min', 'quantity_mod') %} rs-technology-readonly-input{% endif %}" type="number" step="any"{% if field in ('capital_cost', 'modernization_cost') %} min="0"{% endif %} value="{{ value }}"
+                                       data-save-table="technology" data-row-id="{{ row.id }}" data-field="{{ field }}" data-allow-empty="true"
+                                       aria-label="{{ label }}, {{ row.name }}"{% if field in ('unit_power', 'minimum_power', 'quantity_min', 'quantity_mod') %} readonly{% endif %}>
+                                {% elif value != '' %}{{ value }}{% else %}–{% endif %}
+                            </td>
+                            {% endfor %}
+                        </tr>
+                        {% else %}<tr><td colspan="{{ 3 + technology_columns|length }}" class="text-center">Технологии не заполнены для этого расчета.</td>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+</div>
+            <div class="modal fade" id="technology-cost-factor-modal" tabindex="-1" aria-labelledby="technology-cost-factor-title" aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable rs-cost-factor-modal-dialog">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h2 class="modal-title fs-5" id="technology-cost-factor-title">Коэффициент удорожания</h2>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="table-responsive">
+                                <table class="table table-bordered table-striped table-hover rs-data-table rs-optimization-table rs-cost-factor-table">
+                                    <thead><tr><th scope="col">Технологии</th><th scope="col">k</th></tr></thead>
+                                    <tbody>
+                                        {% for row in coefficient_rows %}
+                                        <tr>
+                                            <th scope="row">{{ row.label }}</th>
+                                            <td>
+                                                {% if can_edit %}
+                                                <input class="form-control rs-optimization-input" type="number" min="0" step="any" value="{{ row.value }}"
+                                                       data-parameter-key="{{ row.key }}" aria-label="Коэффициент k для технологии {{ row.label }}" required>
+                                                {% else %}{{ row.value }}{% endif %}
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div class="visually-hidden" aria-live="polite" id="coefficient-save-status"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+<script src="{{ url_for('static', filename='js/rational_structure/calculation_parameters_sticky_header.js') }}?v=5" defer></script>
+<script src="{{ url_for('static', filename='js/rational_structure/calculation_technology_filters.js') }}?v=3" defer></script>
+<script
+    src="{{ url_for('static', filename='js/rational_structure/calculation_parameters_interactions.js') }}?v=4"
+    data-origin-endpoint="{{ request.endpoint or '' }}"
+    data-page-title="{{ self.title()|striptags|trim }}"
+    defer
+></script>
+{% if can_edit %}<script src="{{ url_for('static', filename='js/rational_structure/calculation_parameters_live_save.js') }}?v=8" defer></script>{% endif %}
+{% endblock %}

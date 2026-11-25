@@ -1,0 +1,20 @@
+.async-data-loading-indicator {
+    position: fixed;
+    inset: auto 1rem 1rem auto;
+    z-index: 1053;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    max-width: calc(100vw - 2rem);
+    padding: 0.5rem 0.75rem;
+    border: 1px solid #ced4da;
+    border-radius: 0.5rem;
+    background: rgba(255, 255, 255, 0.96);
+    box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.15);
+    pointer-events: none;
+    --loader-size: 2rem;
+}
+
+.async-data-loading-indicator[hidden] {
+    display: none !important;
+}

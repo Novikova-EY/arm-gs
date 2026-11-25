@@ -13,9 +13,6 @@ from app.generation.services.station_changes_services.station_changes_services i
     energy_unit_dative_for_totals,
 )
 
-# Порядок типов станций в итоговых блоках Excel (включая СНЭЭ).
-STATION_TYPE_ORDER_FOR_TOTALS = ["АЭС", "ГЭС", "ГАЭС", "ТЭС", "ВЭС", "СЭС", "СНЭЭ"]
-
 # Короткое тире утвержденной формы Приложения 2 (не длинное «–»).
 PRIL2_DASH = "–"
 
@@ -278,7 +275,7 @@ def _get_expected_export_years(
 ) -> tuple[list[int], int | None]:
     """
     Требование для экспорта: показываем только "ожидаемые" годы:
-    - текущий год (план)
+    - текущий год (ожидается, справочно)
     - планируемые на последующий период
 
     В терминах справочника годов:
@@ -316,7 +313,7 @@ def _get_expected_export_years(
 
     export_years: list[int] = []
 
-    # Текущий год (план) – всегда первый, если попадает в диапазон
+    # Текущий год – всегда первый, если попадает в диапазон
     if current_year_split is not None and int(start_year) <= int(current_year_split) <= int(end_year):
         export_years.append(int(current_year_split))
 
@@ -522,6 +519,15 @@ def _get_station_type_names_for_export() -> dict:
         return {}
 
 
+def _get_station_type_ids_for_totals(station_type_names: dict) -> list:
+    """Вернуть типы в порядке справочника, исключив технический вариант «не указано»."""
+    return [
+        st_id
+        for st_id, st_name in station_type_names.items()
+        if st_id and not _is_unspecified_ref_name(st_name)
+    ]
+
+
 def _open_in_memory_xlsx_workbook():
     output = BytesIO()
     try:
@@ -573,7 +579,7 @@ def _compute_station_changes_column_layout(
     year_headers: list[str] = []
     for y in export_years:
         if current_year_split is not None and y == int(current_year_split):
-            year_headers.append(f"{y} г.\n(план)")
+            year_headers.append(f"{y} г.\n(ожидается, справочно)")
         else:
             year_headers.append(f"{y} г.")
 
@@ -785,12 +791,9 @@ def _write_combined_totals_block(
         safe_start = max(safe_start, max_merged_row_by_col.get(c, -1) + 1)
     current_row = safe_start
 
-    name_to_id = {st_name: st_id for st_id, st_name in station_type_names.items()}
-    st_ids = []
-    for st_name in STATION_TYPE_ORDER_FOR_TOTALS:
-        st_id = name_to_id.get(st_name)
-        if st_id:
-            st_ids.append(st_id)
+    # station_type_names builds from the reference list, already sorted by display_order.
+    # Preserve that order so totals match the web page and the station-type reference.
+    st_ids = _get_station_type_ids_for_totals(station_type_names)
 
     rows_per_event = 1 + len(st_ids)
     total_block_height = len(event_types) * rows_per_event
@@ -885,6 +888,7 @@ class _StationChangesHierarchyOptions:
     include_tites_combined_total: bool = False
     include_russia_total: bool = False
     use_pril2_row_format: bool = False
+    repeat_station_type_for_modernization: bool = False
 
 
 HIERARCHY_EXPORT_DEFAULT = _StationChangesHierarchyOptions(
@@ -900,6 +904,7 @@ HIERARCHY_EXPORT_DEFAULT = _StationChangesHierarchyOptions(
 HIERARCHY_EXPORT_PRIL_B = _StationChangesHierarchyOptions(
     skip_tites_es_types=True,
     rd_station_types_map_key="aggregate_changes_regional_districts_by_station_types_with_events",
+    repeat_station_type_for_modernization=True,
 )
 
 HIERARCHY_EXPORT_PRIL2 = _StationChangesHierarchyOptions(
@@ -911,6 +916,7 @@ HIERARCHY_EXPORT_PRIL2 = _StationChangesHierarchyOptions(
     include_tites_combined_total=True,
     include_russia_total=True,
     use_pril2_row_format=True,
+    repeat_station_type_for_modernization=True,
 )
 
 
@@ -1054,6 +1060,7 @@ def _write_rd_station_data_rows(
     event_types,
     station_type_names: dict,
     use_pril2_row_format: bool,
+    repeat_station_type_for_modernization: bool,
 ) -> int:
     rd_total_rows = sum(_station_rows for _, _station_rows, _ in rd_station_plans)
     rd_start_row = current_row
@@ -1142,14 +1149,18 @@ def _write_rd_station_data_rows(
             else:
                 station_type_name = station_type_name or "–"
                 fuel_value = getattr(machine, "fuel_so", None) or "–"
-            merge_if_needed(
-                first_row_for_machine,
-                station_type_col,
-                last_row_for_machine,
-                station_type_col,
-                station_type_name,
-                text_center_format,
-            )
+            if repeat_station_type_for_modernization and _machine_has_modernization(machine):
+                for row in range(first_row_for_machine, last_row_for_machine + 1):
+                    worksheet.write(row, station_type_col, station_type_name, text_center_format)
+            else:
+                merge_if_needed(
+                    first_row_for_machine,
+                    station_type_col,
+                    last_row_for_machine,
+                    station_type_col,
+                    station_type_name,
+                    text_center_format,
+                )
             merge_if_needed(first_row_for_machine, fuel_col, last_row_for_machine, fuel_col, fuel_value, text_center_format)
 
             change_doc = getattr(machine, "change_document", None)
@@ -1299,6 +1310,9 @@ def _run_station_changes_hierarchy_export(
                             event_types=event_types,
                             station_type_names=station_type_names,
                             use_pril2_row_format=options.use_pril2_row_format,
+                            repeat_station_type_for_modernization=(
+                                options.repeat_station_type_for_modernization
+                            ),
                         )
 
                         if show_totals and (not is_kaliningrad_sa):

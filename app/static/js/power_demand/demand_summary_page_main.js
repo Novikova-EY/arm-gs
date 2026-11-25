@@ -1,4 +1,12 @@
 document.addEventListener("DOMContentLoaded", function () {
+    function navigateWithCoeffDraftGuard(url) {
+        if (window.pdCoeffPeriods && window.pdCoeffPeriods.requestNavigation) {
+            window.pdCoeffPeriods.requestNavigation(function () { window.location.href = url; });
+        } else {
+            window.location.href = url;
+        }
+    }
+
     /* Мультивыбор без «вечно раскрытого» списка: как station_filters_first_row.js (без Select2) */
     function initPdSummaryFilterDropdowns() {
         function ensureDropdownMultiSelectFromEl(selectEl) {
@@ -202,11 +210,6 @@ document.addEventListener("DOMContentLoaded", function () {
         var MANUAL_STORAGE_KEY = "powerDemandSummaryCoeffYearManualV1";
         var defaults = { reporting: true, medium: false, long: false };
 
-        function parseBaseYear() {
-            var n = parseInt(table.getAttribute("data-coeff-base-year") || "", 10);
-            return n && !isNaN(n) ? n : null;
-        }
-
         function readAppliedYearsFromFormOrUrl() {
             try {
                 var u = new URL(window.location.href);
@@ -229,17 +232,26 @@ document.addEventListener("DOMContentLoaded", function () {
             return { sy: Math.min(formSy, formEy), ey: Math.max(formSy, formEy) };
         }
 
+        function syncCoeffPeriodHeaderColspans() {
+            var counts = {};
+            table.querySelectorAll("th.summary-year-col[data-summary-year][data-coeff-year-segment]").forEach(function (th) {
+                if (!th.classList.contains("pd-coeff-year-col-hidden")) {
+                    var segment = th.getAttribute("data-coeff-year-segment");
+                    counts[segment] = (counts[segment] || 0) + 1;
+                }
+            });
+            table.querySelectorAll("th.power-demand-coeff-period-th[data-coeff-group]").forEach(function (th) {
+                var count = counts[th.getAttribute("data-coeff-group")] || 0;
+                th.classList.toggle("pd-coeff-year-col-hidden", count === 0);
+                th.setAttribute("colspan", String(Math.max(1, count)));
+            });
+        }
+
         function clearManualYearVisibility() {
             table.querySelectorAll(".pd-coeff-year-col-hidden").forEach(function (el) {
                 el.classList.remove("pd-coeff-year-col-hidden");
             });
-            table.querySelectorAll("th.power-demand-coeff-period-th[data-coeff-group]").forEach(function (th) {
-                th.classList.remove("pd-coeff-year-col-hidden");
-                var mw = th.getAttribute("data-pd-coeff-period-cspan-mw");
-                if (mw) {
-                    th.setAttribute("colspan", mw);
-                }
-            });
+            syncCoeffPeriodHeaderColspans();
         }
 
         function applyManualYearVisibility(sy, ey) {
@@ -254,40 +266,12 @@ document.addEventListener("DOMContentLoaded", function () {
                 }
                 el.classList.toggle("pd-coeff-year-col-hidden", yr < sy || yr > ey);
             });
-            var n = parseBaseYear();
-            table.querySelectorAll("th.power-demand-coeff-period-th[data-coeff-group]").forEach(function (th) {
-                var seg = th.getAttribute("data-coeff-group");
-                var lo = null;
-                var hi = null;
-                if (seg === "reporting" && n) {
-                    lo = n - 9;
-                    hi = n;
-                } else if (seg === "medium" && n) {
-                    lo = n + 1;
-                    hi = n + 6;
-                } else if (seg === "long" && n) {
-                    lo = n + 7;
-                    hi = n + 18;
-                }
-                if (lo === null) {
-                    return;
-                }
-                var visible = 0;
-                var y;
-                for (y = Math.max(lo, sy); y <= Math.min(hi, ey); y++) {
-                    visible += 1;
-                }
-                if (visible <= 0) {
-                    th.classList.add("pd-coeff-year-col-hidden");
-                } else {
-                    th.classList.remove("pd-coeff-year-col-hidden");
-                    th.setAttribute("colspan", String(visible));
-                }
-            });
+            syncCoeffPeriodHeaderColspans();
         }
 
         window.__pdPdSummaryReapplyCoeffYearVisibility = function () {
             if (!yearsApplied) {
+                syncCoeffPeriodHeaderColspans();
                 return;
             }
             var appliedYears = readAppliedYearsFromFormOrUrl();
@@ -296,7 +280,16 @@ document.addEventListener("DOMContentLoaded", function () {
             }
         };
 
+        function syncCoeffSourceVisibility(showLong) {
+            table.classList.toggle("pd-coeff-source-hide-long", !showLong);
+            var mixinHeader = table.querySelector("th.power-demand-coeff-mixin-group-th");
+            if (mixinHeader) {
+                mixinHeader.setAttribute("colspan", showLong ? "7" : "6");
+            }
+        }
+
         function syncManualPeriodButtons() {
+            syncCoeffSourceVisibility(false);
             bar.querySelectorAll("button[data-coeff-seg]").forEach(function (btn) {
                 var seg = btn.getAttribute("data-coeff-seg");
                 btn.classList.remove("btn-warning");
@@ -343,6 +336,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     table.classList.add("pd-coeff-seg-hide-" + seg);
                 }
             });
+            syncCoeffSourceVisibility(v.long !== false);
             var wrap = document.getElementById("powerDemandCoeffSegToggles");
             if (wrap) {
                 wrap.querySelectorAll("button[data-coeff-seg]").forEach(function (btn) {
@@ -379,7 +373,7 @@ document.addEventListener("DOMContentLoaded", function () {
             if (preferred && preferred.long && !longLoaded) {
                 u.searchParams.set("coeff_include_long", "1");
             }
-            window.location.href = u.pathname + (u.searchParams.toString() ? "?" + u.searchParams.toString() : "") + u.hash;
+            navigateWithCoeffDraftGuard(u.pathname + (u.searchParams.toString() ? "?" + u.searchParams.toString() : "") + u.hash);
         }
 
         var yearForm = document.getElementById("powerDemandSummaryYearForm");
@@ -465,7 +459,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     write(state);
                     var um = new URL(window.location.href);
                     um.searchParams.set("pd_medium", "1");
-                    window.location.href = um.toString();
+                    navigateWithCoeffDraftGuard(um.toString());
                 }
                 return;
             }
@@ -476,7 +470,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     write(state);
                     var u = new URL(window.location.href);
                     u.searchParams.set("coeff_include_long", "1");
-                    window.location.href = u.toString();
+                    navigateWithCoeffDraftGuard(u.toString());
                 }
                 return;
             }
@@ -487,130 +481,6 @@ document.addEventListener("DOMContentLoaded", function () {
     })();
 
 
-
-    (function initPowerDemandCoeffManualSourceUi() {
-        var table = document.getElementById("powerDemandSummaryTable");
-        if (!table || !table.classList.contains("pd-coeff-year-seg-table")) {
-            return;
-        }
-        var STORAGE_KEY = "pdCoeffMixinRowUiV1";
-
-        function readAll() {
-            try {
-                var raw = sessionStorage.getItem(STORAGE_KEY);
-                return raw ? JSON.parse(raw) : {};
-            } catch (e1) {
-                return {};
-            }
-        }
-
-        function writeAll(obj) {
-            try {
-                sessionStorage.setItem(STORAGE_KEY, JSON.stringify(obj));
-            } catch (e2) { /* */ }
-        }
-
-        function pageNs() {
-            var view = table.getAttribute("data-summary-view") || "";
-            return view + "\n" + window.location.pathname;
-        }
-
-        function getBranch(all) {
-            var ns = pageNs();
-            if (!all[ns] || typeof all[ns] !== "object") {
-                all[ns] = {};
-            }
-            return all[ns];
-        }
-
-        function persistRow(rowKey, manualVal, sourceVal) {
-            var all = readAll();
-            var br = getBranch(all);
-            br[rowKey] = { manual: manualVal, source: sourceVal };
-            writeAll(all);
-        }
-
-        function applyRow(tr) {
-            var rowKey = tr.getAttribute("data-pd-coeff-ui-key");
-            if (!rowKey) {
-                return;
-            }
-            var inp = tr.querySelector("input.pd-coeff-manual-input");
-            var sel = tr.querySelector("select.pd-coeff-source-select");
-            if (!inp || !sel) {
-                return;
-            }
-            var all = readAll();
-            var br = getBranch(all);
-            var st = br[rowKey];
-            var sourceRestored = false;
-            if (st && typeof st === "object") {
-                if (typeof st.manual === "string") {
-                    inp.value = st.manual;
-                }
-                var src = st.source;
-                if (src === "gs10" || src === "gs10trim") {
-                    src = "gs5";
-                }
-                if (src === "gs5" || src === "sample" || src === "manual") {
-                    sel.value = src;
-                    sourceRestored = true;
-                    if (st.source === "gs10" || st.source === "gs10trim") {
-                        persistRow(rowKey, String(inp.value || ""), "gs5");
-                    }
-                }
-            }
-            if (!sourceRestored) {
-                sel.value = "gs5";
-            }
-        }
-
-        window.applyPdCoeffMixinRowSession = function () {
-            table.querySelectorAll("tr.summary-row-coeff-k[data-pd-coeff-ui-key]").forEach(applyRow);
-        };
-
-        table.addEventListener("input", function (e) {
-            var t = e.target;
-            if (!t || !t.classList || !t.classList.contains("pd-coeff-manual-input")) {
-                return;
-            }
-            var tr = t.closest("tr[data-pd-coeff-ui-key]");
-            if (!tr) {
-                return;
-            }
-            var rowKey = tr.getAttribute("data-pd-coeff-ui-key");
-            var sel = tr.querySelector("select.pd-coeff-source-select");
-            if (!rowKey || !sel) {
-                return;
-            }
-            persistRow(rowKey, String(t.value || ""), sel.value);
-        });
-
-        table.addEventListener("change", function (e) {
-            var t = e.target;
-            if (!t || !t.classList || !t.classList.contains("pd-coeff-source-select")) {
-                return;
-            }
-            var tr = t.closest("tr[data-pd-coeff-ui-key]");
-            if (!tr) {
-                return;
-            }
-            var rowKey = tr.getAttribute("data-pd-coeff-ui-key");
-            var inp = tr.querySelector("input.pd-coeff-manual-input");
-            if (!rowKey || !inp) {
-                return;
-            }
-            tr.querySelectorAll("input.pd-coeff-medium-k-input").forEach(function (kinp) {
-                kinp.removeAttribute("data-pd-medium-k-override");
-                /* Смена «используемого k» – пересчитать превью, в т.ч. поверх ранее сохраненных. */
-                kinp.removeAttribute("data-pd-medium-k-stored");
-            });
-            persistRow(rowKey, String(inp.value || ""), t.value);
-            if (typeof window.refreshPowerDemandCoeffMixins === "function") {
-                window.refreshPowerDemandCoeffMixins();
-            }
-        });
-    })();
 
     (function initPowerDemandCoeffSampleYears() {
         var table = document.getElementById("powerDemandSummaryTable");
@@ -985,9 +855,9 @@ document.addEventListener("DOMContentLoaded", function () {
             return Number.isFinite(n) ? roundCoeffKCalc(n) : null;
         }
 
-        /** Как :func:`_coeff_union_res_sum_year` (отчетный N−9…N и среднесрочный N+1…N+6). */
+        /** Отчетные и все плановые годы, как в _coeff_union_res_sum_year. */
         function coeffUnionResSumYear(y, n) {
-            return (y >= n - 9 && y <= n) || (y >= n + 1 && y <= n + 6);
+            return y >= n - 9;
         }
 
         function isCoeffResSumCalcMaxRow(tr) {
@@ -1246,21 +1116,18 @@ document.addEventListener("DOMContentLoaded", function () {
             });
         }
 
-        function getCoeffSourceNumber(mwTr) {
+        function getCoeffSourceNumber(mwTr, selectedSource) {
             var mixinTr = coeffMixinTrForMwTr(mwTr);
             if (!mixinTr) {
                 return null;
             }
-            var sel = mixinTr.querySelector("select.pd-coeff-source-select");
-            if (!sel) {
-                return null;
-            }
-            var src = sel.value;
-            if (src === "gs10" || src === "gs10trim") {
-                src = "gs5";
-            }
+            var src = selectedSource;
             var td;
-            if (src === "gs5") {
+            if (src === "gs10") {
+                td = mixinTr.querySelector("td.summary-coeff-gs10-cell");
+            } else if (src === "gs10trim") {
+                td = mixinTr.querySelector("td.summary-coeff-gs10-minmax-trim-cell");
+            } else if (src === "gs5") {
                 td = mixinTr.querySelector("td.summary-coeff-gs5-cell");
             } else if (src === "sample") {
                 td = mixinTr.querySelector("td.summary-coeff-sample-cell");
@@ -1321,7 +1188,7 @@ document.addEventListener("DOMContentLoaded", function () {
             var maxTr = findBlockMaxPowerTr(block);
             var rd = getRoundingDigits();
             var kTr = coeffKRowForMwTr(tr) || tr;
-            kTr.querySelectorAll('.summary-year-k-cell[data-coeff-year-segment="medium"]').forEach(function (kCell) {
+            kTr.querySelectorAll('.summary-year-k-cell[data-coeff-year-segment="medium"], .summary-year-k-cell[data-coeff-year-segment="long"]').forEach(function (kCell) {
                 if (kCell.classList.contains("summary-plan-empty")) {
                     return;
                 }
@@ -1334,13 +1201,21 @@ document.addEventListener("DOMContentLoaded", function () {
                     return;
                 }
                 var mwInp = mwCell.querySelector("input.fuel-param-input, textarea.fuel-param-input");
-                var kNum = parseFullNumericFromTitle(kCell);
-                if (kNum === null) {
-                    var kinp0 = kCell.querySelector("input.pd-coeff-medium-k-input");
-                    kNum = kinp0 ? parseFullNumericFromTitle(kinp0) : null;
-                }
-                if (kNum === null) {
-                    kNum = parseCellNumber(kCell);
+                var kinp0 = kCell.querySelector("input.pd-coeff-medium-k-input");
+                var kIsEdited = kinp0 && kinp0.getAttribute("data-pd-period-managed") !== "1" && (
+                    kinp0.getAttribute("data-pd-medium-k-override") === "1" || document.activeElement === kinp0
+                );
+                var kNum;
+                if (kIsEdited) {
+                    kNum = parseManualCoeffInput(kinp0.value);
+                } else {
+                    kNum = parseFullNumericFromTitle(kCell);
+                    if (kNum === null) {
+                        kNum = parseFullNumericFromTitle(kinp0);
+                    }
+                    if (kNum === null) {
+                        kNum = parseCellNumber(kCell);
+                    }
                 }
                 if (kNum !== null) {
                     kNum = roundCoeffKCalc(kNum);
@@ -1352,7 +1227,14 @@ document.addEventListener("DOMContentLoaded", function () {
                         maxMw = parseCellNumber(maxMwCell);
                     }
                 }
-                if (kNum === null || maxMw === null || maxMw <= 0) {
+                if (kNum === null || maxMw === null) {
+                    if (mwInp) {
+                        mwInp.value = "";
+                        mwInp.removeAttribute("title");
+                    } else {
+                        mwCell.textContent = "–";
+                        mwCell.removeAttribute("title");
+                    }
                     return;
                 }
                 var mw = kNum * maxMw;
@@ -1368,74 +1250,7 @@ document.addEventListener("DOMContentLoaded", function () {
         }
 
         function fillAndSyncMediumFromUsedCoeff() {
-            var rd = getRoundingDigitsK();
-            table.querySelectorAll("tr.summary-row-param").forEach(function (tr) {
-                var pk = tr.getAttribute("data-parameter-key") || "";
-                if ((pk || "").indexOf("cz_total_") === 0) {
-                    return;
-                }
-                if (pk === "peak_datetime" || pk === "avg_temp") {
-                    var kTrEmpty = coeffKRowForMwTr(tr) || tr;
-                    kTrEmpty.querySelectorAll('.summary-year-k-cell[data-coeff-year-segment="medium"]').forEach(function (kCell) {
-                        var kinp = kCell.querySelector("input.pd-coeff-medium-k-input");
-                        if (kinp) {
-                            kinp.value = "";
-                            kinp.removeAttribute("title");
-                        } else {
-                            kCell.textContent = "–";
-                        }
-                        kCell.removeAttribute("title");
-                    });
-                    return;
-                }
-                if (pk === "max_power") {
-                    return;
-                }
-                var coeff = getCoeffSourceNumber(tr);
-                var kTrFill = coeffKRowForMwTr(tr) || tr;
-                kTrFill.querySelectorAll('.summary-year-k-cell[data-coeff-year-segment="medium"]').forEach(function (kCell) {
-                    /* Строки «Расчетный …» УЭС: k задается МВт/макс (refreshCoeffYearKCells), не из выпадающего «используемого k». */
-                    if (kCell.querySelector("input.pd-coeff-display-k") || isCoeffResSumCalcMaxRow(tr)) {
-                        return;
-                    }
-                    /* Плановые годы (пустые МВт): k в среднесрочном периоде все равно показываем из выбранного коэффициента. */
-                    var kinp = kCell.querySelector("input.pd-coeff-medium-k-input");
-                    if (kinp) {
-                        if (kinp.getAttribute("data-pd-medium-k-override") === "1") {
-                            return;
-                        }
-                        if (document.activeElement === kinp) {
-                            return;
-                        }
-                        /* По умолчанию и при выборе в «используемый k» – значение из источника
-                           (СиПР 5 лет / период / ручной ввод), а не «сырой» k из БД. */
-                        kinp.removeAttribute("data-pd-medium-k-stored");
-                        if (coeff === null) {
-                            kinp.value = "";
-                            kinp.setAttribute("data-initial", "");
-                            kinp.removeAttribute("title");
-                            kCell.removeAttribute("title");
-                        } else {
-                            var coeffR = roundCoeffKCalc(coeff);
-                            var coeffDisp = formatCoeffK(coeffR, rd);
-                            kinp.value = coeffDisp;
-                            kinp.setAttribute("data-initial", coeffDisp);
-                            setCoeffKCellFullTitle(kCell, coeffR);
-                            setCoeffKCellFullTitle(kinp, coeffR);
-                        }
-                    } else {
-                        if (coeff === null) {
-                            kCell.textContent = "–";
-                            kCell.removeAttribute("title");
-                        } else {
-                            var coeffR2 = roundCoeffKCalc(coeff);
-                            kCell.textContent = formatCoeffK(coeffR2, rd);
-                            setCoeffKCellFullTitle(kCell, coeffR2);
-                        }
-                    }
-                });
-                syncMediumMwFromKRow(tr);
-            });
+            table.querySelectorAll("tr.summary-row-param").forEach(syncMediumMwFromKRow);
         }
 
         function updateMediumKFromMwInput(mwInp) {
@@ -1553,7 +1368,7 @@ document.addEventListener("DOMContentLoaded", function () {
                         var seg = mwCell.getAttribute("data-coeff-year-segment") || "";
                         if (mwCell.classList.contains("summary-plan-empty")) {
                             /* Плановые годы: в среднесрочном периоде k заполняется из «используемого коэффициента» (fillAndSync), не затирать. */
-                            if (seg === "medium" && pk !== "peak_datetime" && pk !== "avg_temp" && pk !== "max_power") {
+                            if ((seg === "medium" || seg === "long") && pk !== "peak_datetime" && pk !== "avg_temp" && pk !== "max_power") {
                                 return;
                             }
                             setYearKCellDisplay(kCell, "–");
@@ -1563,7 +1378,10 @@ document.addEventListener("DOMContentLoaded", function () {
                             setYearKCellDisplay(kCell, "–");
                             return;
                         }
-                        if (seg === "medium" && pk !== "max_power") {
+                        if (kCell.querySelector("input.pd-coeff-medium-k-input")) {
+                            return;
+                        }
+                        if ((seg === "medium" || seg === "long") && pk !== "max_power") {
                             if (!isCoeffResSumCalcMaxRow(trb)) {
                                 return;
                             }
@@ -1845,9 +1663,6 @@ document.addEventListener("DOMContentLoaded", function () {
         }
 
         function refresh() {
-            if (typeof window.applyPdCoeffMixinRowSession === "function") {
-                window.applyPdCoeffMixinRowSession();
-            }
             refreshOesUesAggregatedMwFromRes();
             refreshCoeffYearKCells();
             refreshGs10ReportingAvg();
@@ -1904,6 +1719,9 @@ document.addEventListener("DOMContentLoaded", function () {
             refreshCoeffYearKCells();
             refreshFoCoeffCzTotals();
             refreshCoeffVerifyRows();
+            if (window.pdCoeffPeriods && window.pdCoeffPeriodApi) {
+                window.pdCoeffPeriods.init(table, window.pdCoeffPeriodApi);
+            }
         }
 
         table.addEventListener("input", function (e) {
@@ -1913,8 +1731,6 @@ document.addEventListener("DOMContentLoaded", function () {
                 var kCellEd = t.closest(".summary-year-k-cell");
                 var fullK = parseManualCoeffInput(t.value);
                 if (fullK !== null && kCellEd) {
-                    var rdInp = getRoundingDigitsK();
-                    t.value = formatCoeffK(fullK, rdInp);
                     setCoeffKCellFullTitle(kCellEd, fullK);
                     setCoeffKCellFullTitle(t, fullK);
                 } else if (kCellEd) {
@@ -1949,8 +1765,6 @@ document.addEventListener("DOMContentLoaded", function () {
             if (t && t.classList && t.classList.contains("pd-coeff-medium-k-input")) {
                 var fullKCh = parseManualCoeffInput(t.value);
                 if (fullKCh !== null) {
-                    var rdCh = getRoundingDigitsK();
-                    t.value = formatCoeffK(fullKCh, rdCh);
                     var kCellCh = t.closest(".summary-year-k-cell");
                     if (kCellCh) {
                         setCoeffKCellFullTitle(kCellCh, fullKCh);
@@ -2028,6 +1842,12 @@ document.addEventListener("DOMContentLoaded", function () {
         syncCoeffSampleYearsFilterUi();
 
         window.refreshPowerDemandCoeffMixins = refresh;
+        window.pdCoeffPeriodApi = {
+            sourceNumber: getCoeffSourceNumber,
+            mwRow: mwTrFromCoeffControl,
+            format: function (value) { return formatCoeffK(value, getRoundingDigitsK()); },
+            refresh: refresh
+        };
         refresh();
     })();
 
@@ -2040,6 +1860,9 @@ document.addEventListener("DOMContentLoaded", function () {
         var btnToggle = document.getElementById("pdCoeffMixinColsToggle");
 
         function refreshLayoutAfterMixinVisibility() {
+            if (window.__pdPdSummaryDeferSegmentVisibility === true) {
+                return;
+            }
             if (typeof window.__pdPdSummaryRepositionEntityCells === "function") {
                 window.__pdPdSummaryRepositionEntityCells();
             }
@@ -2147,6 +1970,12 @@ document.addEventListener("DOMContentLoaded", function () {
 
         function afterCoeffKVisibilityChange(show) {
             syncCoeffKToggleButton();
+            if (window.__pdPdSummaryDeferSegmentVisibility === true) {
+                if (show && typeof window.refreshPowerDemandCoeffMixins === "function") {
+                    window.refreshPowerDemandCoeffMixins();
+                }
+                return;
+            }
             if (typeof window.__pdPdSummaryRepositionEntityCells === "function") {
                 window.__pdPdSummaryRepositionEntityCells();
             }
@@ -2240,17 +2069,111 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     })();
 
-    document.getElementById("rounding_digits")?.addEventListener("change", function () {
-        const url = new URL(window.location.href);
-        url.searchParams.set("rounding_digits", this.value);
-        window.location.href = url.toString();
-    });
+    let roundingRefreshInProgress = false;
+    const pendingRoundingChanges = new Map();
 
-    document.getElementById("rounding_digits_k")?.addEventListener("change", function () {
-        const url = new URL(window.location.href);
-        url.searchParams.set("rounding_digits_k", this.value);
-        window.location.href = url.toString();
-    });
+    async function queueSummaryRoundingChange(select, parameter) {
+        pendingRoundingChanges.set(parameter, { select: select, value: select.value });
+        if (roundingRefreshInProgress) return;
+        roundingRefreshInProgress = true;
+        try {
+            while (pendingRoundingChanges.size) {
+                const next = pendingRoundingChanges.entries().next().value;
+                pendingRoundingChanges.delete(next[0]);
+                const previousValue = String(next[0] === "rounding_digits" ? roundingDigits : roundingDigitsK);
+                await applySummaryRoundingChange(next[1].select, next[0], previousValue, next[1].value);
+            }
+        } catch (error) {
+            console.error("[power_demand summary rounding]", error);
+            window.alert(error && error.message ? error.message : "Не удалось обновить округление.");
+        } finally {
+            roundingRefreshInProgress = false;
+        }
+    }
+
+    async function applySummaryRoundingChange(select, parameter, previousValue, nextValue) {
+        if (String(nextValue) === previousValue) return;
+
+        function restoreSelection() {
+            if (select.value === nextValue) select.value = previousValue;
+        }
+
+        if (window.pdCoeffPeriods && window.pdCoeffPeriods.hasDrafts()) {
+            restoreSelection();
+            window.alert("Сохраните или отмените подбор коэффициентов перед изменением округления.");
+            return;
+        }
+        const editableInputs = table.querySelectorAll(
+            ".fuel-param-input[data-model][data-slice], " +
+            'input.pd-coeff-medium-k-input[data-model][data-slice][data-parameter-key^="coeff_k_"]'
+        );
+        const changedInputs = Array.from(editableInputs).filter(function (input) {
+            return isPdSummaryHistInputAllowed(input) &&
+                !summaryCellValuesEqual(input, input.getAttribute("data-initial") || "", input.value);
+        });
+
+        changedInputs.forEach(function (input) {
+            const timer = cellSaveTimers.get(input);
+            if (timer) {
+                clearTimeout(timer);
+                cellSaveTimers.delete(input);
+            }
+        });
+        for (let i = 0; i < changedInputs.length; i++) {
+            if (!(await saveSummaryCell(changedInputs[i], { showAlert: false }))) {
+                restoreSelection();
+                return;
+            }
+        }
+
+        const previousUrl = new URL(window.location.href);
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.set(parameter, nextValue);
+        window.history.replaceState(window.history.state, "", nextUrl.toString());
+
+        if (parameter === "rounding_digits") {
+            roundingDigits = parseInt(nextValue, 10);
+            table.dataset.roundingDigits = nextValue;
+            table.dataset.pdRoundingDigits = nextValue;
+        } else {
+            roundingDigitsK = parseInt(nextValue, 10);
+            table.dataset.pdRoundingDigitsK = nextValue;
+        }
+
+        try {
+            if (typeof window.__pdPdSummaryRefreshForRounding !== "function") {
+                throw new Error("Не удалось обновить таблицу без перезагрузки страницы.");
+            }
+            await window.__pdPdSummaryRefreshForRounding();
+        } catch (error) {
+            window.history.replaceState(window.history.state, "", previousUrl.toString());
+            restoreSelection();
+            if (parameter === "rounding_digits") {
+                roundingDigits = parseInt(previousValue, 10);
+                table.dataset.roundingDigits = previousValue;
+                table.dataset.pdRoundingDigits = previousValue;
+            } else {
+                roundingDigitsK = parseInt(previousValue, 10);
+                table.dataset.pdRoundingDigitsK = previousValue;
+            }
+            console.error("[power_demand summary rounding refresh]", error);
+            window.alert(error && error.message ? error.message : "Не удалось обновить округление.");
+        }
+    }
+
+    const roundingSelect = document.getElementById("rounding_digits");
+    if (roundingSelect) {
+        roundingSelect.addEventListener("change", function () {
+            queueSummaryRoundingChange(this, "rounding_digits");
+        });
+    }
+
+    const roundingKSelect = document.getElementById("rounding_digits_k");
+    if (roundingKSelect) {
+        roundingKSelect.addEventListener("change", function () {
+            queueSummaryRoundingChange(this, "rounding_digits_k");
+        });
+    }
 
     /* Экспорт как на stations_equipment_group_fuel_params и energy_consumption: fetch + blob, только кнопка disabled. */
     (function () {
@@ -2500,19 +2423,23 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     })();
 
-    document.querySelectorAll('#powerDemandSummaryTable [data-bs-toggle="tooltip"]').forEach(function (el) {
-        new bootstrap.Tooltip(el);
-    });
-
     window.__pdPdSummaryInitTableTooltips = function () {
-        document.querySelectorAll('#powerDemandSummaryTable [data-bs-toggle="tooltip"]').forEach(function (el) {
-            var existing = bootstrap.Tooltip.getInstance(el);
-            if (existing) {
-                existing.dispose();
-            }
-            new bootstrap.Tooltip(el);
+        var summaryTableForTooltips = document.getElementById("powerDemandSummaryTable");
+        if (
+            !summaryTableForTooltips ||
+            !window.bootstrap ||
+            !bootstrap.Tooltip ||
+            bootstrap.Tooltip.getInstance(summaryTableForTooltips)
+        ) {
+            return;
+        }
+        // Delegation creates a tooltip only when a user focuses or hovers a cell,
+        // instead of attaching several listeners to every table cell at page load.
+        new bootstrap.Tooltip(summaryTableForTooltips, {
+            selector: '[data-bs-toggle="tooltip"]',
         });
     };
+    window.__pdPdSummaryInitTableTooltips();
     document.addEventListener("pd-summary-rows-rendered", function () {
         if (typeof window.__pdPdSummarySyncPerimeterVariantLabels === "function") {
             window.__pdPdSummarySyncPerimeterVariantLabels();
@@ -2520,11 +2447,15 @@ document.addEventListener("DOMContentLoaded", function () {
         if (typeof window.__pdPdSummaryInitTableTooltips === "function") {
             window.__pdPdSummaryInitTableTooltips();
         }
-        if (typeof window.__pdPdSummaryApplyBlockRowBackgrounds === "function") {
-            window.__pdPdSummaryApplyBlockRowBackgrounds();
-        }
-        if (typeof window.__pdPdSummaryApplyEntityLevelBorders === "function") {
-            window.__pdPdSummaryApplyEntityLevelBorders();
+        // Reapply visibility already performs both layout passes before this event.
+        // Keep the fallback only for early renders before row visibility is initialized.
+        if (typeof window.__pdPdSummaryReapplyRowVisibility !== "function") {
+            if (typeof window.__pdPdSummaryApplyBlockRowBackgrounds === "function") {
+                window.__pdPdSummaryApplyBlockRowBackgrounds();
+            }
+            if (typeof window.__pdPdSummaryApplyEntityLevelBorders === "function") {
+                window.__pdPdSummaryApplyEntityLevelBorders();
+            }
         }
     });
 
@@ -2534,17 +2465,29 @@ document.addEventListener("DOMContentLoaded", function () {
         return;
     }
     const saveUrl = table.dataset.saveCellUrl;
-    const roundingDigits = parseInt(
-        table.dataset.pdRoundingDigits || table.dataset.roundingDigits || "1",
+    let roundingDigits = parseInt(
+        (document.getElementById("rounding_digits") || {}).value ||
+            table.dataset.pdRoundingDigits || table.dataset.roundingDigits || "1",
         10
     );
-    const roundingDigitsK = parseInt(
-        table.dataset.pdRoundingDigitsK || "3",
+    let roundingDigitsK = parseInt(
+        (document.getElementById("rounding_digits_k") || {}).value ||
+            table.dataset.pdRoundingDigitsK || "3",
         10
     );
 
     function normForCompare(s) {
         return String(s ?? "").trim().replace(/\s+/g, "").replace(",", ".");
+    }
+
+    function summaryCellValuesEqual(input, left, right) {
+        const parameterKey = input && (
+            input.dataset.parameterKey || input.getAttribute("data-parameter-key")
+        );
+        if (parameterKey === "entity_note" || (input && input.classList.contains("power-demand-summary-note-field"))) {
+            return String(left ?? "") === String(right ?? "");
+        }
+        return normForCompare(left) === normForCompare(right);
     }
 
     var __pdSummaryPageCfg = {};
@@ -3136,6 +3079,21 @@ document.addEventListener("DOMContentLoaded", function () {
         return payload;
     }
 
+    if (window.pdCoeffPeriodApi) {
+        window.pdCoeffPeriodApi.payload = buildSummaryCellPayload;
+        window.pdCoeffPeriodApi.save = async function (url, payload) {
+            const response = await window.powerDemandSaveFetch(url, {
+                method: "POST", credentials: "same-origin", headers: headers,
+                body: JSON.stringify(payload)
+            });
+            const data = await response.json();
+            if (!response.ok || !data || !data.ok) {
+                throw new Error(data && data.error ? data.error : "Не удалось сохранить коэффициенты.");
+            }
+            return data;
+        };
+    }
+
     async function saveSummaryCell(inp, options) {
         options = options || {};
         if (!inp || !isPdSummaryHistInputAllowed(inp)) {
@@ -3147,7 +3105,7 @@ document.addEventListener("DOMContentLoaded", function () {
             if (!result) {
                 return false;
             }
-            if (normForCompare(inp.value) !== normForCompare(inp.getAttribute("data-initial") || "")) {
+            if (!summaryCellValuesEqual(inp, inp.value, inp.getAttribute("data-initial") || "")) {
                 return saveSummaryCell(inp, options);
             }
             return true;
@@ -3160,7 +3118,7 @@ document.addEventListener("DOMContentLoaded", function () {
         }
         const initial = inp.getAttribute("data-initial") || "";
         const value = inp.value;
-        if (normForCompare(initial) === normForCompare(value)) {
+        if (summaryCellValuesEqual(inp, initial, value)) {
             return true;
         }
         const payload = buildSummaryCellPayload(inp, value);
@@ -3216,6 +3174,10 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     function scheduleSummaryCellSave(inp, delay) {
+        if (table.classList.contains("pd-coeff-year-seg-table") &&
+            !["max_power", "peak_datetime", "avg_temp"].includes(inp.getAttribute("data-parameter-key"))) {
+            return;
+        }
         const previousTimer = cellSaveTimers.get(inp);
         if (previousTimer) {
             clearTimeout(previousTimer);
@@ -3254,8 +3216,8 @@ document.addEventListener("DOMContentLoaded", function () {
         );
         const changed = [];
         inputs.forEach(function (inp) {
-            if (isPdSummaryHistInputAllowed(inp) &&
-                normForCompare(inp.getAttribute("data-initial") || "") !== normForCompare(inp.value)) {
+            if (!inp.hasAttribute("data-pd-period-managed") && isPdSummaryHistInputAllowed(inp) &&
+                !summaryCellValuesEqual(inp, inp.getAttribute("data-initial") || "", inp.value)) {
                 changed.push(inp);
             }
         });
@@ -3266,7 +3228,10 @@ document.addEventListener("DOMContentLoaded", function () {
             const bc = pb.indexOf("coeff_k_") === 0 ? 0 : 1;
             return ac - bc;
         });
-        if (changed.length === 0 && changedVariants.length === 0) {
+        const hasCoefficientDrafts = !!(
+            window.pdCoeffPeriods && window.pdCoeffPeriods.hasDrafts()
+        );
+        if (changed.length === 0 && changedVariants.length === 0 && !hasCoefficientDrafts) {
             alert("Все изменения уже сохранены.");
             return;
         }
@@ -3275,6 +3240,14 @@ document.addEventListener("DOMContentLoaded", function () {
         saveBtn.disabled = true;
         saveBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status"></span>Сохранение...';
         try {
+            let coefficientsSaved = false;
+            if (hasCoefficientDrafts) {
+                if (!(await window.pdCoeffPeriods.saveDrafts())) {
+                    alert("Не удалось сохранить все изменения коэффициентов. Проверьте статусы строк и повторите сохранение.");
+                    return;
+                }
+                coefficientsSaved = true;
+            }
             for (let vi = 0; vi < changedVariants.length; vi++) {
                 const sel = changedVariants[vi];
                 if (!(await savePerimeterVariantSelect(sel))) {
@@ -3291,6 +3264,8 @@ document.addEventListener("DOMContentLoaded", function () {
                 window.armGsPageScrollRestore.reload({ table: table, changedInputs: changed });
             } else if (changedVariants.length > 0) {
                 window.armGsPageScrollRestore.reload({ table: table, changedInputs: changedVariants });
+            } else if (coefficientsSaved) {
+                window.armGsPageScrollRestore.reload({ table: table });
             }
         } catch (error) {
             alert(error && error.message ? error.message : "Ошибка сети при сохранении.");
@@ -3308,7 +3283,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     const summaryCellFocusSelector =
         ".fuel-param-input, .pd-coeff-manual-input, .pd-coeff-medium-k-input, " +
-        ".pd-coeff-display-k, .pd-coeff-display-mw, .pd-coeff-source-select";
+        ".pd-coeff-display-k, .pd-coeff-display-mw";
 
     table.addEventListener("focusin", function (event) {
         const input = event.target;
@@ -3343,7 +3318,7 @@ document.addEventListener("DOMContentLoaded", function () {
             return;
         }
         clearSummaryCellFeedback(input);
-        scheduleSummaryCellSave(input, 400);
+        scheduleSummaryCellSave(input, 250);
     });
 
     table.addEventListener("change", function (event) {

@@ -85,13 +85,13 @@ def test_resources_are_cumulative_without_double_withdrawal_and_independent_of_v
     gas, coal = data[:2]
     assert gas['series'] == dict(total=[Decimal(150)] * 4,
                                 first=[0, 150, 150, 150], second=[0, 0, 0, 0],
-                                remaining=[150, 150, 150, 150])
+                                remaining=[150, 0, 0, 0])
     assert coal['series']['first'] == [0] * 4
     assert coal['series']['second'] == [0, 0, 100, 100]
     assert series(sources, [2030])[0]['series']['first'] == [150]
     assert series(sources, [2028, 2030])[0]['series']['first'] == [150, 150]
     assert gas['counts'] == dict(total=[1] * 4, first=[0, 1, 1, 1], second=[0, 0, 0, 0],
-                                remaining=[1, 1, 1, 1])
+                                remaining=[1, 0, 0, 0])
     assert coal['counts']['second'] == [0, 0, 1, 1]
     assert series(sources, [2030])[0]['counts']['first'] == [1]
 
@@ -105,8 +105,8 @@ def test_only_positive_card_power_counts_and_can_withdraw(sources, power):
         for block in ('total', 'first', 'second'):
             assert data[metric][block] == [0] * 4
             assert data['contributors'][metric][block] == [[]] * 4
-        assert data[metric]['remaining'] == [0, 0, amount, 0]
-        assert data['contributors'][metric]['remaining'][2][0]['power'] == 999
+        assert data[metric]['remaining'] == [0, 0, 0, 0]
+        assert data['contributors'][metric]['remaining'] == [[]] * 4
 
 
 def test_duplicate_inspection_codes_do_not_duplicate_power_and_ees_includes_zones(sources):
@@ -148,14 +148,19 @@ def test_composition_reconciles_all_sums_and_remainders_without_duplicate_codes(
                     if not row['section']]
             for item, row in zip(data, rows):
                 for index, components in enumerate(row['cell_details']):
+                    if block == 'remaining':
+                        assert item[metric][block][index] == (
+                            item[metric]['total'][index] - item[metric]['first'][index]
+                            - item[metric]['second'][index])
                     actual = sum(component['sign'] * (len(component['aggregates']) if metric == 'counts' else
                                  sum(aggregate['power'] for aggregate in component['aggregates']))
                                  for component in components)
                     assert actual == item[metric][block][index]
                     for component in components:
-                        is_initial = block == 'total' or (block == 'remaining' and component['sign'] > 0)
                         for aggregate in component['aggregates']:
-                            expected_year = None if is_initial else (2028 if aggregate['station'] == 'Станция 2' else 2026)
+                            expected_year = None if block == 'total' or (
+                                block == 'remaining' and component['sign'] == 1) else (
+                                2028 if aggregate['station'] == 'Станция 2' else 2026)
                             assert aggregate['year'] == expected_year
                     assert all(aggregate['station'] != 'Станция 5' for component in components
                                for aggregate in component['aggregates'])
@@ -163,6 +168,17 @@ def test_composition_reconciles_all_sums_and_remainders_without_duplicate_codes(
     assert data[0]['contributors']['series']['first'][1][0]['power'] == 150
     assert data[0]['contributors']['series']['total'][-1][0]['power'] == 150
     assert len(data[0]['contributors']['counts']['total'][-1]) == 1
+
+
+def test_remaining_rows_keep_equipment_labels(sources):
+    data = series(sources, [2026, 2028])
+    for metric in ('series', 'counts'):
+        labels = {
+            block: [row['label'] for row in services._equipment_rows(data, block, '', metric=metric)
+                    if not row['section']]
+            for block in ('total', 'remaining')
+        }
+        assert labels['remaining'] == labels['total']
 
 
 def test_power_and_count_composition_use_cards_not_runtime_power(sources):
@@ -173,7 +189,7 @@ def test_power_and_count_composition_use_cards_not_runtime_power(sources):
         assert data['contributors'][metric]['first'][0][0]['name'] == 'Агрегат 1'
 
 
-def test_resources_use_baseline_but_remaining_uses_changed_or_missing_plan_powers(sources):
+def test_remaining_is_total_minus_first_and_second_even_with_changed_or_missing_plan_powers(sources):
     rows = [runtime_row(1, 1, power='777', first=2026, second=2030),
             runtime_row(2, 2, first=None, second=2028),
             runtime_row(3, 1, power='999', first=2029, second=None)]
@@ -185,10 +201,10 @@ def test_resources_use_baseline_but_remaining_uses_changed_or_missing_plan_power
     data = services.equipment_series(rows, sources[1], sources[2], powers, years, 2025, 1)[0]
     assert data['series'] == dict(total=[90, 150, 150, 150, 150, 150],
                                  first=[0, 0, 100, 100, 100, 100], second=[0, 0, 0, 0, 50, 50],
-                                 remaining=[90, 150, 1499, 0, 0, 0])
+                                 remaining=[90, 150, 50, 50, 0, 0])
     assert data['counts'] == dict(total=[1, 2, 2, 2, 2, 2],
                                  first=[0, 0, 1, 1, 1, 1], second=[0, 0, 0, 0, 1, 1],
-                                 remaining=[1, 2, 2, 0, 0, 0])
+                                 remaining=[1, 2, 1, 1, 0, 0])
     filtered = services.equipment_series(rows, sources[1], sources[2], powers, [2042], 2025, 1)[0]
     assert filtered['series']['remaining'] == filtered['counts']['remaining'] == [0]
 
@@ -252,7 +268,7 @@ def test_first_future_event_withdraws_each_aggregate_only_once(sources, first, s
     for metric, amount in [('series', 150), ('counts', 1)]:
         assert data[metric][block] == [0, amount, amount]
         assert data[metric][other] == [0, 0, 0]
-        assert data[metric]['remaining'] == [amount, amount, 0]
+        assert data[metric]['remaining'] == [amount, 0, 0]
 
 
 def test_pgu_parts_use_plan_power_only_in_remaining_not_in_resources(sources):
@@ -262,8 +278,8 @@ def test_pgu_parts_use_plan_power_only_in_remaining_not_in_resources(sources):
     data = series(sources, [2026, 2042])[0]
     assert data['series']['total'] == data['series']['first'] == [60, 60]
     assert data['counts']['total'] == data['counts']['first'] == [1, 1]
-    assert data['series']['remaining'] == [90, 0]
-    assert data['counts']['remaining'] == [1, 0]
+    assert data['series']['remaining'] == [0, 0]
+    assert data['counts']['remaining'] == [0, 0]
 
 
 def test_missing_and_past_events_do_not_create_resources(sources):
@@ -277,6 +293,7 @@ def test_missing_and_past_events_do_not_create_resources(sources):
 @pytest.mark.parametrize('zone', [1, 0])
 def test_http_four_blocks_with_interleaved_counts_readonly_export_and_year_filter(territory_client, sources, monkeypatch, zone):
     monkeypatch.setattr(services, 'load_territory_equipment_sources', lambda version: sources)
+    monkeypatch.setattr(services, 'load_territory_station_aggregate_details', lambda version, zone_id, years: {})
     client, _ = territory_client
     url = f'/rational_structure/territory_inputs?energy_zone_id={zone}&sheet=equipment&start_year=2026&end_year=2030'
     response = client.get(url)
@@ -321,11 +338,19 @@ def test_http_four_blocks_with_interleaved_counts_readonly_export_and_year_filte
     assert 'aria-label="Формула: Блоки 150К"' not in ''.join(content for _, content in count_rows)
     indicator_header = re.search(r'<th scope="col" class="territory-label fw-bold">(.*?)</th>', html, re.S).group(1)
     assert indicator_header.startswith('Показатель')
-    assert 'aria-label="Фильтр групп оборудования"' in indicator_header
+    assert 'aria-label="Фильтр технологий"' in indicator_header
+    assert 'data-equipment-filter-technology-label="ТЭС"' in html
     assert '<th scope="col">Единица<br>измерения</th>' in html
     assert 'ТЭС: фактические годы' not in html
     menu_start = r'Учтенные агрегаты – \d+ год</div>\s*(?:<div class="fw-bold mb-1">[^<]*</div>\s*)?<ul class="territory-equipment-list">'
     assert len(re.findall(menu_start, html)) == html.count('Учтенные агрегаты – ')
+    remaining_row = next(content for attributes, content in re.findall(r'<tr([^>]*)>(.*?)</tr>', html, re.S)
+                         if 'data-equipment-block="equipment_block_3"' in attributes
+                         and 'data-equipment-row-key="tes_remaining_1_газ_1"' in attributes)
+    assert 'territory-equipment-menu' in remaining_row
+    assert '>Блоки 150К (газ)</th>' in remaining_row
+    assert '<div class="fw-bold mb-1">Всего</div>' in remaining_row
+    assert '<div class="fw-bold mb-1">− Первый ресурс</div>' in remaining_row
     for prefix, value in [('tes_total', '150,0'), ('tes_counts_total', '1')]:
         assert re.search(rf'aria-controls="equipment-{prefix}_1_газ_1-2026".*?>\s*{value}\s*</button>', html, re.S)
     assert '2026: Станция 1, 1 – Агрегат 1, Руст 150 МВт' in re.sub(r'<[^>]+>', '', html)
@@ -346,14 +371,16 @@ def test_http_four_blocks_with_interleaved_counts_readonly_export_and_year_filte
                 assert exported[index + 1][1:3] == (row[1], 'МВт')
         assert not any(row[1] == f'{title} (шт)' for row in exported for _, title in services.BLOCKS)
         block = next(i for i, row in enumerate(exported) if row[1] == 'Первый ресурс')
-        gas = next(row for row in exported[block + 1:] if row[1:3] == ('Блоки 150К', 'МВт'))
+        gas = next(row for row in exported[block + 1:] if row[1:3] == ('Блоки 150К (газ)', 'МВт'))
         assert gas[2:8] == ('МВт', 150, 150, 150, 150, 150)
         for (_, title), expected in zip(services.BLOCKS, [(1, 1, 1, 1, 1), (1, 1, 1, 1, 1),
                                                         (None, None, None, None, None),
-                                                        (1, 1, 1, 1, 1)]):
+                                                        (None, None, None, None, None)]):
             block = next(i for i, row in enumerate(exported) if row[1] == title)
-            gas = next(row for row in exported[block + 1:] if row[1:3] == ('Блоки 150К', 'шт'))
-            assert gas[2:8] == ('шт', *expected)
+            count_rows = [row for row in exported[block + 1:] if row[1:3] == ('Блоки 150К (газ)', 'шт')]
+            if not count_rows and all(value is None for value in expected):
+                continue
+            assert count_rows[0][2:8] == ('шт', *expected)
         assert not any('Т (рек)' in str(row[1]) for row in exported)
     finally:
         book.close()
@@ -372,6 +399,7 @@ def test_composition_escapes_names_and_shows_card_power_without_introductory_tex
     row['values'].update(G='<script>alert(1)</script>', H='1 & 2', L='<img src=x>', N=None)
     row['parent_machine_name'] = '<img src=x>'
     monkeypatch.setattr(services, 'load_territory_equipment_sources', lambda version: sources)
+    monkeypatch.setattr(services, 'load_territory_station_aggregate_details', lambda version, zone_id, years: {})
     client, _ = territory_client
     html = client.get('/rational_structure/territory_inputs', query_string=dict(
         energy_zone_id=1, sheet='equipment', view_year=2026)).get_data(as_text=True)
@@ -393,6 +421,7 @@ def test_missing_power_warning_uses_sipr_end_not_frozen_plan_year(territory_clie
 
     sources[3][:] = [power for power in sources[3] if power[2] == 2031 and has_base_power]
     monkeypatch.setattr(services, 'load_territory_equipment_sources', lambda version: sources)
+    monkeypatch.setattr(services, 'load_territory_station_aggregate_details', lambda version, zone_id, years: {})
     monkeypatch.setattr(services, 'get_current_year_info', lambda version: {'sipr_end': 2031})
     feature = YearFeature(name='план', database_version_id=1)
     db.session.add(feature)
@@ -458,7 +487,7 @@ def test_fuel_matches_runtime_report_year_while_power_uses_current_year(machine_
 
     TechnologyType.__table__.create(db.engine)
     db.session.execute(TechnologyType.__table__.insert(), {'id': 1, 'name': 'ТЭС', 'database_version_id': 1})
-    db.session.get(EquipmentGroupType, 1).id_technology_type = 1
+    db.session.get(EquipmentGroupType, 1).id_station_type = 1
     machine = db.session.get(Machine, 1)
     machine.id_technology_type = 1
     machine.date_modernization_power_change_expected = current_year + 1
@@ -494,8 +523,12 @@ def test_fuel_matches_runtime_report_year_while_power_uses_current_year(machine_
     assert item['group'] == 'Тип группы из карточки'
     assert item['series']['total'] == [123, 123, 123]
     assert item['counts']['total'] == [1, 1, 1]
-    assert item['series']['remaining'] == [123, 0, 0]
-    assert item['counts']['remaining'] == [1, 0, 0]
+    assert item['series']['remaining'] == [
+        total - first - second for total, first, second in zip(
+            item['series']['total'], item['series']['first'], item['series']['second'])]
+    assert item['counts']['remaining'] == [
+        total - first - second for total, first, second in zip(
+            item['counts']['total'], item['counts']['first'], item['counts']['second'])]
 
 
 def test_sources_load_pgu_card_powers_without_counting_parent(calculation_database):
@@ -517,7 +550,9 @@ def test_sources_load_pgu_card_powers_without_counting_parent(calculation_databa
     assert data['series']['total'] == [45, 45, 45]
     assert data['counts']['total'] == [1, 1, 1]
     assert (1, 10, 2024, Decimal(45)) in powers
-    assert data['series']['remaining'] == [45, 0, 0]
+    assert data['series']['remaining'] == [
+        total - first - second for total, first, second in zip(
+            data['series']['total'], data['series']['first'], data['series']['second'])]
     detail = data['contributors']['series']['total'][1][0]
     assert detail['name'] == 'ГТ-45'
     assert (detail['station_id'], detail['machine_id'], detail['pgu_machine_id']) == (1, 1, 10)

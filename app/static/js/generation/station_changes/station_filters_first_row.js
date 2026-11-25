@@ -68,10 +68,6 @@ function initializeStationFilters() {
             const actions = document.createElement('div');
             actions.className = 'd-flex justify-content-between align-items-center mb-2 gap-2';
 
-            const title = document.createElement('div');
-            title.className = 'fw-bold';
-            title.textContent = placeholder;
-
             const clearBtn = document.createElement('button');
             clearBtn.type = 'button';
             clearBtn.className = 'btn btn-sm btn-outline-danger';
@@ -89,7 +85,6 @@ function initializeStationFilters() {
                 renderMenu();
             });
 
-            actions.appendChild(title);
             actions.appendChild(clearBtn);
             menu.appendChild(actions);
 

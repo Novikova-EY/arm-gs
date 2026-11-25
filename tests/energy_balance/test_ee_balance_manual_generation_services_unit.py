@@ -76,6 +76,113 @@ def test_overlay_manual_generation_keeps_other_years_and_rows():
     assert merged["sibir"]["generation_tes"][2026] == Decimal("70")
 
 
+def test_severo_zapad_tabs_allow_manual_tes_generation():
+    assert _is_manual_plan_generation_row_for_sheet(
+        "severo-zapad", "generation_tes",
+        sheet={"slug": "severo-zapad", "group": "oes"},
+    )
+    assert _is_manual_plan_generation_row_for_sheet(
+        "res-2759", "generation_tes",
+        sheet={"slug": "res-2759", "group": "res", "parent_slug": "severo-zapad"},
+    )
+    with patch.object(
+        manual_services,
+        "get_power_balance_sheet",
+        return_value={"slug": "oes-410", "sheet_name": "ОЭС Северо-Запада"},
+    ):
+        assert _is_manual_plan_generation_row_for_sheet(
+            "res-2759", "generation_tes",
+            sheet={"slug": "res-2759", "group": "res", "parent_slug": "oes-410"},
+        )
+    assert _is_manual_plan_generation_row_for_sheet(
+        "severo-zapad-center", "generation_tes",
+    )
+    assert not _is_manual_plan_generation_row_for_sheet(
+        "res-999", "generation_tes",
+        sheet={"slug": "res-999", "group": "res", "parent_slug": "another-oes"},
+    )
+
+
+@pytest.mark.parametrize(
+    "sheet",
+    [
+        {
+            "slug": "eu-254",
+            "group": "eu",
+            "territory": {
+                "kind": "eu",
+                "id": 254,
+                "name": "Чаун-Билибинский энергоузел",
+            },
+        },
+        {
+            "slug": "eu-255",
+            "group": "eu",
+            "territory": {
+                "kind": "eu",
+                "id": 255,
+                "name": "Центральный Сахалинский энергорайон",
+            },
+        },
+    ],
+)
+def test_requested_tites_energy_units_allow_tes_generation_editing(sheet, monkeypatch):
+    slug = sheet["slug"]
+    assert _is_manual_plan_generation_row_for_sheet(
+        slug, "generation_tes", sheet=sheet
+    )
+
+    automatic = {slug: {"generation_tes": {2026: Decimal("10"), 2027: Decimal("11")}}}
+    manual = {slug: {"generation_tes": {2026: Decimal("20"), 2027: Decimal("21")}}}
+    merged = overlay_manual_generation_inputs(
+        automatic,
+        manual,
+        sheets=[sheet],
+        plan_years=[2027],
+        current_years=[2026],
+    )
+    assert merged[slug]["generation_tes"] == {
+        2026: Decimal("20"),
+        2027: Decimal("21"),
+    }
+
+    monkeypatch.setattr(
+        manual_services, "current_ee_balance_generation_years", lambda years: [2026]
+    )
+    tables = {
+        slug: {
+            "sheet": sheet,
+            "rows": [{"key": "generation_tes", "formula": None}],
+        }
+    }
+    with patch(
+        "app.energy_balance.services.ee_balance_manual_generation_services.classify_ee_balance_generation_years",
+        return_value=([2025], [2027]),
+    ):
+        mark_manual_plan_generation_rows(tables, [2026, 2027])
+
+    row = tables[slug]["rows"][0]
+    assert row["editable_values"] is True
+    assert row["editable_years"] == [2026, 2027]
+    assert row["value_save_kind"] == "generation"
+
+
+def test_other_energy_unit_sheets_do_not_allow_manual_tes_generation():
+    assert not _is_manual_plan_generation_row_for_sheet(
+        "eu-999",
+        "generation_tes",
+        sheet={
+            "slug": "eu-999",
+            "group": "eu",
+            "territory": {
+                "kind": "eu",
+                "id": 999,
+                "name": "Центральный Камчатский энергорайон",
+            },
+        },
+    )
+
+
 def test_selected_hydro_generation_is_not_manually_editable(monkeypatch):
     tyumen_sheet = {
         "slug": "res-2827",
@@ -121,6 +228,48 @@ def test_update_manual_generation_rejects_other_row():
 def test_update_manual_generation_rejects_source_driven_rows(row_key):
     with pytest.raises(ValueError):
         update_ee_balance_manual_generation_value("centr", row_key, 2026, "1")
+
+
+def test_mark_manual_tes_generation_rows_current_and_plan_years_on_northwest_subtabs(monkeypatch):
+    monkeypatch.setattr(
+        manual_services,
+        "current_ee_balance_generation_years",
+        lambda years: [2026],
+    )
+    tables = {
+        "severo-zapad": {
+            "sheet": {"slug": "severo-zapad", "group": "oes"},
+            "rows": [{"key": "generation_tes", "formula": None}],
+        },
+        "res-2759": {
+            "sheet": {
+                "slug": "res-2759",
+                "group": "res",
+                "parent_slug": "severo-zapad",
+            },
+            "rows": [{"key": "generation_tes", "formula": None}],
+        },
+        "other-res": {
+            "sheet": {
+                "slug": "other-res",
+                "group": "res",
+                "parent_slug": "another-oes",
+            },
+            "rows": [{"key": "generation_tes", "formula": None}],
+        },
+    }
+    with patch(
+        "app.energy_balance.services.ee_balance_manual_generation_services.classify_ee_balance_generation_years",
+        return_value=([2025], [2027]),
+    ):
+        mark_manual_plan_generation_rows(tables, [2026, 2027])
+
+    for slug in ("severo-zapad", "res-2759"):
+        row = tables[slug]["rows"][0]
+        assert row["editable_values"] is True
+        assert row["editable_years"] == [2026, 2027]
+        assert row["value_save_kind"] == "generation"
+    assert not tables["other-res"]["rows"][0].get("editable_values")
 
 
 def test_mark_manual_tes_generation_rows_current_and_plan_years_on_leaf_sheets(monkeypatch):
@@ -292,8 +441,43 @@ def test_save_and_load_oes_manual_generation(monkeypatch, sheet, row_key):
     assert manual_services.load_ee_balance_manual_generation_inputs([2026], sheets=[sheet]) == {}
 
 
-def test_save_current_year_tes_generation(monkeypatch):
-    sheet = {"slug": "centr", "group": "oes", "sheet_name": "Центр"}
+@pytest.mark.parametrize(
+    "sheet",
+    [
+        {"slug": "centr", "group": "oes", "sheet_name": "Центр"},
+        {
+            "slug": "res-2759",
+            "group": "res",
+            "sheet_name": "ЭС Архангельской области",
+            "parent_slug": "severo-zapad",
+        },
+        {
+            "slug": "severo-zapad-center",
+            "group": "oes",
+            "sheet_name": "ОЭС Северо-Запада (центр)",
+        },
+        {
+            "slug": "eu-254",
+            "group": "eu",
+            "territory": {
+                "kind": "eu",
+                "id": 254,
+                "name": "Чаун-Билибинский энергоузел",
+            },
+        },
+        {
+            "slug": "eu-255",
+            "group": "eu",
+            "territory": {
+                "kind": "eu",
+                "id": 255,
+                "name": "Центральный Сахалинский энергорайон",
+            },
+        },
+    ],
+)
+def test_save_current_year_tes_generation(monkeypatch, sheet):
+    slug = sheet["slug"]
     added = []
     query = MagicMock()
 
@@ -309,7 +493,7 @@ def test_save_current_year_tes_generation(monkeypatch):
     monkeypatch.setattr(
         manual_services,
         "classify_ee_balance_generation_years",
-        lambda years: ([2025], []),
+        lambda years: ([2024], [2026]),
     )
     monkeypatch.setattr(
         manual_services, "current_ee_balance_generation_years", lambda years: [2025]
@@ -326,11 +510,22 @@ def test_save_current_year_tes_generation(monkeypatch):
         SimpleNamespace(session=SimpleNamespace(add=added.append)),
     )
 
-    saved = update_ee_balance_manual_generation_value("centr", "generation_tes", 2025, "12,5")
+    saved = update_ee_balance_manual_generation_value(slug, "generation_tes", 2025, "12,5")
 
     assert saved == {"year": 2025, "row_key": "generation_tes", "value": Decimal("12.5")}
     assert added[0].year_number == 2025
     assert added[0].value_mln_kvtch == Decimal("12.5")
+
+    planned = update_ee_balance_manual_generation_value(
+        slug, "generation_tes", 2026, "13,5"
+    )
+    assert planned == {
+        "year": 2026,
+        "row_key": "generation_tes",
+        "value": Decimal("13.5"),
+    }
+    assert added[1].year_number == 2026
+    assert added[1].value_mln_kvtch == Decimal("13.5")
 
 
 @pytest.mark.parametrize("row_key", ["generation_tes"])

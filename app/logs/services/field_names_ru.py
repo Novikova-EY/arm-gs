@@ -55,7 +55,7 @@ STATION_FIELDS = {
     "location": "Местоположение",
     "id_regional_district": "Субъект РФ",
     "id_gen_company": "Организация-собственник",
-    "id_station_type": "Тип  электростанции",
+    "id_station_type": "Тип электростанции",
     "id_condition_type": "Состояние",
     "federal_district": "Федеральный округ",
     "regional_energy_system": "Региональная энергосистема",
@@ -73,7 +73,7 @@ MACHINE_FIELDS = {
     "id_gen_company": "Организация-собственник",
     "id_energy_area": "Энергорайон агрегата электростанции",
     "id_tes_machine_type": "Тип агрегата ТЭС",
-    "id_equipment_group": "Тип технологии",
+    "id_equipment_group": "Тип группы оборудования",
     "id_machine_type": "Тип агрегата",
     "id_tes_type": "Тип ТЭС",
     "id_fuel": "Топливо",
@@ -178,8 +178,9 @@ PGU_TES_MACHINE_TYPE_FIELDS = {
 # Поля для технологий
 EQUIPMENT_GROUP_FIELDS = {
     "name": "Группа оборудования",
-    "id_technology_type": "Тип технологии",
+    "id_station_type": "Тип станции",
     "id_technology_availability": "Доступность технологии",
+    "technology_block_type": "Тип блочности",
 }
 
 TECHNOLOGY_TYPE_FIELDS = {

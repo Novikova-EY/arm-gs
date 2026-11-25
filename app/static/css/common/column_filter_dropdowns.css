@@ -1,0 +1,130 @@
+/* Shared styles for project checkbox filter menus. */
+.filter-dropdown-menu {
+    font-size: var(--bs-body-font-size);
+    font-weight: 400;
+}
+
+.excel-filter-menu {
+    width: 18rem;
+    max-width: calc(100vw - 1rem);
+    max-height: 24rem;
+    overflow: hidden;
+    font-size: var(--bs-body-font-size);
+    font-weight: 400;
+    box-shadow: 0 0.25rem 0.75rem rgb(0 0 0 / 18%);
+}
+
+.excel-filter-values {
+    max-height: var(--excel-filter-values-max-height, 13rem);
+    overflow-y: auto;
+}
+
+.excel-filter-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.4rem;
+    padding: 0.2rem 0.25rem;
+    margin: 0;
+    font-size: var(--bs-body-font-size);
+    font-weight: 400;
+    cursor: pointer;
+}
+
+.excel-filter-option[hidden],
+.excel-filter-option-duplicate,
+.excel-filter-search-hidden {
+    display: none !important;
+}
+
+.excel-filter-search-container {
+    list-style: none;
+    padding: 0.5rem;
+}
+
+.excel-filter-search-container input {
+    width: 100%;
+}
+
+.excel-filter-no-results {
+    padding: 0.35rem 0.75rem;
+    list-style: none;
+}
+
+.excel-filter-no-results[hidden] {
+    display: none !important;
+}
+
+.excel-filter-option .form-check-input,
+.dropdown-menu input[type="checkbox"],
+.numb1120-filter-menu input[type="checkbox"],
+.norm-zv-filter-menu input[type="checkbox"],
+.fuel-review-filter-menu input[type="checkbox"],
+.ot-territory-filter-menu input[type="checkbox"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 1em;
+    height: 1em;
+    background-color: #fff;
+    background-image: none;
+    border: 1px solid #6c757d;
+    border-radius: 0.15rem;
+    box-shadow: none;
+}
+
+.excel-filter-option .form-check-input {
+    flex: 0 0 auto;
+    margin: 0.15rem 0 0;
+}
+
+.dropdown-menu input[type="checkbox"] {
+    margin: 0.15rem 0.4rem 0 0;
+    vertical-align: middle;
+}
+
+.numb1120-filter-menu input[type="checkbox"],
+.norm-zv-filter-menu input[type="checkbox"],
+.fuel-review-filter-menu input[type="checkbox"],
+.ot-territory-filter-menu input[type="checkbox"] {
+    flex: 0 0 auto;
+    margin: 0.15rem 0 0;
+}
+
+.excel-filter-option .form-check-input:checked,
+.dropdown-menu input[type="checkbox"]:checked,
+.numb1120-filter-menu input[type="checkbox"]:checked,
+.norm-zv-filter-menu input[type="checkbox"]:checked,
+.fuel-review-filter-menu input[type="checkbox"]:checked,
+.ot-territory-filter-menu input[type="checkbox"]:checked {
+    background-color: #fff;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%236c757d' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m3 8 3 3 7-7'/%3e%3c/svg%3e");
+}
+
+.excel-filter-option .form-check-input:indeterminate,
+.dropdown-menu input[type="checkbox"]:indeterminate,
+.numb1120-filter-menu input[type="checkbox"]:indeterminate,
+.norm-zv-filter-menu input[type="checkbox"]:indeterminate,
+.fuel-review-filter-menu input[type="checkbox"]:indeterminate,
+.ot-territory-filter-menu input[type="checkbox"]:indeterminate {
+    background-color: #fff;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%236c757d' stroke-linecap='round' stroke-width='2' d='M3 8h10'/%3e%3c/svg%3e");
+}
+
+.excel-filter-option .form-check-input:focus-visible,
+.dropdown-menu input[type="checkbox"]:focus-visible,
+.numb1120-filter-menu input[type="checkbox"]:focus-visible,
+.norm-zv-filter-menu input[type="checkbox"]:focus-visible,
+.fuel-review-filter-menu input[type="checkbox"]:focus-visible,
+.ot-territory-filter-menu input[type="checkbox"]:focus-visible {
+    outline: 2px solid #6c757d;
+    outline-offset: 2px;
+}
+
+.excel-filter-option .form-check-label {
+    overflow-wrap: anywhere;
+    text-align: left;
+}
+
+.excel-filter-actions {
+    gap: 0.375rem;
+    padding-bottom: 0.4rem;
+}

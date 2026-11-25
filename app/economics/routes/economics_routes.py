@@ -227,6 +227,7 @@ def ved_consumption_logs():
 def ved_consumption_export_xlsx():
     rd = _parse_rounding_digits()
     page_kw = parse_ved_consumption_page_kwargs(rounding_digits=rd)
+    page_kw["include_display_fields"] = False
     context = _build_economics_page_context(build_ved_consumption_page_context, page_kw)
     stream = build_ved_consumption_excel_stream(context)
     return send_file(

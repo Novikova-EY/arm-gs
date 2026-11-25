@@ -1,0 +1,70 @@
+.lcoe-heading-row {
+    display: grid !important;
+    grid-template-columns: minmax(11rem, 1fr) auto minmax(11rem, 1fr);
+    align-items: center;
+}
+
+.lcoe-heading-row > a {
+    justify-self: start;
+}
+
+.lcoe-heading-row h1 {
+    justify-self: center;
+}
+
+.lcoe-header-spacer {
+    width: 11rem;
+}
+
+#lcoe-territorial-coefficients-table {
+    min-width: 70rem;
+}
+
+#lcoe-territorial-coefficients-table th,
+#lcoe-territorial-coefficients-table td {
+    vertical-align: middle;
+}
+
+#lcoe-territorial-coefficients-table .lcoe-coefficient-input {
+    min-width: 6.5rem;
+    text-align: center;
+}
+
+#lcoe-territorial-coefficients-table .lcoe-coefficient-input[aria-busy="true"] {
+    opacity: 0.65;
+}
+
+#lcoe-territorial-coefficients-table .lcoe-coefficient-input.is-save-success,
+#lcoe-territorial-coefficients-table .lcoe-coefficient-input.is-save-success:focus {
+    border-color: var(--bs-success, #198754);
+    outline: 2px solid var(--bs-success, #198754);
+    outline-offset: -2px;
+    box-shadow: 0 0 0 0.15rem rgba(var(--bs-success-rgb, 25, 135, 84), 0.18);
+}
+
+#lcoe-territorial-coefficients-table .lcoe-coefficient-input.is-save-error,
+#lcoe-territorial-coefficients-table .lcoe-coefficient-input.is-save-error:focus {
+    border-color: var(--bs-danger, #dc3545);
+    outline: 2px solid var(--bs-danger, #dc3545);
+    outline-offset: -2px;
+    box-shadow: 0 0 0 0.15rem rgba(var(--bs-danger-rgb, 220, 53, 69), 0.18);
+}
+
+#lcoe-save-status {
+    min-height: 1.25rem;
+}
+
+@media (max-width: 767.98px) {
+    .lcoe-heading-row {
+        grid-template-columns: 1fr;
+        justify-items: center;
+    }
+
+    .lcoe-heading-row > a {
+        justify-self: start;
+    }
+
+    .lcoe-header-spacer {
+        display: none;
+    }
+}

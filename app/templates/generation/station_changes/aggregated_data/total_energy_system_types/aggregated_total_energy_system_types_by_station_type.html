@@ -12,7 +12,8 @@
                 </td>
                 <td colspan="4"></td>
                 <td></td>
-                {% for y in range(start_year, end_year + 1) %}
+                <td></td>
+                {% for y in display_years %}
                     {% if current_year_split is not none and y == current_year_split %}
                         <td class="power-column"></td>
                         <td class="power-column">
@@ -25,9 +26,9 @@
                     {% endif %}
                 {% endfor %}
                 <td class="power-column fw-bold">
-                    {% if plan_years %}
+                    {% if total_years %}
                         {% set ns_total = namespace(v=0) %}
-                        {% for y in plan_years %}
+                        {% for y in total_years %}
                             {% set val = yearly_data.get(y) %}
                             {% if val is not none %}
                                 {% set ns_total.v = ns_total.v + val %}

@@ -62,7 +62,7 @@
 {% block extra_head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/energy_consumption_live_save.css') }}?v=12">
 <script src="{{ url_for('static', filename='js/energy_consumption/consumption_live_save.js') }}?v=3" defer></script>
-{% if can_edit %}<script src="{{ url_for('static', filename='js/electrical_intensity/live_save.js') }}?v=4" defer></script>{% endif %}
+{% if can_edit %}<script src="{{ url_for('static', filename='js/electrical_intensity/live_save.js') }}?v=5" defer></script>{% endif %}
 <script src="{{ url_for('static', filename='js/electrical_intensity/rounding.js') }}?v=3" defer></script>
 <style>
     .page-table-scroll #electrical-intensity-logs-table thead th {
@@ -735,6 +735,7 @@ window.__ltEiYearSegBoot = {
     years: {{ years|list|tojson }},
     startYear: {{ start_year }},
     endYear: {{ end_year }},
+    forceInitialReporting: {% if lt_ei_force_initial_reporting|default(false) %}true{% else %}false{% endif %},
     serverMediumLoaded: {% if summary_include_medium_years %}1{% else %}0{% endif %},
     serverLongLoaded: {% if summary_include_long_years %}1{% else %}0{% endif %}
 };
@@ -1151,19 +1152,12 @@ window.__ltEiYearSegBoot = {
                     {% set _yr_tt = (row.cell_tooltips|default({})).get(y, '') if row.cell_tooltips is defined else '' %}
                     {% set _diag_tt = (row.cell_diagnostic_notes|default({})).get(y, '') if row.row_kind == 'graph_point' and row.cell_diagnostic_notes is defined else '' %}
                     <td class="text-center align-middle summary-year-cell{{ lt_ei_year_col_class(y) }}{% if _diag_tt %} lt-ei-graph-point-flagged{% endif %}" data-ec-summary-col-year="{{ y }}"
+                        {% if can_edit %}data-ei-territory-kind="{{ block.territory_kind }}" data-ei-territory-id="{{ block.territory_id }}" data-ei-ved-id="{{ section.ved_id if section.ved_id is not none else '' }}" data-ei-row-kind="{{ row.row_kind }}" data-ei-cell-orig-value="{% if row.row_kind == 'graph_point' and disp != '–' %}{{ disp }}{% endif %}" data-ei-cell-gp-had-display="{% if row.row_kind == 'graph_point' and disp != '–' %}1{% else %}0{% endif %}" data-ei-cell-exclude="{% if row.row_kind == 'graph_point' and row.get('excluded_years') is not none and y in row.get('excluded_years', ()) %}1{% else %}0{% endif %}"{% endif %}
                         {% if row.cells.get(y) is not none %}data-rounding-value="{{ row.cells.get(y) }}" data-rounding-kind="{{ row.row_kind }}"{% endif %}
                         {% if _diag_tt %}title="{{ _diag_tt|e }}"{% elif _yr_tt %}title="{{ _yr_tt|e }}"{% endif %}>
                         {% if row.is_computed or (row.computed_years is defined and y in row.computed_years and not row.allows_manual_edit) %}
                         {{ disp }}
                         {% elif can_edit %}
-                        <input type="hidden" name="territory_kind[]" value="{{ block.territory_kind }}">
-                        <input type="hidden" name="territory_id[]" value="{{ block.territory_id }}">
-                        <input type="hidden" name="cell_ved_id[]" value="{{ section.ved_id if section.ved_id is not none else '' }}">
-                        <input type="hidden" name="row_kind[]" value="{{ row.row_kind }}">
-                        <input type="hidden" name="cell_year[]" value="{{ y }}">
-                        <input type="hidden" name="cell_orig_value[]" value="{% if row.row_kind == 'graph_point' and disp != '–' %}{{ disp }}{% endif %}">
-                        <input type="hidden" name="cell_gp_had_display[]" value="{% if row.row_kind == 'graph_point' and disp != '–' %}1{% endif %}">
-                        <input type="hidden" name="cell_exclude[]" value="{% if row.row_kind == 'graph_point' and row.get('excluded_years') is not none and y in row.get('excluded_years', ()) %}1{% else %}0{% endif %}">
                         <input type="text" name="cell_value[]" class="form-control form-control-lg text-center fuel-param-input"
                                inputmode="decimal" autocomplete="off"
                                value="{% if disp != '–' %}{{ disp }}{% endif %}"
@@ -1234,19 +1228,12 @@ window.__ltEiYearSegBoot = {
                     {% set _yr_tt = (row.cell_tooltips|default({})).get(y, '') if row.cell_tooltips is defined else '' %}
                     {% set _diag_tt = (row.cell_diagnostic_notes|default({})).get(y, '') if row.row_kind == 'graph_point' and row.cell_diagnostic_notes is defined else '' %}
                     <td class="text-center align-middle summary-year-cell{{ lt_ei_year_col_class(y) }}{% if _diag_tt %} lt-ei-graph-point-flagged{% endif %}" data-ec-summary-col-year="{{ y }}"
+                        {% if can_edit %}data-ei-territory-kind="{{ block.territory_kind }}" data-ei-territory-id="{{ block.territory_id if block.territory_id is not none else '' }}" data-ei-ved-id="" data-ei-row-kind="{{ row.row_kind }}" data-ei-cell-orig-value="{% if row.row_kind == 'graph_point' and disp != '–' %}{{ disp }}{% endif %}" data-ei-cell-gp-had-display="{% if row.row_kind == 'graph_point' and disp != '–' %}1{% else %}0{% endif %}" data-ei-cell-exclude="{% if row.row_kind == 'graph_point' and row.get('excluded_years') is not none and y in row.get('excluded_years', ()) %}1{% else %}0{% endif %}"{% endif %}
                         {% if row.cells.get(y) is not none %}data-rounding-value="{{ row.cells.get(y) }}" data-rounding-kind="{{ row.row_kind }}"{% endif %}
                         {% if _diag_tt %}title="{{ _diag_tt|e }}"{% elif _yr_tt %}title="{{ _yr_tt|e }}"{% endif %}>
                         {% if row.is_computed or (row.computed_years is defined and y in row.computed_years and not row.allows_manual_edit) %}
                         {{ disp }}
                         {% elif can_edit %}
-                        <input type="hidden" name="territory_kind[]" value="{{ block.territory_kind }}">
-                        <input type="hidden" name="territory_id[]" value="{{ block.territory_id if block.territory_id is not none else '' }}">
-                        <input type="hidden" name="cell_ved_id[]" value="">
-                        <input type="hidden" name="row_kind[]" value="{{ row.row_kind }}">
-                        <input type="hidden" name="cell_year[]" value="{{ y }}">
-                        <input type="hidden" name="cell_orig_value[]" value="{% if row.row_kind == 'graph_point' and disp != '–' %}{{ disp }}{% endif %}">
-                        <input type="hidden" name="cell_gp_had_display[]" value="{% if row.row_kind == 'graph_point' and disp != '–' %}1{% endif %}">
-                        <input type="hidden" name="cell_exclude[]" value="{% if row.row_kind == 'graph_point' and row.get('excluded_years') is not none and y in row.get('excluded_years', ()) %}1{% else %}0{% endif %}">
                         <input type="text" name="cell_value[]" class="form-control form-control-lg text-center fuel-param-input"
                                inputmode="decimal" autocomplete="off"
                                value="{% if disp != '–' %}{{ disp }}{% endif %}"
@@ -1408,7 +1395,7 @@ window.__ltEiYearSegBoot = {
 {% endif %}
 
 <script src="{{ url_for('static', filename='js/chart.umd.min.js') }}" defer></script>
-<script src="{{ url_for('static', filename='js/electrical_intensity_charts.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/electrical_intensity_charts.js') }}?v=2" defer></script>
 <script src="{{ url_for('static', filename='js/electrical_intensity_row_groups.js') }}" defer></script>
 <script>
 const powerDemandSummaryLoaderShell = document.getElementById("powerDemandSummaryLoaderShell");
@@ -1537,9 +1524,9 @@ document.addEventListener("DOMContentLoaded", function () {
                 if (!initial || inp.value.trim()) return;
                 var td = inp.closest("td");
                 if (!td) return;
-                var origInp = td.querySelector('input[name="cell_orig_value[]"]');
-                if (origInp && !origInp.value.trim()) {
-                    origInp.value = initial;
+                if (!td.dataset.eiCellOrigValue) {
+                    td.dataset.eiCellOrigValue = initial;
+                    td.dataset.eiCellGpHadDisplay = "1";
                 }
             });
 
@@ -1557,6 +1544,22 @@ document.addEventListener("DOMContentLoaded", function () {
                     && excludeToggle.checked !== excludeToggle.defaultChecked;
                 if (ltEiIsDirty(inp) || exclusionChanged) {
                     dirtyCount += 1;
+                    [
+                        ["territory_kind[]", td.dataset.eiTerritoryKind],
+                        ["territory_id[]", td.dataset.eiTerritoryId],
+                        ["cell_ved_id[]", td.dataset.eiVedId],
+                        ["row_kind[]", td.dataset.eiRowKind],
+                        ["cell_year[]", td.dataset.ecSummaryColYear],
+                        ["cell_orig_value[]", td.dataset.eiCellOrigValue],
+                        ["cell_gp_had_display[]", td.dataset.eiCellGpHadDisplay || "0"],
+                        ["cell_exclude[]", excludeToggle ? (excludeToggle.checked ? "1" : "0") : td.dataset.eiCellExclude || "0"]
+                    ].forEach(function (field) {
+                        var hidden = document.createElement("input");
+                        hidden.type = "hidden";
+                        hidden.name = field[0];
+                        hidden.value = field[1] || "";
+                        td.appendChild(hidden);
+                    });
                     return;
                 }
                 td.querySelectorAll("input").forEach(function (el) { el.disabled = true; });
@@ -1684,16 +1687,14 @@ document.addEventListener("DOMContentLoaded", function () {
                             } else {
                                 delete td.dataset.roundingValue;
                             }
-                            var origInp = td.querySelector('input[name="cell_orig_value[]"]');
                             if (inp) {
                                 inp.value = (disp && disp !== "–") ? disp : "";
                                 if (rawValue !== null && rawValue !== undefined) {
                                     inp.dataset.roundingValue = rawValue;
                                 }
                                 inp.dataset.roundingRenderedValue = inp.value;
-                                if (origInp) {
-                                    origInp.value = (disp && disp !== "–") ? disp : "";
-                                }
+                                td.dataset.eiCellOrigValue = (disp && disp !== "–") ? disp : "";
+                                td.dataset.eiCellGpHadDisplay = (disp && disp !== "–") ? "1" : "0";
                                 if (titleText) {
                                     inp.title = titleText;
                                     if (tt) inp.setAttribute("data-db-full", tt);

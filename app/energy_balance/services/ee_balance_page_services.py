@@ -14,8 +14,11 @@ from copy import deepcopy
 from decimal import Decimal
 from typing import Any
 
+from flask import current_app, has_app_context
+
 _logger = logging.getLogger(__name__)
 
+from app.energy_balance.services.energy_balance_cache import cached_load
 from app.energy_balance.services.ee_balance_consumption_services import (
     load_ee_balance_consumption_inputs,
 )
@@ -255,6 +258,32 @@ _FILTER_LIST_KEYS = (
     "federal_district_filter",
     "regional_district_filter",
 )
+CURRENT_EDITABLE_OES_SLUGS = frozenset(
+    {"centr", "srednyaya-volga", "yug", "ural", "sibir", "vostok", "2-sz-ees-vostok"}
+)
+
+
+def _current_editable_oes_ids(
+    sheets: list[dict[str, Any]],
+) -> set[int]:
+    """Возвращает id ОЭС, для которых разрешено редактирование текущего года."""
+    editable_ids: set[int] = set()
+    for sheet in sheets:
+        if str(sheet.get("slug") or "") not in CURRENT_EDITABLE_OES_SLUGS:
+            continue
+        query = _ee_transfer_filters(sheet, sheets, [])
+        raw_ids = query.get("union_energy_system_filter")
+        if raw_ids is None:
+            territory = sheet.get("territory") or {}
+            raw_ids = territory.get("id") if territory.get("kind") == "ues" else []
+        if not isinstance(raw_ids, (list, tuple, set)):
+            raw_ids = [raw_ids]
+        for raw_id in raw_ids:
+            try:
+                editable_ids.add(int(raw_id))
+            except (TypeError, ValueError):
+                continue
+    return editable_ids
 
 
 def _ee_transfer_filters(
@@ -283,15 +312,19 @@ def _ee_import_export_rows_for_sheet(
     years: list[int],
     rounding_digits: int,
     plan_years: list[int] | None = None,
+    current_years: list[int] | None = None,
+    editable_oes_ids: set[int] | None = None,
+    page_data: dict[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, dict[int, Decimal]]]:
     """Добавляет к листу зарубежные перетоки из таблицы «Импорт/Экспорт ЭЭ»."""
     query = _ee_transfer_filters(sheet, sheets, years)
-    page_data = get_ee_import_export_page_data(
-        start_year=years[0] if years else None,
-        end_year=years[-1] if years else None,
-        rounding_digits=rounding_digits,
-        filters=query,
-    )
+    if page_data is None:
+        page_data = get_ee_import_export_page_data(
+            start_year=years[0] if years else None,
+            end_year=years[-1] if years else None,
+            rounding_digits=rounding_digits,
+            filters=query,
+        )
 
     directions: dict[str, dict[int, dict[str, Any]]] = {
         "export": {},
@@ -379,9 +412,14 @@ def _ee_import_export_rows_for_sheet(
             row["direction"] = direction
             row["ues_id"] = country["ues_id"]
             row["country_id"] = country_id
-            if plan_years:
+            editable_years = set(plan_years or [])
+            if direction == "export" and country["ues_id"] in (
+                editable_oes_ids or set()
+            ):
+                editable_years.update(current_years or [])
+            if editable_years:
                 row["editable_values"] = True
-                row["editable_years"] = list(plan_years)
+                row["editable_years"] = sorted(editable_years)
             rows.append(row)
             inputs[row_key] = country["periods"]
 
@@ -394,15 +432,19 @@ def _ee_receive_transfer_rows_for_sheet(
     years: list[int],
     rounding_digits: int,
     plan_years: list[int] | None = None,
+    current_years: list[int] | None = None,
+    editable_oes_ids: set[int] | None = None,
+    page_data: dict[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, dict[int, Decimal]]]:
     """Строит строки межОЭС-перетоков для подразделов «Получение/Передача»."""
     query = _ee_transfer_filters(sheet, sheets, years)
-    page_data = get_ee_receive_transfer_oes_page_data(
-        start_year=years[0] if years else None,
-        end_year=years[-1] if years else None,
-        rounding_digits=rounding_digits,
-        filters=query,
-    )
+    if page_data is None:
+        page_data = get_ee_receive_transfer_oes_page_data(
+            start_year=years[0] if years else None,
+            end_year=years[-1] if years else None,
+            rounding_digits=rounding_digits,
+            filters=query,
+        )
 
     allowed_source_ids: set[int] = set()
     raw_source_filter = query.get("union_energy_system_filter")
@@ -461,9 +503,12 @@ def _ee_receive_transfer_rows_for_sheet(
             row["row_key"] = row_key
             row["source_ues_id"] = source_id
             row["target_ues_id"] = target_id
-            if plan_years:
+            editable_years = set(plan_years or [])
+            if source_id in (editable_oes_ids or set()):
+                editable_years.update(current_years or [])
+            if editable_years:
                 row["editable_values"] = True
-                row["editable_years"] = list(plan_years)
+                row["editable_years"] = sorted(editable_years)
             rows.append(row)
             inputs[row_key] = {
                 int(year): Decimal(str(value))
@@ -911,6 +956,106 @@ def build_ee_balance_rows(
     return builder()
 
 
+def _transfer_source_ids(query: dict[str, Any]) -> set[int]:
+    raw_ids = query.get("union_energy_system_filter")
+    if raw_ids is None:
+        return set()
+    if not isinstance(raw_ids, (list, tuple, set)):
+        raw_ids = [raw_ids]
+    result: set[int] = set()
+    for raw_id in raw_ids:
+        try:
+            result.add(int(raw_id))
+        except (TypeError, ValueError):
+            continue
+    return result
+
+
+def _bulk_ee_transfer_page_data_by_sheet(
+    sheets: list[dict[str, Any]],
+    all_sheets: list[dict[str, Any]],
+    years: list[int],
+    rounding_digits: int,
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    target = next(
+        (item for item in sheets if str(item.get("slug") or "") == "ees-rossii"),
+        None,
+    )
+    if target is None:
+        return {}, {}
+    source_slugs = {str(slug) for slug in target.get("source_slugs") or ()}
+    source_ids_by_slug: dict[str, set[int]] = {}
+    for sheet in sheets:
+        slug = str(sheet.get("slug") or "")
+        if slug not in source_slugs:
+            continue
+        source_ids = _transfer_source_ids(_ee_transfer_filters(sheet, all_sheets, years))
+        if source_ids:
+            source_ids_by_slug[slug] = source_ids
+    all_source_ids = sorted(
+        {source_id for ids in source_ids_by_slug.values() for source_id in ids}
+    )
+    if not all_source_ids:
+        return {}, {}
+
+    filters = {"union_energy_system_filter": all_source_ids}
+    page_data_by_source_id: list[dict[int, dict[str, Any]]] = []
+    for loader in (
+        get_ee_import_export_page_data,
+        get_ee_receive_transfer_oes_page_data,
+    ):
+        try:
+            page_data = loader(
+                start_year=years[0] if years else None,
+                end_year=years[-1] if years else None,
+                rounding_digits=rounding_digits,
+                filters=filters,
+            )
+        except Exception:
+            _logger.exception("ee balance page: bulk OES transfer data load failed")
+            page_data_by_source_id.append({})
+            continue
+        blocks: dict[int, dict[str, Any]] = {}
+        for block in page_data.get("hierarchy") or []:
+            try:
+                source_id = int(block.get("ues_id"))
+            except (TypeError, ValueError):
+                continue
+            blocks[source_id] = block
+        page_data_by_source_id.append(blocks)
+
+    result: list[dict[str, dict[str, Any]]] = []
+    for blocks_by_source_id in page_data_by_source_id:
+        result.append(
+            {
+                slug: {
+                    "hierarchy": [
+                        blocks_by_source_id[source_id]
+                        for source_id in sorted(source_ids)
+                        if source_id in blocks_by_source_id
+                    ]
+                }
+                for slug, source_ids in source_ids_by_slug.items()
+            }
+        )
+    return result[0], result[1]
+
+
+def _ee_generation_cache_signature(
+    years: list[int], sheets: list[dict[str, Any]]
+) -> tuple[Any, ...]:
+    sheet_signature = tuple(
+        (
+            str(sheet.get("slug") or ""),
+            str(sheet.get("layout") or ""),
+            str(sheet.get("group") or ""),
+            tuple(sorted((str(key), str(value)) for key, value in (sheet.get("territory") or {}).items())),
+        )
+        for sheet in sheets
+    )
+    return tuple(int(year) for year in years), sheet_signature
+
+
 def _force_ee_units(tables: dict[str, dict[str, Any]]) -> None:
     for payload in tables.values():
         for row in payload.get("rows") or []:
@@ -923,6 +1068,26 @@ def _force_ee_units(tables: dict[str, dict[str, Any]]) -> None:
                 row["unit"] = EE_BALANCE_UNIT
 
 
+def _ee_balance_sheet_dependency_subset(
+    sheets: list[dict[str, Any]], target_slug: str | None
+) -> list[dict[str, Any]]:
+    """Return only the requested sheet and sheets referenced by its formulas."""
+    by_slug = {str(sheet.get("slug") or ""): sheet for sheet in sheets}
+    if not target_slug or target_slug not in by_slug:
+        return sheets
+    needed: set[str] = set()
+    pending = [target_slug]
+    while pending:
+        slug = pending.pop()
+        if slug in needed or slug not in by_slug:
+            continue
+        needed.add(slug)
+        sheet = by_slug[slug]
+        pending.extend(sheet.get("source_slugs") or ())
+        pending.extend(sheet.get("subtract_slugs") or ())
+    return [sheet for sheet in sheets if str(sheet.get("slug") or "") in needed]
+
+
 def build_ee_balance_tables(
     years: list[int] | None = None,
     inputs: dict[str, dict[str, dict[int, Any]]] | None = None,
@@ -930,6 +1095,7 @@ def build_ee_balance_tables(
     custom_flows: dict[str, list[dict[str, Any]]] | None = None,
     sheets: list[dict[str, Any]] | None = None,
     hydro_year: Any = None,
+    target_slug: str | None = None,
 ) -> dict[str, dict[str, Any]]:
     del hydro_year
     if years is None:
@@ -937,6 +1103,7 @@ def build_ee_balance_tables(
     digits = resolve_ee_balance_rounding_digits(rounding_digits)
     if sheets is None:
         sheets = get_ee_balance_sheets()
+    calculation_sheets = _ee_balance_sheet_dependency_subset(sheets, target_slug)
     flowless_slugs = {
         sheet["slug"]
         for sheet in sheets
@@ -950,7 +1117,7 @@ def build_ee_balance_tables(
     }
     tables: dict[str, dict[str, Any]] = {}
     sheets_by_slug: dict[str, dict[str, Any]] = {}
-    for sheet in sheets:
+    for sheet in calculation_sheets:
         if sheet.get("skip_table"):
             continue
         slug = sheet["slug"]
@@ -974,7 +1141,25 @@ def build_ee_balance_tables(
         _logger.exception("ee balance page: year classification failed")
         plan_years = []
     plan_list = [int(year) for year in plan_years]
-    for sheet in sheets:
+    current_year_list = current_ee_balance_generation_years(years)
+    try:
+        editable_oes_ids = _current_editable_oes_ids(sheets)
+    except Exception:
+        _logger.exception("ee balance page: editable OES lookup failed")
+        editable_oes_ids = set()
+    import_export_page_data_by_sheet: dict[str, dict[str, Any]] = {}
+    receive_transfer_page_data_by_sheet: dict[str, dict[str, Any]] = {}
+    if target_slug == "ees-rossii" and inputs is None:
+        try:
+            (
+                import_export_page_data_by_sheet,
+                receive_transfer_page_data_by_sheet,
+            ) = _bulk_ee_transfer_page_data_by_sheet(
+                calculation_sheets, sheets, years, digits
+            )
+        except Exception:
+            _logger.exception("ee balance page: bulk OES transfer data load failed")
+    for sheet in calculation_sheets:
         slug = str(sheet.get("slug") or "")
         payload = tables.get(slug)
         if payload is None:
@@ -982,7 +1167,14 @@ def build_ee_balance_tables(
         if slug not in flowless_slugs:
             try:
                 trade_rows, row_inputs = _ee_import_export_rows_for_sheet(
-                    sheet, sheets, years, digits, plan_list
+                    sheet,
+                    sheets,
+                    years,
+                    digits,
+                    plan_list,
+                    current_year_list,
+                    editable_oes_ids,
+                    import_export_page_data_by_sheet.get(slug),
                 )
             except Exception:
                 _logger.exception(
@@ -1010,7 +1202,14 @@ def build_ee_balance_tables(
             continue
         try:
             flow_rows, flow_inputs = _ee_receive_transfer_rows_for_sheet(
-                sheet, sheets, years, digits, plan_list
+                sheet,
+                sheets,
+                years,
+                digits,
+                plan_list,
+                current_year_list,
+                editable_oes_ids,
+                receive_transfer_page_data_by_sheet.get(slug),
             )
         except Exception:
             _logger.exception(
@@ -1030,7 +1229,7 @@ def build_ee_balance_tables(
             receive_transfer_inputs[slug] = flow_inputs
     if custom_flows is None:
         try:
-            custom_flows = load_ee_balance_custom_flows(sheets=sheets)
+            custom_flows = load_ee_balance_custom_flows(sheets=calculation_sheets)
         except Exception:
             _logger.exception("ee balance page: custom flows load failed")
             custom_flows = {}
@@ -1042,32 +1241,51 @@ def build_ee_balance_tables(
         gaes_charge_inputs: dict[str, dict[str, dict[int, Any]]] = {}
         capacity_inputs: dict[str, dict[str, dict[int, Any]]] = {}
         try:
-            generation_inputs = load_ee_balance_generation_inputs(
-                years,
-                sheets=sheets,
-            )
+            if (
+                target_slug == "ees-rossii"
+                and has_app_context()
+                and not current_app.testing
+            ):
+                generation_inputs = deepcopy(
+                    cached_load(
+                        "ee_balance_ees_generation_inputs_v1",
+                        _ee_generation_cache_signature(years, calculation_sheets),
+                        lambda: load_ee_balance_generation_inputs(
+                            years, sheets=calculation_sheets
+                        ),
+                    )
+                )
+            else:
+                generation_inputs = load_ee_balance_generation_inputs(
+                    years,
+                    sheets=calculation_sheets,
+                )
         except Exception:
             _logger.exception("ee balance page: generation inputs load failed")
             generation_inputs = {}
         try:
             manual_generation_inputs = load_ee_balance_manual_generation_inputs(
-                years, sheets=sheets
+                years, sheets=calculation_sheets
             )
         except Exception:
             _logger.exception("ee balance page: manual generation inputs load failed")
         try:
-            consumption_inputs = load_ee_balance_consumption_inputs(years, sheets=sheets)
+            consumption_inputs = load_ee_balance_consumption_inputs(
+                years, sheets=calculation_sheets
+            )
         except Exception:
             _logger.exception("ee balance page: consumption inputs load failed")
             consumption_inputs = {}
         try:
-            gaes_charge_inputs = load_ee_balance_gaes_charge_inputs(years, sheets=sheets)
+            gaes_charge_inputs = load_ee_balance_gaes_charge_inputs(
+                years, sheets=calculation_sheets
+            )
         except Exception:
             _logger.exception("ee balance page: gaes charge inputs load failed")
             gaes_charge_inputs = {}
         try:
             capacity_inputs = load_power_balance_installed_capacity_inputs(
-                years, sheets=sheets
+                years, sheets=calculation_sheets
             )
         except Exception:
             _logger.exception("ee balance page: capacity inputs load failed")
@@ -1082,14 +1300,16 @@ def build_ee_balance_tables(
         inputs, custom_inputs, import_export_inputs, receive_transfer_inputs
     )
     try:
-        inputs = overlay_tes_forecast_generation_inputs(inputs, sheets, years)
+        inputs = overlay_tes_forecast_generation_inputs(
+            inputs, calculation_sheets, years
+        )
     except Exception:
         _logger.exception("ee balance page: tes monthly forecast overlay failed")
-    _apply_plan_tes_from_consumption(inputs, sheets, years)
+    _apply_plan_tes_from_consumption(inputs, calculation_sheets, years)
     inputs = overlay_manual_generation_inputs(
         inputs,
         manual_generation_inputs,
-        sheets=sheets,
+        sheets=calculation_sheets,
         plan_years=plan_list,
         current_years=current_ee_balance_generation_years(years),
     )
@@ -1443,6 +1663,48 @@ def _append_severo_zapad_center_table(
     mark_power_balance_empty_rows(tables[SEVERO_ZAPAD_CENTER_SLUG]["rows"], years)
 
 
+def _overlay_severo_zapad_center_manual_generation(
+    tables: dict[str, dict[str, Any]],
+    years: list[int],
+    rounding_digits: int,
+) -> None:
+    payload = tables.get(SEVERO_ZAPAD_CENTER_SLUG)
+    if payload is None:
+        return
+    sheet = payload["sheet"]
+    manual_values = load_ee_balance_manual_generation_inputs(
+        years, sheets=[sheet]
+    )
+    _fact_years, plan_years = classify_ee_balance_generation_years(years)
+    current_years = current_ee_balance_generation_years(years)
+    inputs = overlay_manual_generation_inputs(
+        {},
+        manual_values,
+        sheets=[sheet],
+        plan_years=plan_years,
+        current_years=current_years,
+    )
+    values = (inputs.get(SEVERO_ZAPAD_CENTER_SLUG) or {}).get(
+        GENERATION_TES_KEY, {}
+    )
+    for row in payload.get("rows") or []:
+        if str(row.get("key") or "") != GENERATION_TES_KEY:
+            continue
+        raw_values = row.setdefault("year_values_raw", {})
+        display_values = row.setdefault("year_values", {})
+        for year, value in values.items():
+            year_int = int(year)
+            raw_values[year_int] = value
+            display_values[year_int] = format_ee_balance_cell(
+                value, digits=rounding_digits
+            )
+    mark_manual_plan_generation_rows(
+        {SEVERO_ZAPAD_CENTER_SLUG: payload}, years
+    )
+    evaluate_power_balance_tables(tables, years, rounding_digits=rounding_digits)
+    mark_power_balance_empty_rows(payload["rows"], years)
+
+
 def _append_european_ees_table(
     tables: dict[str, dict[str, Any]],
     years: list[int],
@@ -1787,6 +2049,7 @@ def build_ee_balance_table_context(
         years,
         rounding_digits=digits,
         sheets=sheets,
+        target_slug="ees-rossii" if balance_slug == "ees-rossii" else None,
     )
     european_ees_subtab_sheets = []
     if is_european_ees:
@@ -1813,6 +2076,7 @@ def build_ee_balance_table_context(
             years,
             digits,
         )
+        _overlay_severo_zapad_center_manual_generation(tables, years, digits)
         if slug == SEVERO_ZAPAD_CENTER_SLUG:
             sheet = tables.get(SEVERO_ZAPAD_CENTER_SLUG, {}).get("sheet") or sheet
     payload = tables.get(sheet["slug"])

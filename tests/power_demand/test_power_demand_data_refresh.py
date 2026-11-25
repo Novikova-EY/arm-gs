@@ -128,7 +128,10 @@ def test_refresh_security_and_no_false_change(load_app):
     assert client.post("/power_demand/refresh-data/").status_code == 400
     token = client.get("/test-login").text
     response = client.post("/power_demand/refresh-data/", headers={"X-CSRFToken": token})
-    assert response.json == {"ok": True, "revision": "7:data:0"}
+    assert response.json["ok"] is True
+    assert response.json["revision"] == "7:data:0"
+    assert response.json["loadedAt"]
+    assert "historyCursor" in response.json
     assert client.get("/power_demand/data-revision/").json["revision"] == "7:data:0"
     assert page_cache._get_cache_generation() == 1
 

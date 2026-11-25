@@ -75,6 +75,7 @@ class ProspectivePlaceHydroEnergyForecast(db.Model, AuditMixin):
     scenario = db.Column(db.String(16), nullable=False, index=True)
     month_number = db.Column(db.Integer, nullable=False, index=True)
 
+    available_power = db.Column(Numeric(25, 16), nullable=True)
     electricity_generation = db.Column(Numeric(25, 16), nullable=True)
 
     created_at = db.Column(

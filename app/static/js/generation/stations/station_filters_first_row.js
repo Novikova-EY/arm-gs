@@ -68,10 +68,6 @@ function initializeStationFilters() {
             const actions = document.createElement('div');
             actions.className = 'd-flex justify-content-between align-items-center mb-2 gap-2';
 
-            const title = document.createElement('div');
-            title.className = 'fw-bold';
-            title.textContent = placeholder;
-
             const clearBtn = document.createElement('button');
             clearBtn.type = 'button';
             clearBtn.className = 'btn btn-sm btn-outline-danger';
@@ -89,7 +85,6 @@ function initializeStationFilters() {
                 renderMenu();
             });
 
-            actions.appendChild(title);
             actions.appendChild(clearBtn);
             menu.appendChild(actions);
 
@@ -231,6 +226,7 @@ function initializeStationFilters() {
         maybeMulti('#energy_system_type', 'Тип энергосистемы');
         if (uesEl && uesEl.multiple) ensureDropdownMultiSelect('#union_energy_system', uesPlaceholder);
         maybeMulti('#regional_energy_system', 'Региональная энергосистема');
+        maybeMulti('#energy_zone_number_filter', '№ ЭЗ');
         maybeMulti('#federal_district', 'Федеральный округ');
         maybeMulti('#regional_district', 'Субъект РФ');
         maybeMulti('#tes_type_filter', 'Тип ТЭС');
@@ -242,6 +238,7 @@ function initializeStationFilters() {
             initializeSelect2IfAvailable('#energy_system_type', 'Тип энергосистемы');
             initializeSelect2IfAvailable('#union_energy_system', uesPlaceholder);
             initializeSelect2IfAvailable('#regional_energy_system', 'Региональная энергосистема');
+            initializeSelect2IfAvailable('#energy_zone_number_filter', '№ ЭЗ');
             initializeSelect2IfAvailable('#federal_district', 'Федеральный округ');
             initializeSelect2IfAvailable('#regional_district', 'Субъект РФ');
             initializeSelect2IfAvailable('#tes_type_filter', 'Тип ТЭС');
@@ -584,6 +581,7 @@ function initializeStationFilters() {
             '#energy_system_type',
             '#union_energy_system',
             '#regional_energy_system',
+            '#energy_zone_number_filter',
             '#federal_district',
             '#regional_district',
             '#start_year',

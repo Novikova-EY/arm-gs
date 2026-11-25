@@ -1,6 +1,7 @@
 """Сервисный модуль: Объединенные энергосистемы."""
 
 from app.extensions import db
+from app.refdata.services.column_filters import filter_refdata_query, paginate_refdata
 from sqlalchemy import or_, case, cast, Integer
 from sqlalchemy.orm import joinedload, selectinload
 from sqlalchemy.exc import IntegrityError
@@ -15,6 +16,7 @@ from app.fuel.models.external_mapping.fue_em_union_energy_system_model import (
     UnionEnergySystemExternalMapping,
 )
 from app.refdata.models.energy_systems.energy_system_type_model import EnergySystemType
+from app.refdata.services.filter_values import parse_multi_filter_ids
 
 # Сервисы
 from app.common.services.get_services.energy_systems.energy_system_type_get_services import (
@@ -40,6 +42,9 @@ from app.logs.services.field_names_ru import format_field_change, get_field_name
 
 # Фильтрация по версиям
 from app.common.services.database_version_filter import apply_version_filter, set_db_version_on_create
+
+
+COLUMN_FILTER_FIELDS = ("display_order", "name", "name_full", "energy_system_type")
 
 
 def union_energy_system_query(
@@ -69,7 +74,8 @@ def union_energy_system_query(
     sort_dir = "desc" if sort_dir == "desc" else "asc"
 
     # Безопасная конвертация ID-фильтров
-    energy_system_type_id = _to_int_or_none(energy_system_type_filter)
+    energy_system_type_ids = parse_multi_filter_ids(energy_system_type_filter)
+    energy_system_type_id = _to_int_or_none(energy_system_type_filter) if energy_system_type_ids is None else None
 
     # Базовый запрос
     query = (
@@ -94,7 +100,10 @@ def union_energy_system_query(
 
     # Фильтрация по типу энергосистемы
     if energy_system_type_filter:
-        query = query.filter(EnergySystemType.id == energy_system_type_id)
+        if energy_system_type_ids is not None:
+            query = query.filter(EnergySystemType.id.in_(energy_system_type_ids))
+        else:
+            query = query.filter(EnergySystemType.id == energy_system_type_id)
 
     if sort_by in {"external_id", "external_name", "external_nameoes", "external_abbr"}:
         query = query.outerjoin(
@@ -200,7 +209,10 @@ def get_union_energy_system_list(
     )
 
     # Пагинация
-    return query.paginate(page=page, per_page=per_page, error_out=False)
+    return paginate_refdata(
+        query, COLUMN_FILTER_FIELDS,
+        page=page, per_page=per_page,
+    )
 
 
 @no_autoflush
@@ -687,6 +699,7 @@ def export_union_energy_system_service(
     )
 
     # Получение данных
+    query = filter_refdata_query(query, COLUMN_FILTER_FIELDS)
     items = query.all()
     log_to_db(
         user, 

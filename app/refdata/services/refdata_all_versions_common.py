@@ -267,6 +267,14 @@ def add_all_versions_records(
         raise ValueError(f"Ошибка сохранения записи во всех версиях: {e}") from e
 
 
+def _snapshot_tracked_value(value):
+    if isinstance(value, list):
+        if all(hasattr(item, "id") for item in value):
+            return tuple(sorted(item.id for item in value))
+        return tuple(value)
+    return value
+
+
 def update_all_versions_records(
     *,
     data,
@@ -329,7 +337,7 @@ def update_all_versions_records(
                                 "obj": obj,
                                 "final": final,
                                 "before": {
-                                    field: getattr(obj, field, None)
+                                    field: _snapshot_tracked_value(getattr(obj, field, None))
                                     for field in tracked_fields
                                 },
                             }
@@ -408,7 +416,7 @@ def update_all_versions_records(
                                 setattr(obj, field, final.get(field))
 
                         changed = any(
-                            before.get(field) != getattr(obj, field, None)
+                            before.get(field) != _snapshot_tracked_value(getattr(obj, field, None))
                             for field in tracked_fields
                         )
                         if changed:

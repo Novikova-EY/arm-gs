@@ -33,7 +33,7 @@ def _sa_calc_row(
     }
 
 
-def _ues_combined_on_ees_row(
+def _ues_calculated_max_power_row(
     *,
     ues_id: int,
     year_values: list[str],
@@ -41,7 +41,7 @@ def _ues_combined_on_ees_row(
 ) -> dict:
     return {
         "demand_model_name": "UnionEnergySystemDemandParameter",
-        "parameter_key": "combined_on_ees",
+        "parameter_key": "calculated_max_power_mw",
         "parent_fk_column": "id_union_energy_system",
         "parent_id": ues_id,
         "id_union_energy_system": ues_id,
@@ -54,10 +54,10 @@ def _ues_combined_on_ees_row(
     }
 
 
-def _kaliningrad_es_combined_on_ees_row(*, res_id: int, year_values: list[str]) -> dict:
+def _kaliningrad_es_combined_on_oes_row(*, res_id: int, year_values: list[str]) -> dict:
     return {
         "demand_model_name": "RegionalEnergySystemDemandParameter",
-        "parameter_key": "combined_on_ees",
+        "parameter_key": "combined_on_oes",
         "parent_fk_column": "id_regional_energy_system",
         "parent_id": res_id,
         "id_regional_energy_system": res_id,
@@ -97,7 +97,7 @@ def _kaliningrad_es_combined_on_ees_row(*, res_id: int, year_values: list[str]) 
     "app.power_demand.services.demand_summary_services.perimeter_variant_year_bounds_for_code",
     return_value=(None, None),
 )
-def test_first_sa_without_nt_sums_ues_combined_on_ees(
+def test_first_sa_without_nt_sums_ues_calculated_max_power(
     _mock_bounds,
     _mock_kal_es_id,
     _mock_ues_ids,
@@ -106,7 +106,7 @@ def test_first_sa_without_nt_sums_ues_combined_on_ees(
     _mock_kal_sa,
     _mock_res_map,
 ) -> None:
-    """Без ``_kaliningrad``: сумма combined_on_ees по ОЭС первой СЗ."""
+    """Без ``_kaliningrad``: сумма расчетных максимумов ОЭС первой СЗ."""
     years = [2024, 2025]
     rows = [
         _sa_calc_row(
@@ -114,11 +114,24 @@ def test_first_sa_without_nt_sums_ues_combined_on_ees(
             perimeter_variant_code="without_nt",
             years=years,
         ),
-        _ues_combined_on_ees_row(
+        _ues_calculated_max_power_row(
             ues_id=10, year_values=["100", "200"], perimeter_variant_code="without_nt"
         ),
-        _ues_combined_on_ees_row(ues_id=20, year_values=["30", "40"]),
-        # max_power ОЭС не должен участвовать в сумме
+        _ues_calculated_max_power_row(ues_id=20, year_values=["30", "40"]),
+        {
+            "demand_model_name": "UnionEnergySystemDemandParameter",
+            "parameter_key": "combined_on_ees",
+            "parent_fk_column": "id_union_energy_system",
+            "parent_id": 10,
+            "id_union_energy_system": 10,
+            "year_values": ["900", "900"],
+            "year_numeric_tooltips": ["900", "900"],
+            "perimeter_variant_code": "without_nt",
+            "show_entity_cell": True,
+            "entity_rowspan": 1,
+            "entity_label": "ОЭС 10",
+        },
+        # Ни max_power, ни combined_on_ees не должны участвовать в этой сумме.
         {
             "demand_model_name": "UnionEnergySystemDemandParameter",
             "parameter_key": "max_power",
@@ -184,11 +197,11 @@ def test_first_sa_without_nt_kaliningrad_subtracts_all_years(
             perimeter_variant_code="without_nt_without_gaes_kaliningrad",
             years=years,
         ),
-        _ues_combined_on_ees_row(
+        _ues_calculated_max_power_row(
             ues_id=10, year_values=["100", "200"], perimeter_variant_code="without_nt"
         ),
-        _ues_combined_on_ees_row(ues_id=20, year_values=["30", "40"]),
-        _kaliningrad_es_combined_on_ees_row(res_id=99, year_values=["5", "7"]),
+        _ues_calculated_max_power_row(ues_id=20, year_values=["30", "40"]),
+        _kaliningrad_es_combined_on_oes_row(res_id=99, year_values=["5", "7"]),
         # max_power Калининграда не должен участвовать в вычитании
         {
             "demand_model_name": "RegionalEnergySystemDemandParameter",
@@ -254,16 +267,25 @@ def test_first_sa_with_nt_kaliningrad_subtracts_from_year_from(
             perimeter_variant_code="with_nt_without_gaes_kaliningrad",
             years=years,
         ),
-        _ues_combined_on_ees_row(
+        _ues_calculated_max_power_row(
             ues_id=10, year_values=["100", "200"], perimeter_variant_code="with_nt"
         ),
-        _ues_combined_on_ees_row(ues_id=20, year_values=["30", "40"]),
-        _kaliningrad_es_combined_on_ees_row(res_id=99, year_values=["5", "7"]),
+        _ues_calculated_max_power_row(ues_id=20, year_values=["30", "40"]),
+        _kaliningrad_es_combined_on_oes_row(res_id=99, year_values=["5", "7"]),
+        {
+            "demand_model_name": "RegionalEnergySystemDemandParameter",
+            "parameter_key": "combined_on_ees",
+            "parent_fk_column": "id_regional_energy_system",
+            "parent_id": 99,
+            "id_regional_energy_system": 99,
+            "year_values": ["50", "70"],
+            "year_numeric_tooltips": ["50", "70"],
+        },
     ]
 
     enrich_oes_summary_calculated_max_power_sa_from_res_max_power(rows, years, 0)
 
-    # 2024: сумма ОЭС без вычитания Калининграда; 2025: 240 − 7 (combined_on_ees)
+    # 2024: сумма ОЭС без вычитания Калининграда; 2025: 240 − 7 (combined_on_oes)
     assert rows[0]["year_values"] == ["130", "233"]
 
 
@@ -312,11 +334,11 @@ def test_first_sa_without_nt_kaliningrad_formula_before_year_from_no_subtract(
             perimeter_variant_code="without_nt_without_gaes_kaliningrad",
             years=years,
         ),
-        _ues_combined_on_ees_row(
+        _ues_calculated_max_power_row(
             ues_id=10, year_values=["100", "200"], perimeter_variant_code="without_nt"
         ),
-        _ues_combined_on_ees_row(ues_id=20, year_values=["30", "40"]),
-        _kaliningrad_es_combined_on_ees_row(res_id=99, year_values=["5", "7"]),
+        _ues_calculated_max_power_row(ues_id=20, year_values=["30", "40"]),
+        _kaliningrad_es_combined_on_oes_row(res_id=99, year_values=["5", "7"]),
     ]
 
     enrich_oes_summary_calculated_max_power_sa_from_res_max_power(rows, years, 0)

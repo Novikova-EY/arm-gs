@@ -704,6 +704,7 @@ def apply_ves_ses_plan_generation_to_station_map(
         compute_ves_ses_plan_generation,
         load_station_commission_years,
         load_station_exploitation_dates,
+        plan_generation_capacity_years,
         seven_year_sample_window,
     )
 
@@ -753,13 +754,9 @@ def apply_ves_ses_plan_generation_to_station_map(
         # Как на странице ВИЭ: Руст за окно 7 лет факта + текущий + годы листа.
         # Иначе «первое появление Руст» попадает в текущий/план, и план
         # ошибочно считается как Руст×коэффициент вместо min за 7 лет.
-        capacity_years = set(year_set)
-        if current_year is not None:
-            capacity_years.add(int(current_year))
-            window_start, window_end = seven_year_sample_window(int(current_year))
-            capacity_years.update(range(int(window_start), int(window_end) + 1))
+        capacity_years = plan_generation_capacity_years(year_set, current_year)
         p_ust_by_station = _load_stations_p_ust(
-            station_ids, sorted(capacity_years), version_id
+            station_ids, capacity_years, version_id
         )
     except Exception:
         _logger.exception("ee balance generation: ves/ses p_ust load failed")

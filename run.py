@@ -9,11 +9,13 @@
 - FLASK_ENV=production - production режим
 """
 import os
-from app import create_app
 
-# Устанавливаем окружение, если не задано
-if not os.getenv('FLASK_ENV'):
-    os.environ['FLASK_ENV'] = 'development'
+# Для прямого локального запуска задаем режим до импорта конфигурации приложения.
+# WSGI-сервер должен задавать FLASK_ENV явно и не получать режим разработки по умолчанию.
+if __name__ == "__main__" and not os.getenv("FLASK_ENV"):
+    os.environ["FLASK_ENV"] = "development"
+
+from app import create_app
 
 # Создаем приложение (для gunicorn и прямого запуска)
 app = create_app()
@@ -31,10 +33,10 @@ if __name__ == "__main__":
         print("ВНИМАНИЕ: Приложение запущено в режиме DEBUG!")
         print("=" * 60)
     
-    # Автоперезапуск при изменении исходников и тестов обрывает длительные импорты.
+    # В режиме разработки перезапускаем сервер при изменении исходников.
     app.run(
         debug=debug_mode,
-        use_reloader=False,
+        use_reloader=debug_mode,
         threaded=True,
         host=os.getenv('FLASK_RUN_HOST', '127.0.0.1'),
         port=int(os.getenv('FLASK_RUN_PORT', 5000))

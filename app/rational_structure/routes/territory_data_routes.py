@@ -11,6 +11,7 @@ from app.rational_structure.services.territory_input_page_services import prepar
 from app.rational_structure.services.territory_input_services import (
     TERRITORY_INPUT_SHEETS, build_territory_input_context, save_territory_inputs,
 )
+from app.rational_structure.services.territory_change_logging import log_territory_cell_change
 
 
 def _context():
@@ -32,6 +33,10 @@ def territory_inputs():
     if request.method == "POST" and not current_user.has_admin:
         abort(403)
     context = _context()
+    original_rows = {
+        row["key"]: {"label": row["label"], "cells": list(row["cells"]), "note": row["note"]}
+        for row in context["all_rows"]
+    }
     if request.method == 'POST' and context['is_ees']:
         abort(403, 'Сводка ЕЭС России доступна только для просмотра.')
     form = FlaskForm()
@@ -57,6 +62,26 @@ def territory_inputs():
             return render_template("rational_structure/territory_inputs.html", **context,
                                    form=form, can_edit=current_user.has_admin), 500
         zone = context["selected_zone"]
+        saved_context = build_territory_input_context(
+            context["version_id"], zone.id, sheet=context["sheet"])
+        saved_rows = {row["key"]: row for row in saved_context["all_rows"]}
+        zone_label = f"{zone.number}: {zone.name}"
+        sheet_label = TERRITORY_INPUT_SHEETS[context["sheet"]]
+        for row_key, original in original_rows.items():
+            saved = saved_rows.get(row_key)
+            if saved is None:
+                continue
+            for year, old_value, new_value in zip(context["years"], original["cells"], saved["cells"]):
+                log_territory_cell_change(
+                    current_user.username, version_id=context["version_id"], zone_label=zone_label,
+                    sheet_label=sheet_label, row_label=original["label"], field="Значение",
+                    old_value=old_value, new_value=new_value, year=year, row_key=row_key,
+                )
+            log_territory_cell_change(
+                current_user.username, version_id=context["version_id"], zone_label=zone_label,
+                sheet_label=sheet_label, row_label=original["label"], field="Примечание",
+                old_value=original["note"], new_value=saved["note"], row_key=row_key,
+            )
         log_to_db(current_user.username, "Сохранены исходные данные по территориям",
                   f"Энергозона {zone.number}: {zone.name}; версия БД {context['version_id']}",
                   entity_type="rational_structure")

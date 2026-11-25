@@ -2,6 +2,7 @@
 
 from flask import render_template, request, redirect, url_for, flash, send_file, session, current_app
 from collections import Counter
+import json
 from datetime import datetime
 
 from flask_login import login_required, current_user
@@ -17,15 +18,21 @@ from app.refdata.forms.refdata_for_stations.technologies.equipment_group_forms i
 )
 
 # Сервисы
-from app.common.services.get_services.refdata_for_stations.technologies.technology_type_get_services import (
-    get_technology_type_list_full, 
-)
+from app.refdata.services.refdata_for_stations.stations.station_type_services import station_type_query
+
 from app.common.services.get_services.refdata_for_stations.technologies.technology_availability_get_services import (
     get_technology_availability_list_full, 
 )
+from app.refdata.models.refdata_for_stations.technologies.equipment_group_model import (
+    TECHNOLOGY_BLOCK_TYPES,
+    POWER_PLANT_TYPES,
+    MAIN_FUEL_TYPES,
+)
 from app.refdata.services.refdata_for_stations.technologies.equipment_group_services import (
     equipment_group_query,
+    get_equipment_group_filter_options,
     get_equipment_group_list,
+    EQUIPMENT_GROUP_NO_MATCH_FILTER_VALUE,
     update_equipment_group_service,
     update_equipment_group_all_versions_service,
     add_equipment_group_service,
@@ -55,6 +62,88 @@ def _normalize_filter(value):
     return v
 
 
+def _canonicalize_grouped_filter_values(values, options):
+    if values is None or EQUIPMENT_GROUP_NO_MATCH_FILTER_VALUE in values:
+        return values
+
+    expanded_values = [part for value in values for part in value.split(",")]
+    remaining = set(expanded_values)
+    canonical_values = []
+    for option in options:
+        members = set(option.get("values", (option["value"],)))
+        if members.intersection(remaining):
+            canonical_values.append(option["value"])
+            remaining.difference_update(members)
+
+    for value in expanded_values:
+        if value in remaining:
+            canonical_values.append(value)
+            remaining.remove(value)
+    return tuple(canonical_values)
+
+
+def _equipment_group_column_filters(source, options):
+    indexes = range(7)
+    if any(f"column_{index}" in source for index in indexes):
+        filters = {}
+        for index in indexes:
+            key = f"column_{index}"
+            values = source.getlist(key) if key in source else None
+            if values and len(values) == 1:
+                try:
+                    parsed_values = json.loads(values[0])
+                except (TypeError, ValueError):
+                    parsed_values = None
+                if isinstance(parsed_values, list):
+                    values = [str(value) for value in parsed_values]
+            filters[index] = tuple(values) if values is not None else None
+        for index in (2, 6):
+            filters[index] = _canonicalize_grouped_filter_values(filters[index], options[index])
+        return filters
+
+    legacy_params = (
+        "display_order_filter",
+        "equipment_group_filter",
+        "station_type_filter",
+        "technology_block_type_filter",
+        "tes_type_filter",
+        "main_fuel_type_filter",
+        "technology_availability_filter",
+    )
+    filters = {index: None for index in indexes}
+    for index, name in enumerate(legacy_params):
+        value = _normalize_filter(source.get(name))
+        if value is None:
+            continue
+        if value == "__empty__":
+            filters[index] = ("",)
+        elif index == 1:
+            matching = tuple(
+                option["value"] for option in options[index]
+                if value.casefold() in option["label"].casefold()
+            )
+            filters[index] = matching or (EQUIPMENT_GROUP_NO_MATCH_FILTER_VALUE,)
+        elif index in (2, 6) and not value.isdigit():
+            matching = tuple(
+                option["value"] for option in options[index]
+                if value.casefold() in option["label"].casefold()
+            )
+            filters[index] = matching or (EQUIPMENT_GROUP_NO_MATCH_FILTER_VALUE,)
+        else:
+            filters[index] = (value,)
+    for index in (2, 6):
+        filters[index] = _canonicalize_grouped_filter_values(filters[index], options[index])
+    return filters
+
+
+def _equipment_group_column_filter_url_params(column_filters):
+    return {
+        f"column_{index}": list(values)
+        for index, values in (column_filters or {}).items()
+        if values is not None
+    }
+
+
 @refdata_bp.route("/equipment_group", methods=["GET", "POST"])
 @login_required
 def equipment_group_list():
@@ -68,6 +157,8 @@ def equipment_group_list():
     
     # Создание формы
     form = EquipmentGroupTypeFilterForm()
+    equipment_group_filter_options = get_equipment_group_filter_options()
+    column_filters = _equipment_group_column_filters(request.args, equipment_group_filter_options)
 
     # Получение параметров запроса
     page                            = request.args.get("page", 1, type=int)
@@ -75,8 +166,10 @@ def equipment_group_list():
     sort_by                         = request.args.get("sort_by", "display_order")
     sort_dir                        = request.args.get("sort_dir", "asc")
     equipment_group_filter          = _normalize_filter(request.args.get("equipment_group_filter"))
-    technology_type_filter          = _normalize_filter(request.args.get("technology_type_filter"))
+    station_type_filter          = _normalize_filter(request.args.get("station_type_filter"))
     technology_availability_filter  = _normalize_filter(request.args.get("technology_availability_filter"))
+    display_order_filter            = _normalize_filter(request.args.get("display_order_filter"))
+    technology_block_type_filter   = _normalize_filter(request.args.get("technology_block_type_filter"))
 
     if request.method == "POST":       
         # Обновление параметров из формы
@@ -85,16 +178,28 @@ def equipment_group_list():
         sort_by                         = request.form.get("sort_by", "display_order")
         sort_dir                        = request.form.get("sort_dir", "asc")
         equipment_group_filter          = _normalize_filter(request.form.get("equipment_group_filter"))
-        technology_type_filter          = _normalize_filter(request.form.get("technology_type_filter"))
+        station_type_filter          = _normalize_filter(request.form.get("station_type_filter"))
         technology_availability_filter  = _normalize_filter(request.form.get("technology_availability_filter"))
+        display_order_filter            = _normalize_filter(request.form.get("display_order_filter"))
+        technology_block_type_filter   = _normalize_filter(request.form.get("technology_block_type_filter"))
+        column_filters = _equipment_group_column_filters(request.form, equipment_group_filter_options)
         
         # Получение данных из формы
         equipment_group_ids             = request.form.getlist("equipment_group_ids[]")
         equipment_group_names           = request.form.getlist("equipment_group_names[]")
         equipment_group_delete          = request.form.getlist("equipment_group_delete[]")
-        technology_types                = request.form.getlist("technology_types[]")
+        station_types                = request.form.getlist("station_types[]")
         technology_availabilities        = request.form.getlist("technology_availabilities[]")
+        technology_block_types          = request.form.getlist("technology_block_types[]")
+        tes_types                       = request.form.getlist("tes_types[]")
+        main_fuel_types                 = request.form.getlist("main_fuel_types[]")
         display_orders                  = request.form.getlist("display_orders[]")
+        if not technology_block_types:
+            technology_block_types = [""] * len(equipment_group_ids)
+        if not tes_types:
+            tes_types = [""] * len(equipment_group_ids)
+        if not main_fuel_types:
+            main_fuel_types = [""] * len(equipment_group_ids)
   
         deleted_ids = set()
         # Удаление записей
@@ -126,15 +231,25 @@ def equipment_group_list():
                                         page=page, 
                                         per_page=per_page, 
                                         equipment_group_filter=equipment_group_filter,
-                                        technology_type_filter=technology_type_filter, 
-                                        technology_availability_filter=technology_availability_filter, 
+                                        station_type_filter=station_type_filter,
+                                        technology_availability_filter=technology_availability_filter,
+                                        display_order_filter=display_order_filter,
+                                        technology_block_type_filter=technology_block_type_filter,
                                         sort_by=sort_by, 
-                                        sort_dir=sort_dir))
+                                        sort_dir=sort_dir,
+                                        **_equipment_group_column_filter_url_params(column_filters)))
            
            # Формирование данных для обновления
             equipment_group_data = []
-            for equipment_group_id, display_order, equipment_group_name, technology_type, technology_availability in zip(
-                equipment_group_ids, display_orders, equipment_group_names, technology_types, technology_availabilities
+            for equipment_group_id, display_order, equipment_group_name, station_type, technology_availability, technology_block_type, tes_type, main_fuel_type in zip(
+                equipment_group_ids,
+                display_orders,
+                equipment_group_names,
+                station_types,
+                technology_availabilities,
+                technology_block_types,
+                tes_types,
+                main_fuel_types,
             ):
                 if equipment_group_id and int(equipment_group_id) in deleted_ids:
                     continue
@@ -143,8 +258,11 @@ def equipment_group_list():
                         "equipment_group_id": int(equipment_group_id) if equipment_group_id else None,
                         "display_order": int(display_order) if display_order and str(display_order).strip() else None,
                         "name": equipment_group_name.strip(),
-                        "technology_type_id": int(technology_type) if technology_type else None,
-                        "technology_availability_id": int(technology_availability) if technology_availability else None
+                        "station_type_id": int(station_type) if station_type else None,
+                        "technology_availability_id": int(technology_availability) if technology_availability else None,
+                        "technology_block_type": technology_block_type or None,
+                        "tes_type": tes_type or None,
+                        "main_fuel_type": main_fuel_type or None,
                     })
                 except ValueError as e:
                     raise ValueError(
@@ -152,7 +270,7 @@ def equipment_group_list():
                             f"Ошибка обработки данных: id={equipment_group_id}, "
                             f"Порядок отображения: {display_order}, "
                             f"Наименование: {equipment_group_name}, "
-                            f"Тип технологии: {technology_type}, "
+                            f"Тип станции: {station_type}, "
                             f"Доступность технологии: {technology_availability}. "
                             f"Ошибка: {str(e)}"
                         )
@@ -163,10 +281,13 @@ def equipment_group_list():
                                         page=page, 
                                         per_page=per_page, 
                                         equipment_group_filter=equipment_group_filter,
-                                        technology_type_filter=technology_type_filter, 
-                                        technology_availability_filter=technology_availability_filter, 
+                                        station_type_filter=station_type_filter,
+                                        technology_availability_filter=technology_availability_filter,
+                                        display_order_filter=display_order_filter,
+                                        technology_block_type_filter=technology_block_type_filter,
                                         sort_by=sort_by, 
-                                        sort_dir=sort_dir))
+                                        sort_dir=sort_dir,
+                                        **_equipment_group_column_filter_url_params(column_filters)))
 
             # Проверка на дублирующиеся IDs
             ids = [record["equipment_group_id"] for record in equipment_group_data if record["equipment_group_id"] is not None]
@@ -181,10 +302,13 @@ def equipment_group_list():
                                             page=page,
                                             per_page=per_page,
                                             equipment_group_filter=equipment_group_filter,
-                                            technology_type_filter=technology_type_filter,
+                                            station_type_filter=station_type_filter,
                                             technology_availability_filter=technology_availability_filter,
+                                            display_order_filter=display_order_filter,
+                                            technology_block_type_filter=technology_block_type_filter,
                                             sort_by=sort_by,
-                                            sort_dir=sort_dir))
+                                            sort_dir=sort_dir,
+                                            **_equipment_group_column_filter_url_params(column_filters)))
                 update_equipment_group_all_versions_service(
                     equipment_group_data, user
                 )
@@ -203,38 +327,67 @@ def equipment_group_list():
                                 page=page, 
                                 per_page=per_page, 
                                 equipment_group_filter=equipment_group_filter,
-                                technology_type_filter=technology_type_filter, 
-                                technology_availability_filter=technology_availability_filter, 
+                                station_type_filter=station_type_filter,
+                                technology_availability_filter=technology_availability_filter,
+                                display_order_filter=display_order_filter,
+                                technology_block_type_filter=technology_block_type_filter,
+                                **_equipment_group_column_filter_url_params(column_filters),
                                 sort_by=sort_by, 
                                 sort_dir=sort_dir))
 
     # Получение данных для отображения
     pagination = get_equipment_group_list(
-                                page, 
-                                per_page, 
-                                equipment_group_filter,
-                                technology_type_filter,
-                                technology_availability_filter,
-                                sort_by, 
-                                sort_dir)
+        page,
+        per_page,
+        equipment_group_filter,
+        station_type_filter,
+        technology_availability_filter,
+        sort_by,
+        sort_dir,
+        display_order_filter,
+        technology_block_type_filter,
+        column_filters=column_filters,
+    )
 
 
     # Подготовка данных для формы
-    technology_types = get_technology_type_list_full()
-    form.technology_type.choices = [(t.id, t.name) for t in technology_types]
+    station_types = station_type_query().all()
+    form.station_type.choices = [("", "–"), *((t.id, t.name) for t in station_types)]
+    station_type_ids = {station_type_id for station_type_id, _name in form.station_type.choices if station_type_id}
+    station_type_by_id = {station_type.id: station_type for station_type in station_types}
+    station_type_by_ref_uuid = {
+        station_type.ref_uuid: station_type
+        for station_type in station_types
+        if station_type.ref_uuid
+    }
     technology_availabilities = get_technology_availability_list_full()
     form.technology_availability.choices = [(t.id, t.name) for t in technology_availabilities]
+    technology_block_type_choices = [
+        ("", "–"), *((value, value) for value in TECHNOLOGY_BLOCK_TYPES)
+    ]
+    tes_type_choices = [("", "–"), *((value, value) for value in POWER_PLANT_TYPES)]
+    main_fuel_type_choices = [("", "–"), *((value, value) for value in MAIN_FUEL_TYPES)]
 
     return render_template(
         "refdata/refdata_for_stations/technologies/equipment_group/equipment_group.html",
         form=form,
         equipment_group_list=pagination.items,
         pagination=pagination,
-        technology_types=form.technology_type.choices,
+        station_types=form.station_type.choices,
+        station_type_ids=station_type_ids,
+        station_type_by_id=station_type_by_id,
+        station_type_by_ref_uuid=station_type_by_ref_uuid,
         technology_availabilities=form.technology_availability.choices,
+        technology_block_type_choices=technology_block_type_choices,
+        tes_type_choices=tes_type_choices,
+        main_fuel_type_choices=main_fuel_type_choices,
         equipment_group_filter=equipment_group_filter,
-        technology_type_filter=technology_type_filter,
+        station_type_filter=station_type_filter,
         technology_availability_filter=technology_availability_filter,
+        display_order_filter=display_order_filter,
+        technology_block_type_filter=technology_block_type_filter,
+        equipment_group_filter_options=equipment_group_filter_options,
+        equipment_group_column_filters=column_filters,
         sort_by=sort_by,
         sort_dir=sort_dir,
         per_page=per_page
@@ -256,27 +409,37 @@ def add_equipment_group():
     form = AddEquipmentGroupTypeForm()
 
     # Сохранение текущих фильтров и параметров отображения
-    page                = request.args.get("page", 1, type=int)
-    per_page            = request.args.get("per_page", 25, type=int)
-    sort_by             = request.args.get("sort_by", "display_order")
-    sort_dir            = request.args.get("sort_dir", "asc")
-    equipment_group_filter    = request.args.get("equipment_group_filter", "").strip()
-    technology_type_filter    = request.args.get("technology_type_filter", "").strip()
-    technology_availability_filter    = request.args.get("technology_availability_filter", "").strip()
+    equipment_group_filter_options = get_equipment_group_filter_options()
+    column_filters = _equipment_group_column_filters(request.values, equipment_group_filter_options)
+    page                = request.values.get("page", 1, type=int)
+    per_page            = request.values.get("per_page", 25, type=int)
+    sort_by             = request.values.get("sort_by", "display_order")
+    sort_dir            = request.values.get("sort_dir", "asc")
+    equipment_group_filter = _normalize_filter(request.values.get("equipment_group_filter")) or ""
+    station_type_filter = _normalize_filter(request.values.get("station_type_filter")) or ""
+    technology_availability_filter = _normalize_filter(request.values.get("technology_availability_filter")) or ""
+    display_order_filter = _normalize_filter(request.values.get("display_order_filter"))
+    technology_block_type_filter = _normalize_filter(request.values.get("technology_block_type_filter"))
 
     # Подготовка данных для формы
-    technology_types = get_technology_type_list_full()
-    form.technology_type.choices = [(t.id, t.name) for t in technology_types]
+    station_types = station_type_query().all()
+    form.station_type.choices = [("", "–"), *((t.id, t.name) for t in station_types)]
     technology_availabilities = get_technology_availability_list_full()
     form.technology_availability.choices = [(t.id, t.name) for t in technology_availabilities]
+    form.technology_block_type.choices = [
+        ("", "–"), *((value, value) for value in TECHNOLOGY_BLOCK_TYPES)
+    ]
 
     # Обработка формы
     if request.method == "POST" and form.validate_on_submit():
         try:
             payload = [{
                 "name": (form.name.data or "").strip(),
-                "technology_type_id": form.technology_type.data,
+                "station_type_id": form.station_type.data,
                 "technology_availability_id": form.technology_availability.data,
+                "technology_block_type": form.technology_block_type.data,
+                "tes_type": request.form.get("tes_type") or None,
+                "main_fuel_type": request.form.get("main_fuel_type") or None,
             }]
 
             if request.values.get("all_versions") == "1":
@@ -285,10 +448,13 @@ def add_equipment_group():
                                             page=page,
                                             per_page=per_page,
                                             equipment_group_filter=equipment_group_filter,
-                                            technology_type_filter=technology_type_filter,
+                                            station_type_filter=station_type_filter,
                                             technology_availability_filter=technology_availability_filter,
+                                            display_order_filter=display_order_filter,
+                                            technology_block_type_filter=technology_block_type_filter,
                                             sort_by=sort_by,
-                                            sort_dir=sort_dir))
+                                            sort_dir=sort_dir,
+                                            **_equipment_group_column_filter_url_params(column_filters)))
                 add_equipment_group_all_versions_service(payload, user)
                 flash("Новая запись добавлена во всех версиях БД (общий ref_uuid).", "success")
             else:
@@ -297,9 +463,13 @@ def add_equipment_group():
 
             # Перенаправление на список с сохранением параметров и переходом к новой записи
             total_records = equipment_group_query(
-                                equipment_group_filter,
-                                technology_type_filter,
-                                technology_availability_filter).count()
+                equipment_group_filter=equipment_group_filter,
+                station_type_filter=station_type_filter,
+                technology_availability_filter=technology_availability_filter,
+                display_order_filter=display_order_filter,
+                technology_block_type_filter=technology_block_type_filter,
+                column_filters=column_filters,
+            ).count()
             last_page = (total_records + per_page - 1) // per_page
             
             # Корректировка текущей страницы, если она больше последней
@@ -312,8 +482,11 @@ def add_equipment_group():
                 sort_by=sort_by,
                 sort_dir=sort_dir,
                 equipment_group_filter=equipment_group_filter,
-                technology_type_filter=technology_type_filter,
+                station_type_filter=station_type_filter,
                 technology_availability_filter=technology_availability_filter,
+                display_order_filter=display_order_filter,
+                technology_block_type_filter=technology_block_type_filter,
+                **_equipment_group_column_filter_url_params(column_filters),
             ))
 
         except ValueError as e:
@@ -332,9 +505,14 @@ def add_equipment_group():
         sort_by=sort_by,
         sort_dir=sort_dir,
         form=form,
+        tes_type_choices=[("", "–"), *((value, value) for value in POWER_PLANT_TYPES)],
+        main_fuel_type_choices=[("", "–"), *((value, value) for value in MAIN_FUEL_TYPES)],
         equipment_group_filter=equipment_group_filter,
-        technology_type_filter=technology_type_filter,
+        station_type_filter=station_type_filter,
         technology_availability_filter=technology_availability_filter,
+        display_order_filter=display_order_filter,
+        technology_block_type_filter=technology_block_type_filter,
+        equipment_group_column_filters=column_filters,
     )
 
 
@@ -348,8 +526,12 @@ def export_equipment_group():
     sort_by             = request.args.get("sort_by", "display_order")
     sort_dir            = request.args.get("sort_dir", "asc")
     equipment_group_filter    = request.args.get("equipment_group_filter")
-    technology_type_filter    = request.args.get("technology_type_filter")
+    station_type_filter    = request.args.get("station_type_filter")
     technology_availability_filter    = request.args.get("technology_availability_filter")
+    display_order_filter              = _normalize_filter(request.args.get("display_order_filter"))
+    technology_block_type_filter     = _normalize_filter(request.args.get("technology_block_type_filter"))
+    equipment_group_filter_options = get_equipment_group_filter_options()
+    column_filters = _equipment_group_column_filters(request.args, equipment_group_filter_options)
 
     try:
         # Получение данных для экспорта
@@ -358,8 +540,11 @@ def export_equipment_group():
                         sort_by=sort_by,
                         sort_dir=sort_dir,
                         equipment_group_filter=equipment_group_filter,
-                        technology_type_filter=technology_type_filter,
+                        station_type_filter=station_type_filter,
                         technology_availability_filter=technology_availability_filter,
+                        display_order_filter=display_order_filter,
+                        technology_block_type_filter=technology_block_type_filter,
+                        column_filters=column_filters,
         )
 
         # Проверка наличия данных
@@ -367,10 +552,13 @@ def export_equipment_group():
             flash("Нет данных для экспорта.", "warning")
             return redirect(url_for("refdata_bp.equipment_group_list",
                                     equipment_group_filter=equipment_group_filter,
-                                    technology_type_filter=technology_type_filter,
+                                    station_type_filter=station_type_filter,
                                     technology_availability_filter=technology_availability_filter,
+                                    display_order_filter=display_order_filter,
+                                    technology_block_type_filter=technology_block_type_filter,
                                     sort_by=sort_by,
-                                    sort_dir=sort_dir))
+                                    sort_dir=sort_dir,
+                                    **_equipment_group_column_filter_url_params(column_filters)))
         
         # Формирование имени файла
         filename = f"equipment_group_data_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"

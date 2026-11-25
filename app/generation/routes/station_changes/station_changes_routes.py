@@ -1,3 +1,5 @@
+from datetime import date
+
 from config import Config
 from . import station_changes_bp
 from flask import current_app
@@ -11,10 +13,12 @@ from app.generation.services.station_services.filters_services import (
     extract_filters_from_form,
 )
 from app.generation.services.station_changes_services.station_changes_services import (
-    get_station_changes_list_data, 
-    get_station_list_template_context
+    get_station_changes_list_data,
+    get_station_list_template_context,
+    _station_changes_current_year,
 )
 from app.generation.forms.station_changes.station_changes_forms import StationPowerChangeFilterForm
+from app.generation.forms.machine_forms import MACHINE_RELABING_OUTCOME_CHOICES
 from app.generation.services.station_changes_services.export_station_changes_services import (
     export_station_changes_to_excel,
     export_station_changes_pril_b_to_excel,
@@ -62,18 +66,18 @@ def station_changes_list():
 
     filters = extract_filters_from_args(request.args)
     page = filters.pop("page", 1)
-    start_year = filters.pop("start_year", None)
-    end_year = filters.pop("end_year", None)
-    if start_year is None:
-        start_year = get_filter_start_year()
-    if end_year is None:
-        end_year = get_filter_end_year()
-    # D: колонки изменений мощности – с 2022 г. (2021 не показываем)
-    try:
-        start_year = max(int(start_year), 2022)
-    except (TypeError, ValueError):
-        start_year = max(int(get_filter_start_year() or 2022), 2022)
-
+    start_year = request.args.get("start_year")
+    end_year = request.args.get("end_year")
+    filters.pop("start_year", None)
+    filters.pop("end_year", None)
+    changes_mode = (request.args.get("changes_mode") or "plan").strip().lower()
+    if changes_mode not in ("fact", "plan"):
+        changes_mode = "plan"
+    current_year = _station_changes_current_year() or date.today().year
+    end_year = _resolve_station_changes_end_year(end_year, changes_mode, current_year)
+    start_year = _resolve_station_changes_start_year(
+        start_year, changes_mode, get_filter_start_year(), current_year
+    )
     try:
         rounding_digits = int(request.args.get('rounding_digits'))
     except (ValueError, TypeError):
@@ -85,9 +89,6 @@ def station_changes_list():
     # Управление отображением агрегированных сумм (по умолчанию скрыты)
     show_totals = request.args.get("show_totals", "0") == "1"
     # Режим: фактические / планируемые изменения (по умолчанию plan)
-    changes_mode = (request.args.get("changes_mode") or "plan").strip().lower()
-    if changes_mode not in ("fact", "plan"):
-        changes_mode = "plan"
     filters["changes_mode"] = changes_mode
 
     data = get_station_changes_list_data(
@@ -170,6 +171,7 @@ def station_changes_list():
     # Прокидываем флаг отображения итогов в шаблон
     context["show_totals"] = show_totals
     context["changes_mode"] = changes_mode
+    context["relabing_outcome_choices"] = MACHINE_RELABING_OUTCOME_CHOICES
     # Прокидываем версию БД в шаблон для фиксации выгрузок на версии, отображенной на странице
     context["database_version_id"] = current_db_version_id
 
@@ -188,11 +190,42 @@ def _resolve_changes_mode_from_request() -> str:
     return changes_mode
 
 
-def _clamp_export_start_year(start_year) -> int:
+def _resolve_start_year(start_year, default_start_year=None) -> int:
     try:
-        return max(int(start_year), 2022)
+        return int(start_year)
     except (TypeError, ValueError):
-        return max(int(get_filter_start_year() or 2022), 2022)
+        if default_start_year is not None:
+            return int(default_start_year)
+        return int(get_filter_start_year())
+
+
+def _resolve_station_changes_end_year(end_year, changes_mode, current_year=None) -> int:
+    mode = str(changes_mode or "plan").strip().lower()
+    try:
+        return int(end_year)
+    except (TypeError, ValueError):
+        current_year = int(current_year or _station_changes_current_year() or date.today().year)
+        if mode == "fact":
+            return current_year
+        return current_year + 6
+
+
+def _resolve_station_changes_start_year(
+    start_year, changes_mode, default_start_year=None, current_year=None
+) -> int:
+    mode = str(changes_mode or "plan").strip().lower()
+    if start_year is None or mode == "plan":
+        current_year = int(current_year or _station_changes_current_year() or date.today().year)
+
+    if start_year is None:
+        if mode == "fact" and current_year is not None:
+            start_year = int(current_year) - 5
+        else:
+            start_year = current_year if current_year is not None else default_start_year
+    resolved_start_year = _resolve_start_year(start_year, default_start_year)
+    if mode == "plan":
+        resolved_start_year = max(resolved_start_year, int(current_year))
+    return resolved_start_year
 
 
 @station_changes_bp.route('/report_sipr_pril_2/export', methods=['GET'])
@@ -229,7 +262,7 @@ def station_changes_list_export():
     if rounding_digits is None:
         rounding_digits = 1
 
-    start_year = _clamp_export_start_year(request.args.get('start_year', get_filter_start_year()))
+    start_year = _resolve_start_year(request.args.get('start_year'), get_filter_start_year())
     end_year = int(request.args.get('end_year', get_filter_end_year()))
     # Для экспорта «Приложение Б» итоги/агрегации должны выводиться независимо от переключателей на странице
     show_totals = True
@@ -318,7 +351,7 @@ def station_changes_list_export_appendix_b():
     if rounding_digits is None:
         rounding_digits = 1
 
-    start_year = _clamp_export_start_year(request.args.get('start_year', get_filter_start_year()))
+    start_year = _resolve_start_year(request.args.get('start_year'), get_filter_start_year())
     end_year = int(request.args.get('end_year', get_filter_end_year()))
     show_totals = request.args.get("show_totals", "0") == "1"
 
@@ -408,7 +441,7 @@ def station_changes_list_export_pril_2_russia():
     if rounding_digits is None:
         rounding_digits = 1
 
-    start_year = _clamp_export_start_year(request.args.get('start_year', get_filter_start_year()))
+    start_year = _resolve_start_year(request.args.get('start_year'), get_filter_start_year())
     end_year = int(request.args.get('end_year', get_filter_end_year()))
     # Форма «Приложение 2» всегда с итогами, как утвержденный файл.
     show_totals = True

@@ -1,3 +1,10 @@
+.rs-territory-inputs-page[data-sheet="equipment"] .rs-year-controls {
+    position: sticky;
+    top: var(--app-topbar-height, 0px);
+    z-index: 5;
+    background: var(--bs-body-bg, #fff);
+}
+
 .territory-table-scroll { max-height: 72vh; overflow: auto; }
 .territory-table { width: max-content; min-width: 100%; border-collapse: separate; border-spacing: 0; }
 .territory-table th, .territory-table td { min-width: 115px; vertical-align: middle; }
@@ -10,6 +17,29 @@
 .territory-section > * { --bs-table-bg: var(--bs-info-bg-subtle, #cff4fc); --bs-table-striped-bg: var(--bs-info-bg-subtle, #cff4fc); background: var(--bs-info-bg-subtle, #cff4fc) !important; font-weight: bold !important; }
 .territory-section.territory-subsection > * { --bs-table-bg: #eff7ff; --bs-table-striped-bg: #eff7ff; background: #eff7ff !important; }
 .territory-value, .territory-note { width: 120px; border: 1px solid transparent; padding: 4px; background: transparent; color: inherit; }
+.rs-data-page .rs-data-table .territory-price-value {
+    border: 1px solid #adb5bd;
+    border-radius: var(--bs-border-radius, .375rem);
+    background-color: #fff;
+    background-clip: padding-box;
+}
+.rs-data-page .rs-data-table .territory-price-value:focus {
+    border-color: var(--bs-primary, #0d6efd);
+    outline: 2px solid var(--bs-primary, #0d6efd);
+    outline-offset: -2px;
+}
+.rs-data-page .rs-data-table .territory-price-value.is-save-success {
+    border-color: var(--bs-success, #198754);
+    background-color: #d1e7dd;
+    outline: 2px solid var(--bs-success, #198754);
+    outline-offset: -2px;
+}
+.rs-data-page .rs-data-table .territory-price-value.is-save-error {
+    border-color: var(--bs-danger, #dc3545);
+    background-color: #f8d7da;
+    outline: 2px solid var(--bs-danger, #dc3545);
+    outline-offset: -2px;
+}
 .territory-table td[data-raw-value], .territory-value { text-align: center; }
 .territory-note { width: 250px; }
 .territory-transfer-total { font-weight: bold; }

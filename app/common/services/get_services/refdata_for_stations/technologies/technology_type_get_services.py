@@ -1,6 +1,5 @@
 """Сервисный get-модуль для TechnologyType."""
 
-from functools import lru_cache
 from typing import Union, List
 
 # Модели
@@ -10,7 +9,6 @@ from app.refdata.models.refdata_for_stations.technologies.technology_type_model 
 from app.common.services.database_version_services import get_current_version
 
 
-@lru_cache(maxsize=1)
 def get_technology_type_list_full():
     """Получает полный список типов технологий."""
     current_version = get_current_version()
@@ -31,7 +29,6 @@ def get_technology_type_list_full():
     )
 
 
-@lru_cache(maxsize=1)
 def get_technology_type_list():
     """Получает список типов технологий (кроме "не указано")."""
     current_version = get_current_version()

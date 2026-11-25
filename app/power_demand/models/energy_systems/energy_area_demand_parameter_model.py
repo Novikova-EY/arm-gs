@@ -54,6 +54,10 @@ class EnergyAreaDemandParameter(db.Model, AuditMixin):
     # Совмещенный максимум на РЭС, МВт
     combined_on_es = db.Column(Numeric(25, 3), nullable=True)
 
+    coeff_k_combined_on_oes = db.Column(Numeric(25, 6), nullable=True)
+    coeff_k_combined_on_ees = db.Column(Numeric(25, 6), nullable=True)
+    coeff_k_combined_on_es = db.Column(Numeric(25, 6), nullable=True)
+
     # Примечание
     note = db.Column(db.Text, nullable=True)
 

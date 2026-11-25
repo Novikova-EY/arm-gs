@@ -1,8 +1,9 @@
 {% for machine in station.machines %}
-  {% set first_power = machine.powers_by_year[0] %}
+  {% set _power_rows = machine.powers_by_year_display if machine.powers_by_year_display is defined else machine.powers_by_year %}
+  {% set first_power = _power_rows[0] %}
   {% set ns_event = namespace(seen=[]) %}
   {% set archived_row_class = ' machine-archived' if machine.is_archived else '' %}
-  {% for power_row in machine.powers_by_year %}
+  {% for power_row in _power_rows %}
     <tr class="text-center align-middle{{ archived_row_class }}" style="vertical-align: middle;">
 
       {# Субъект РФ – только один раз для первой строки агрегата #}
@@ -83,9 +84,10 @@
 
       {# Остальные агрегатные поля – один раз на агрегат #}
       {% if power_row == first_power %}
-        <td rowspan="{{ machine.total_rows }}">{{ machine.date_exploitation or '–' }}</td>
-        <td rowspan="{{ machine.total_rows }}">{{ machine.date_decompressing_expected or '–' }}</td>
-        <td rowspan="{{ machine.total_rows }}">{{ machine.modernization_display or '–' }}</td>
+        {% set _changes_column_years = machine.changes_column_years or {} %}
+        <td rowspan="{{ machine.total_rows }}">{{ _changes_column_years.get('commission', []) | join(', ') or '–' }}</td>
+        <td rowspan="{{ machine.total_rows }}">{{ _changes_column_years.get('decommission', []) | join(', ') or '–' }}</td>
+        <td rowspan="{{ machine.total_rows }}">{{ _changes_column_years.get('modernization', []) | join(', ') or '–' }}</td>
         <td rowspan="{{ machine.total_rows }}">{{ machine.machine_station.station_type.name if machine.machine_station and machine.machine_station.station_type else '–' }}</td>
         <td rowspan="{{ machine.total_rows }}">{{ machine.tes_types or '–' }}</td>
       {% endif %}
@@ -113,30 +115,40 @@
 
       {# Событие #}
       <td>{{ event_types_dict.get(power_row.event, '–') }}</td>
+      {% set _event_type_rowspan = power_row.event_type_rowspan if power_row.event_type_rowspan is defined else (_power_rows|length if loop.first else 0) %}
+      {% if _event_type_rowspan %}
+        <td rowspan="{{ _event_type_rowspan }}" class="col-sc-event-type">
+          {{ (power_row.event_type_value if power_row.event_type_value is defined else machine.relabing_outcome) or '–' }}
+        </td>
+      {% endif %}
 
       {# Мощности по годам #}
-      {% for year in range(start_year, end_year + 1) %}
+      {% set _values_by_year = power_row.values_by_year if power_row.values_by_year is defined else {} %}
+      {% set _buckets_by_year = power_row.current_year_bucket_by_year if power_row.current_year_bucket_by_year is defined else {} %}
+      {% for year in display_years %}
+        {% set _year_value = _values_by_year.get(year) if power_row.values_by_year is defined else (power_row.p_ust if power_row.year == year else none) %}
+        {% set _year_bucket = _buckets_by_year.get(year, power_row.current_year_bucket|default('')) %}
         {% if current_year_split is not none and year == current_year_split %}
           <td class="power-column">
-            {% if power_row.year == year and power_row.current_year_bucket == 'fact' %}
-              {{ power_row.p_ust | format_decimal }}
+            {% if _year_value is not none and _year_bucket == 'fact' %}
+              {{ _year_value | format_decimal }}
             {% endif %}
           </td>
           <td class="power-column">
-            {% if power_row.year == year and power_row.current_year_bucket != 'fact' %}
-              {{ power_row.p_ust | format_decimal }}
+            {% if _year_value is not none and _year_bucket != 'fact' %}
+              {{ _year_value | format_decimal }}
             {% endif %}
           </td>
         {% else %}
           <td class="power-column">
-            {% if power_row.year == year %}
-              {{ power_row.p_ust | format_decimal }}
+            {% if _year_value is not none %}
+              {{ _year_value | format_decimal }}
             {% endif %}
           </td>
         {% endif %}
       {% endfor %}
 
-      {# Итого за отображаемый период (только годы с year_feature = "план") – по каждому мероприятию, без объединения ячеек #}
+      {# Итого за выбранный период по каждому мероприятию, без объединения ячеек #}
       <td class="power-column fw-bold">
         {% if power_row.event not in ns_event.seen %}
           {% set ns_event.seen = ns_event.seen + [power_row.event] %}

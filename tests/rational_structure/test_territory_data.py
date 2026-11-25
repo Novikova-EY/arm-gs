@@ -10,6 +10,7 @@ from werkzeug.datastructures import MultiDict
 from test_technical_characteristics import database, http_client
 from app.extensions import db
 from app.rational_structure.models import TerritoryInput, TerritoryDiscountRate
+from app.rational_structure.services.territory_data_export_services import export_territory_inputs
 from app.rational_structure.services.territory_input_services import (
     build_territory_input_context, save_territory_inputs,
 )
@@ -60,6 +61,13 @@ def test_template_has_all_years_and_resource_groups(territory_database):
     equipment_keys = {row["key"] for row in equipment["rows"]}
     assert year_keys.isdisjoint(equipment_keys)
     assert year_keys | equipment_keys == {row["key"] for row in context["all_rows"]}
+    exported = load_workbook(export_territory_inputs(equipment), data_only=True)
+    try:
+        exported_labels = {row[1] for row in exported.active.iter_rows(min_row=3, values_only=True)}
+        assert "Средняя цена газа" not in exported_labels
+        assert "Средняя цена угля" not in exported_labels
+    finally:
+        exported.close()
     assert {str(index) for index in range(29, 70)} <= equipment_keys
     assert {str(index) for index in range(117, 240)} <= equipment_keys
     assert all(row["section"] for row in context["all_rows"] if not row["unit"])
@@ -203,8 +211,8 @@ def territory_client(territory_database, http_client, monkeypatch):
     })
     monkeypatch.setattr(routes, "render_template", render_template)
     monkeypatch.setattr(routes, "log_to_db", lambda *args, **kwargs: None)
-    from app.rational_structure.routes import territory_cell_routes
-    monkeypatch.setattr(territory_cell_routes, "log_to_db", lambda *args, **kwargs: None)
+    from app.rational_structure.services import territory_change_logging
+    monkeypatch.setattr(territory_change_logging, "log_to_db", lambda *args, **kwargs: None)
     return http_client
 
 
@@ -280,8 +288,8 @@ def test_equipment_tab_renders_saves_and_exports_only_point_18(territory_client)
         assert [row[3] for row in exported if row[1] == 'ГЭС до 50 МВт'] == [None, 600, None, None]
         numbers = [row[0] for row in book.active.iter_rows(min_row=3, values_only=True) if row[0]]
         assert numbers == ["18"] * 4
-        assert book.active.max_row == 46 + 4 * 2 * 2
-        assert sum(row[1] == 'Без группы оборудования' for row in exported) == 4 * 2 * 2
+        assert book.active.max_row == 46
+        assert not any(row[1] == 'Без группы оборудования' for row in exported)
     finally:
         book.close()
     response = client.get("/rational_structure/territory_inputs/export?energy_zone_id=1")
@@ -320,6 +328,110 @@ def test_inline_save_updates_only_target_cell_and_preserves_other_tabs(territory
     assert client.patch(endpoint, json=payload, headers=headers).status_code == 200
     assert build_territory_input_context(1, 1)['rows'][6]['cells'][0] == ''
     assert build_territory_input_context(1, 1)['rows'][6]['note'] == 'Комментарий'
+
+
+def test_inline_save_logs_cell_label_location_and_actual_value_change(territory_client, monkeypatch):
+    from app.rational_structure.services import territory_change_logging
+
+    client, _ = territory_client
+    client.application.config["WTF_CSRF_ENABLED"] = False
+    recorded = []
+    monkeypatch.setattr(
+        territory_change_logging,
+        "log_to_db",
+        lambda *args, **kwargs: recorded.append((args, kwargs)),
+    )
+    context = build_territory_input_context(1, 1)
+    response = client.patch("/rational_structure/territory_inputs/cell", json=dict(
+        database_version_id=1, energy_zone_id=1, sheet="years", row_key="6",
+        year=2025, field="value", value="321"))
+
+    assert response.status_code == 200
+    assert len(recorded) == 1
+    args, kwargs = recorded[0]
+    assert args[1] == "Изменена ячейка исходных данных по территориям"
+    assert kwargs["entity_type"] == "rational_structure"
+    details = args[2]
+    assert f"энергозона 1: {context['selected_zone'].name}" in details
+    assert f"вкладка {context['input_sheets']['years']}" in details
+    assert f"показатель {context['rows'][6]['label']}" in details
+    assert "строка 6); поле Значение; год 2025" in details
+    assert details.endswith(":  -> 321")
+
+    repeated = client.patch("/rational_structure/territory_inputs/cell", json=dict(
+        database_version_id=1, energy_zone_id=1, sheet="years", row_key="6",
+        year=2025, field="value", value="321"))
+    assert repeated.status_code == 200
+    assert len(recorded) == 1
+
+
+def test_bulk_save_logs_every_changed_cell_and_note(territory_client, monkeypatch):
+    from app.rational_structure.services import territory_change_logging
+
+    client, _ = territory_client
+    client.application.config["WTF_CSRF_ENABLED"] = False
+    recorded = []
+    monkeypatch.setattr(
+        territory_change_logging,
+        "log_to_db",
+        lambda *args, **kwargs: recorded.append((args, kwargs)),
+    )
+    context = build_territory_input_context(1, 1)
+    form = posted_table(context)
+    form["value_6_2025"] = "321"
+    form["value_6_2026"] = "322"
+    form["note_6"] = "Проверка журнала"
+
+    response = client.post("/rational_structure/territory_inputs?energy_zone_id=1", data=form)
+
+    assert response.status_code == 302
+    assert len(recorded) == 3
+    details = [call[0][2] for call in recorded]
+    assert any("поле Значение; год 2025" in item and item.endswith(":  -> 321") for item in details)
+    assert any("поле Значение; год 2026" in item and item.endswith(":  -> 322") for item in details)
+    assert any("поле Примечание:  -> Проверка журнала" in item for item in details)
+
+
+def test_gas_and_coal_prices_are_editable_and_saved_only_on_years_tab(territory_client, monkeypatch):
+    client, user = territory_client
+    user.has_admin = False
+    from app.rational_structure.services import territory_input_page_services
+    monkeypatch.setattr(territory_input_page_services, 'populate_territory_equipment_rows', lambda context: None)
+    client.application.config['WTF_CSRF_ENABLED'] = False
+    endpoint = '/rational_structure/territory_inputs/cell'
+
+    html = client.get('/rational_structure/territory_inputs?energy_zone_id=1&sheet=years').get_data(as_text=True)
+    assert 'name="value_10_2026"' not in html
+    for row_key in ('11', '12'):
+        assert f'name="value_{row_key}_2026"' in html
+        assert 'territory-price-value' in html
+        assert 'data-price-row-input' in html
+        response = client.patch(endpoint, json=dict(
+            database_version_id=1, energy_zone_id=1, sheet='years',
+            row_key=row_key, year=2026, field='value', value=f'{row_key},5'))
+        assert response.status_code == 200
+        assert response.json['value'] == f'{row_key}.5'
+
+    equipment_html = client.get(
+        '/rational_structure/territory_inputs?energy_zone_id=1&sheet=equipment').get_data(as_text=True)
+    assert 'Средняя цена газа' not in equipment_html
+    assert 'Средняя цена угля' not in equipment_html
+    for row_key in ('11', '12'):
+        assert f'name="value_{row_key}_2026"' not in equipment_html
+        assert client.patch(endpoint, json=dict(
+            database_version_id=1, energy_zone_id=1, sheet='equipment',
+            row_key=row_key, year=2026, field='value', value='1')).status_code == 403
+
+    assert client.patch(endpoint, json=dict(
+        database_version_id=1, energy_zone_id=1, sheet='years', row_key='10',
+        year=2026, field='value', value='99')).status_code == 403
+
+    years_context = build_territory_input_context(1, 1, sheet='years')
+    for row_key in ('11', '12'):
+        row = next(row for row in years_context['rows'] if row['key'] == row_key)
+        assert row['cells'][1] == f'{row_key}.5'
+    equipment_context = build_territory_input_context(1, 1, sheet='equipment')
+    assert not any(row['key'] in ('11', '12') for row in equipment_context['rows'])
 
 
 def test_inline_save_rejects_wrong_version_fields_and_invalid_numbers(territory_client):

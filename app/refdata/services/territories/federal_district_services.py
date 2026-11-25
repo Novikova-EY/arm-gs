@@ -1,6 +1,7 @@
 """Сервисный модуль: Федеральные округа."""
 
 from app.extensions import db
+from app.refdata.services.column_filters import filter_refdata_query, paginate_refdata
 from sqlalchemy import or_, case, cast, Integer
 from sqlalchemy.orm import joinedload, selectinload
 from sqlalchemy.exc import IntegrityError
@@ -30,6 +31,9 @@ from app.logs.services.field_names_ru import format_field_change, get_field_name
 
 # Фильтрация по версиям
 from app.common.services.database_version_filter import apply_version_filter, set_db_version_on_create
+
+
+COLUMN_FILTER_FIELDS = ("display_order", "name", "name_full", "name_abr")
 
 
 def federal_district_query(
@@ -168,7 +172,10 @@ def get_federal_district_list(
     )
 
     # Пагинация
-    return query.paginate(page=page, per_page=per_page, error_out=False)
+    return paginate_refdata(
+        query, COLUMN_FILTER_FIELDS,
+        page=page, per_page=per_page,
+    )
 
 
 @no_autoflush
@@ -558,6 +565,7 @@ def export_federal_district_service(
         sort_dir=sort_dir,
     )
 
+    query = filter_refdata_query(query, COLUMN_FILTER_FIELDS)
     items = query.all()
 
     # Подготовка данных для Excel

@@ -9,7 +9,10 @@ from typing import Any
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font
 
-from app.common.services.help_services import format_decimal_trim_for_display
+from app.common.services.excel_numeric_cell import (
+    excel_number_format,
+    excel_numeric_cell_value,
+)
 
 
 def build_ved_consumption_excel_stream(context: dict[str, Any]) -> BytesIO:
@@ -18,7 +21,7 @@ def build_ved_consumption_excel_stream(context: dict[str, Any]) -> BytesIO:
     ws.title = "Потребление по ВЭД"
 
     years: list[int] = context.get("display_years") or []
-    rd = int(context.get("rounding_digits") or 1)
+    rd = int(context.get("rounding_digits", 1))
     yf = context.get("year_features") or {}
 
     def year_header_cell(y: int) -> str:
@@ -45,8 +48,10 @@ def build_ved_consumption_excel_stream(context: dict[str, Any]) -> BytesIO:
             for col_idx, year in enumerate(years, start=2):
                 val = cells.get(year)
                 if val is not None:
-                    disp = format_decimal_trim_for_display(val, digits=rd)
-                    ws.cell(row=row_idx, column=col_idx, value=disp)
+                    cell_value, is_numeric = excel_numeric_cell_value(val)
+                    cell = ws.cell(row=row_idx, column=col_idx, value=cell_value)
+                    if is_numeric:
+                        cell.number_format = excel_number_format(rd)
             row_idx += 1
 
     buf = BytesIO()

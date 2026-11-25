@@ -51,6 +51,17 @@ def test_save_cell_rejects_non_numeric_value_before_writing(
             "cell_value[]": "12,5",
         },
         {
+            "territory_kind[]": "fd",
+            "territory_id[]": "88",
+            "cell_ved_id[]": "1",
+            "row_kind[]": "graph_point",
+            "cell_year[]": "2023",
+            "cell_value[]": "",
+            "cell_orig_value[]": "0,15",
+            "cell_gp_had_display[]": "1",
+            "cell_exclude[]": "0",
+        },
+        {
             "coef_territory_kind[]": "rf",
             "coef_territory_id[]": "",
             "coef_ved_id[]": "",
@@ -127,3 +138,6 @@ def test_electrical_intensity_templates_enable_cell_feedback_and_live_save(app):
     assert ".is-save-success" in page
     assert ".is-save-error" in page
     assert 'data-live-save="electrical-intensity"' in formulas
+    assert 'data-ei-territory-kind="{{ block.territory_kind }}"' in page
+    assert '<input type="hidden" name="territory_kind[]"' not in page
+    assert '<input type="hidden" name="cell_year[]"' not in page

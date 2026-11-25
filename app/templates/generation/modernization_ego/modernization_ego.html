@@ -1,0 +1,229 @@
+{% extends 'base.html' %}
+
+{% block title %}Модернизация ЕГО{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/generation/modernization_ego.css') }}?v=27">
+{% endblock %}
+
+{% macro modernization_header(item) -%}
+    {% if item.is_total %}
+    <span class="modernization-ego-total-heading"><strong>Итого</strong><br>{{ item.period_label }}</span>
+    {% elif item.is_year and item.year_group in ('СиПР', 'Генеральная схема') %}
+    <span class="modernization-ego-year-label">{{ item.year_group }}<br>{{ item.year_text }}</span>
+    {% else %}
+    <span>{{ item.label }}</span>
+    {% endif %}
+{%- endmacro %}
+
+{% macro modernization_total_class(item) -%}
+    {% if item.is_total %}modernization-ego-total-column{% if item.is_final_total %} modernization-ego-total-column-final{% endif %}{% endif %}
+{%- endmacro %}
+
+{% macro modernization_period_attributes(item) -%}
+    {% if item.is_total and item.period_group %}data-modernization-period-column="{{ item.period_group }}"{% if item.period_group == 'medium' %} data-modernization-medium-total{% elif item.is_final_total %} data-modernization-final-total{% endif %}{% if (item.period_group == 'long' and (not period_visibility.long or (item.is_final_total and not period_visibility.medium))) or (item.period_group == 'medium' and not period_visibility.medium) %} hidden{% endif %}{% endif %}
+{%- endmacro %}
+
+{% macro modernization_regional_summary_row(row, label, level='') -%}
+{% set summary_level = level or row.level|default('region') %}
+{% set summary_colors = {'region': 'table-secondary', 'regional-system': 'table-info', 'union': 'table-primary', 'type': 'table-light', 'russia': 'table-danger'} %}
+<tr class="{{ summary_colors.get(summary_level, 'table-info') }} fw-bold modernization-ego-regional-summary-row modernization-ego-summary-level-{{ summary_level }}" data-modernization-summary-row{% if not show_totals %} hidden{% endif %}>
+    <td class="modernization-ego-summary-label text-start" colspan="{{ 7 if show_regions else 9 }}" data-modernization-summary-label>{{ label }}</td>
+    {% for item in filter_columns[7:] %}
+    <td class="text-center {% if item.is_year %}modernization-ego-year-column{% elif item.is_total %}{{ modernization_total_class(item) }}{% endif %}" data-modernization-summary-column="{{ item.index }}"{% if item.index in (7, 8) %} data-modernization-summary-spacer{% if not show_regions %} hidden{% endif %}{% endif %}{% if item.is_total %} {{ modernization_period_attributes(item) }}{% elif item.is_year and item.year_group in ('СиПР', 'Генеральная схема') %} data-modernization-period-column="{{ 'medium' if item.year_group == 'СиПР' else 'long' }}"{% if item.year_group == 'Генеральная схема' %} hidden{% endif %}{% endif %}{% if item.index in (10, 11, 12, 13) %} data-modernization-display-column="pgu"{% if not show_pgu %} hidden{% endif %}{% endif %}>
+        {% if item.index >= 9 and item.index < 15 %}
+        {{ row['values'][item.index - 9] }}
+        {% elif item.is_year %}
+        {{ row['values'][6 + item.index - year_column_start] }}
+        {% elif item.is_total %}
+        {{ row['values'][6 + (year_column_end - year_column_start) + item.index - year_column_end] }}
+        {% endif %}
+    </td>
+    {% endfor %}
+</tr>
+{%- endmacro %}
+
+{% macro modernization_column_filter(item) -%}
+<div class="dropdown modernization-ego-column-filter">
+    <button class="btn btn-sm {% if item.active %}btn-primary{% else %}btn-outline-secondary{% endif %} modernization-ego-filter-toggle" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" data-bs-display="static" aria-expanded="false" aria-label="Фильтр: {{ item.label }}" title="Фильтр: {{ item.label }}">
+        <i class="bi bi-funnel"></i>
+    </button>
+    <div class="dropdown-menu p-2 modernization-ego-filter-menu excel-filter-menu">
+        <input class="form-control form-control-sm mb-2 excel-filter-search" type="search" placeholder="Поиск..." aria-label="Поиск значений фильтра">
+        <label class="form-check modernization-ego-filter-option excel-filter-option modernization-ego-select-all">
+            <input class="form-check-input" type="checkbox" data-select-all="{{ item.index }}" {% if item.selected is none or item.options|length == item.selected|length %}checked{% endif %}>
+            <span class="form-check-label">Выбрать все</span>
+        </label>
+        <hr class="my-2">
+        <div class="modernization-ego-filter-values excel-filter-values">
+            {% for option in item.options %}
+            <label class="form-check modernization-ego-filter-option excel-filter-option" title="{{ option.label }}">
+                <input class="form-check-input" type="checkbox" data-column-filter="{{ item.index }}" value="{{ option.value }}" {% if item.selected is none or option.value in item.selected %}checked{% endif %}>
+                <span class="form-check-label">{{ option.label }}</span>
+            </label>
+            {% else %}
+            <span class="text-muted small">Нет значений</span>
+            {% endfor %}
+            <div class="text-muted small excel-filter-no-results" role="status" aria-live="polite" hidden>Ничего не найдено</div>
+        </div>
+        <div class="d-flex mt-2 modernization-ego-filter-actions excel-filter-actions">
+            <button class="btn btn-sm btn-primary flex-grow-1" type="button" data-filter-apply>Применить</button>
+            <button class="btn btn-sm btn-outline-secondary" type="button" data-filter-clear="{{ item.index }}">Сбросить</button>
+        </div>
+    </div>
+</div>
+{%- endmacro %}
+
+{% block content %}
+{% if current_user.is_authenticated %}
+<div class="container-fluid mt-2 modernization-ego-page">
+    <div class="page-table-scroll">
+        <div class="d-flex justify-content-end align-items-center flex-wrap gap-2 mb-3">
+            <a href="{{ url_for('generation_bp.generation_start') }}" class="btn btn-secondary fs-5"><i class="bi bi-gear-wide-connected"></i> Модуль «Генерация»</a>
+            <a href="{{ url_for('station_changes_bp.station_changes_list') }}" class="btn btn-secondary fs-5">Изменения установленной мощности ЕГО</a>
+        </div>
+
+        <h1 class="text-center mb-4">Модернизация ЕГО</h1>
+
+        <div class="modernization-ego-controls pd-ec-summary-sticky-stack border-bottom bg-body shadow-sm">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div class="d-flex gap-2 align-items-center flex-wrap">
+                    <button class="btn btn-outline-secondary text-dark" type="button" data-bs-toggle="collapse" data-bs-target="#modernizationExport" aria-expanded="false" aria-controls="modernizationExport">
+                        <i class="bi bi-folder"></i> Импорт / Экспорт
+                    </button>
+                    <div class="modernization-ego-period-toggles d-flex align-items-center flex-wrap gap-2" role="group" aria-label="Периоды по годам">
+                        <button type="button" class="btn {% if period_visibility.medium %}btn-warning{% else %}btn-outline-warning{% endif %}" data-modernization-period-toggle="medium" aria-pressed="{{ 'true' if period_visibility.medium else 'false' }}" title="Показать или скрыть годы СиПР">Среднесрочный период</button>
+                        <button type="button" class="btn {% if period_visibility.long %}btn-warning{% else %}btn-outline-warning{% endif %}" data-modernization-period-toggle="long" aria-pressed="{{ 'true' if period_visibility.long else 'false' }}" title="Показать или скрыть годы Генеральной схемы">Долгосрочный период</button>
+                    </div>
+                </div>
+                <div class="flex-grow-1 d-flex justify-content-center align-items-center">
+                    <p class="mb-0 fw-bold">Найдено строк: {{ total_count }}</p>
+                </div>
+                <div class="d-flex align-items-center gap-2 ms-auto flex-shrink-0">
+                    <button class="btn btn-outline-danger" type="button" id="modernizationClearFilters">Сбросить фильтры</button>
+                    <button class="btn {% if show_regions %}btn-secondary{% else %}btn-outline-secondary{% endif %} text-dark" type="button" data-modernization-column-toggle="regions" aria-pressed="{{ 'true' if show_regions else 'false' }}">ФО/субъекты РФ</button>
+                    <button class="btn {% if show_pgu %}btn-primary{% else %}btn-outline-primary{% endif %}" type="button" data-modernization-column-toggle="pgu" aria-pressed="{{ 'true' if show_pgu else 'false' }}">ПГУ</button>
+                    <button class="btn {% if show_totals %}btn-primary{% else %}btn-outline-primary{% endif %}" type="button" data-modernization-regional-summary-toggle aria-expanded="{{ 'true' if show_totals else 'false' }}" {% if not regional_summary.has_rows %}disabled{% endif %}>Итоги по РЭС</button>
+                    <button class="btn btn-outline-success d-inline-flex align-items-center justify-content-center gap-2" type="button" data-modernization-ego-export-url="{{ url_for('station_changes_bp.modernization_ego_export') }}" data-modernization-ego-export>
+                        <i class="bi bi-file-earmark-excel" aria-hidden="true"></i> Экспорт в Excel
+                    </button>
+                    <label for="per_page_select" class="mb-0 text-nowrap">Показать:</label>
+                    <select id="per_page_select" class="form-select" style="width:auto; min-width:9rem;">
+                        {% for size in [10, 25, 50, 100, 'all'] %}
+                        <option value="{{ size }}" {% if per_page|string == size|string %}selected{% endif %}>{{ 'Все строки' if size == 'all' else size ~ ' строк' }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="collapse mb-2" id="modernizationExport">
+                <div class="d-flex align-items-center gap-2 py-2">
+                    <a class="btn btn-outline-success d-inline-flex align-items-center gap-2" href="{{ url_for('station_changes_bp.modernization_ego_download') }}">
+                        <i class="bi bi-file-earmark-excel"></i> Скачать исходный файл-прототип
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <div class="table-responsive modernization-ego-table-wrap">
+            <table class="table table-hover table-striped table-bordered modernization-ego-table modernization-ego-main-table">
+                <colgroup>
+                    {% for item in filter_columns %}
+                    <col data-modernization-column-weight="{{ item.width_weight }}"{% if item.is_year %} data-modernization-year-column{% endif %}{% if item.index in (1, 2) %} data-modernization-display-column="regions"{% if not show_regions %} hidden{% endif %}{% elif item.index in (10, 11, 12, 13) %} data-modernization-display-column="pgu"{% if not show_pgu %} hidden{% endif %}{% endif %}{% if item.is_total %} {{ modernization_period_attributes(item) }}{% elif item.is_year and item.year_group in ('СиПР', 'Генеральная схема') %} data-modernization-period-column="{{ 'medium' if item.year_group == 'СиПР' else 'long' }}"{% if item.year_group == 'Генеральная схема' %} hidden{% endif %}{% endif %}>
+                    {% endfor %}
+                </colgroup>
+                <thead class="table-success">
+                    <tr class="text-center align-middle modernization-ego-header-groups">
+                        {% for item in filter_columns %}
+                        {% if item.header_group == 'ПГУ' %}
+                            {% if loop.first or filter_columns[loop.index0 - 1].header_group != 'ПГУ' %}
+                                <th scope="colgroup" colspan="4" class="modernization-ego-pgu-group" data-modernization-display-column="pgu"{% if not show_pgu %} hidden{% endif %}>ПГУ</th>
+                            {% endif %}
+                        {% elif item.is_year and item.year_group in ('СиПР', 'Генеральная схема') %}
+                            {% set is_first_group_column = loop.first or not filter_columns[loop.index0 - 1].is_year or filter_columns[loop.index0 - 1].year_group != item.year_group %}
+                            {% if is_first_group_column %}
+                                {% set group_columns = namespace(count=0) %}
+                                {% for candidate in filter_columns if candidate.is_year and candidate.year_group == item.year_group %}
+                                    {% set group_columns.count = group_columns.count + 1 %}
+                                {% endfor %}
+                                <th scope="colgroup" colspan="{{ group_columns.count }}" class="modernization-ego-year-group" data-modernization-period-column="{{ 'medium' if item.year_group == 'СиПР' else 'long' }}"{% if item.year_group == 'Генеральная схема' %} hidden{% endif %}>{{ item.year_group }}</th>
+                            {% endif %}
+                        {% else %}
+                        <th scope="col" rowspan="2" class="{% if item.is_year %}modernization-ego-year-column{% elif item.is_total %}{{ modernization_total_class(item) }}{% endif %}{% if item.index == 0 %} modernization-ego-event-column{% elif item.index == 15 %} modernization-ego-expected-year-column{% endif %}"{% if item.is_total %} {{ modernization_period_attributes(item) }}{% endif %}{% if item.index in (1, 2) %} data-modernization-display-column="regions"{% if not show_regions %} hidden{% endif %}{% endif %}>
+                            <div class="modernization-ego-header-cell">
+                                {{ modernization_header(item) }}
+                                {{ modernization_column_filter(item) }}
+                            </div>
+                        </th>
+                        {% endif %}
+                        {% endfor %}
+                    </tr>
+                    <tr class="text-center align-middle modernization-ego-header-years">
+                        {% for item in filter_columns if item.header_group == 'ПГУ' or (item.is_year and item.year_group in ('СиПР', 'Генеральная схема')) %}
+                        <th scope="col" {% if item.is_year %}class="modernization-ego-year-column"{% endif %}{% if item.index in (10, 11, 12, 13) %} data-modernization-display-column="pgu"{% if not show_pgu %} hidden{% endif %}{% endif %}{% if item.is_year and item.year_group in ('СиПР', 'Генеральная схема') %} data-modernization-period-column="{{ 'medium' if item.year_group == 'СиПР' else 'long' }}"{% if item.year_group == 'Генеральная схема' %} hidden{% endif %}{% endif %}>
+                            <div class="modernization-ego-header-cell">
+                                {% if item.header_group == 'ПГУ' %}
+                                {{ modernization_header(item) }}
+                                {% else %}
+                                <span>{{ item.year_text }}</span>
+                                {% endif %}
+                                {{ modernization_column_filter(item) }}
+                            </div>
+                        </th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}
+                    <tr class="align-middle">
+                        {% for cell in row.cells %}
+                        {% set item = filter_columns[loop.index0] %}
+                        <td class="{% if item.is_year %}modernization-ego-year-column{% elif item.is_total %}{{ modernization_total_class(item) }}{% endif %}{% if item.index == 0 %} modernization-ego-event-column{% elif item.index == 15 %} modernization-ego-expected-year-column{% endif %}"{% if item.is_total %} {{ modernization_period_attributes(item) }}{% elif item.is_year and item.year_group in ('СиПР', 'Генеральная схема') %} data-modernization-period-column="{{ 'medium' if item.year_group == 'СиПР' else 'long' }}"{% if item.year_group == 'Генеральная схема' %} hidden{% endif %}{% endif %}{% if item.index in (1, 2) %} data-modernization-display-column="regions"{% if not show_regions %} hidden{% endif %}{% elif item.index in (10, 11, 12, 13) %} data-modernization-display-column="pgu"{% if not show_pgu %} hidden{% endif %}{% endif %}>
+                            {% if loop.index0 == 0 and cell == 'С изменением мощности' %}
+                            С изм
+                            {% elif loop.index0 == 0 and cell == 'Без изменения мощности' %}
+                            Без изм
+                            {% elif loop.index0 == 5 and row.station_id %}
+                            <a href="{{ url_for('station_bp.station_details', station_id=row.station_id) }}" class="text-decoration-none">{{ cell }}</a>
+                            {% elif loop.index0 == 7 and row.pgu_machine_id and row.parent_machine_id and row.station_id %}
+                            <a href="{{ url_for('station_bp.pgu_machine_details', station_id=row.station_id, machine_id=row.parent_machine_id, pgu_machine_id=row.pgu_machine_id) }}" class="text-decoration-none">{{ cell }}</a>
+                            {% elif loop.index0 == 7 and row.machine_id and row.station_id %}
+                            <a href="{{ url_for('station_bp.machine_details', station_id=row.station_id, machine_id=row.machine_id) }}" class="text-decoration-none">{{ cell }}</a>
+                            {% else %}
+                            {{ cell }}
+                            {% endif %}
+                        </td>
+                        {% endfor %}
+                    </tr>
+                    {% for summary_row in row.summary_rows_after|default([]) %}
+                    {{ modernization_regional_summary_row(summary_row, summary_row.label) }}
+                    {% endfor %}
+                    {% else %}
+                    <tr><td colspan="{{ headers|length }}" class="text-center py-4">По заданным условиям строки не найдены</td></tr>
+                    {% endfor %}
+                    {% if regional_summary.has_russia_total and last_item == total_count %}
+                    {{ modernization_regional_summary_row(regional_summary.total, 'Россия, всего', 'russia') }}
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="d-flex justify-content-center align-items-center flex-wrap gap-2 mt-2">
+            {% if per_page != 'all' %}
+            <nav aria-label="Пагинация модернизации ЕГО">
+                <ul class="pagination mb-0">
+                    <li class="page-item {% if page <= 1 %}disabled{% endif %}"><a class="page-link" href="?page={{ page-1 }}" data-page="{{ page-1 }}">Назад</a></li>
+                    {% for page_number in range(1, total_pages + 1) if page_number >= page - 2 and page_number <= page + 2 %}
+                    <li class="page-item {% if page_number == page %}active{% endif %}"><a class="page-link" href="?page={{ page_number }}" data-page="{{ page_number }}">{{ page_number }}</a></li>
+                    {% endfor %}
+                    <li class="page-item {% if page >= total_pages %}disabled{% endif %}"><a class="page-link" href="?page={{ page+1 }}" data-page="{{ page+1 }}">Вперед</a></li>
+                </ul>
+            </nav>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endif %}
+<script src="{{ url_for('static', filename='js/common/excel_export_fetch.js') }}?v=1"></script>
+<script src="{{ url_for('static', filename='js/generation/modernization_ego.js') }}?v=15"></script>
+{% endblock %}

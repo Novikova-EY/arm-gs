@@ -43,6 +43,31 @@
     line-height: 1.2;
     flex: 0 0 auto;
 }
+#machine-fuel-table td.fuel-module-mismatch,
+#machine-tes-type-table td.tes-module-mismatch {
+    background-color: #fff3cd !important;
+    box-shadow: inset 0 0 0 2px #dc3545;
+}
+#machine-general-info .is-saving {
+    border-color: #0d6efd;
+    opacity: 0.7;
+}
+#machine-general-info .is-save-success {
+    border-color: #198754;
+    box-shadow: 0 0 0 0.15rem rgba(25, 135, 84, 0.2);
+}
+#machine-general-info .is-save-error {
+    border-color: #dc3545;
+    box-shadow: 0 0 0 0.15rem rgba(220, 53, 69, 0.2);
+}
+#machine-general-info .select2-selection.is-save-success {
+    border-color: #198754 !important;
+    box-shadow: 0 0 0 0.15rem rgba(25, 135, 84, 0.2) !important;
+}
+#machine-general-info .select2-selection.is-save-error {
+    border-color: #dc3545 !important;
+    box-shadow: 0 0 0 0.15rem rgba(220, 53, 69, 0.2) !important;
+}
 .generation-details-header-spacer {
     flex: 1 1 auto;
     min-width: 1rem;
@@ -79,7 +104,7 @@
         </a>
 
         <!-- Карточка с основной информацией -->
-        <form method="POST" action="{{ url_for('station_bp.machine_details', station_id=station.id, machine_id=machine.id if machine else 0, **request.args) }}">
+        <form id="machine-details-form" method="POST" action="{{ url_for('station_bp.machine_details', station_id=station.id, machine_id=machine.id if machine else 0, **request.args) }}">
             {{ main_form.csrf_token }}
             {{ advanced_form.csrf_token }}
             {{ pgu_machines_form.csrf_token }}
@@ -93,7 +118,7 @@
             {{ main_form.id_machine }}
             <div class="container-fluid">
                 <div class="card mb-3 border-0 shadow-none">
-                    <div class="card-body">
+                    <div class="card-body" id="machine-general-info">
                         <div class="row g-2 align-items-center mb-3">
                             <div class="col-12 col-lg-3">
                                 <div class="row g-2 align-items-center">
@@ -211,14 +236,31 @@
                                         {% set saved_codes = machine.technical_inspection_codes.all() if machine else [] %}
                                         {% set codes = (ti_codes | map(attribute='equipment_code') | list + saved_codes | map(attribute='equipment_code') | list) | unique | list %}
                                         {% if can_edit_generation_fields %}
-                                            <input type="text"
-                                                name="technical_inspection_code"
-                                                value="{{ codes[0] if codes else '' }}"
-                                                class="form-control"
-                                                maxlength="100"
+                                            <div class="technical-inspection-codes-editor d-flex flex-wrap align-items-center gap-1" style="width: 100%;"
                                                 data-machine-id="{{ machine.id }}"
-                                                data-save-url="{{ url_for('rational_structure_module_bp.save_technical_inspection_code') }}"
-                                                autocomplete="off">
+                                                data-pgu-machine-id=""
+                                                data-save-url="{{ url_for('rational_structure_module_bp.save_technical_inspection_code') }}">
+                                                <div class="technical-inspection-code-list d-flex flex-wrap align-items-center gap-1" style="flex: 1 1 13rem; min-width: 0;">
+                                                    {% for code in codes %}
+                                                    <div class="input-group technical-inspection-code-row" style="flex: 1 1 13rem; min-width: 0;">
+                                                        <input type="text" name="technical_inspection_code" value="{{ code }}"
+                                                            class="form-control" maxlength="100" autocomplete="off">
+                                                        <button type="button" class="btn btn-outline-danger" data-remove-ti-code
+                                                            aria-label="Удалить код" title="Удалить код">&times;</button>
+                                                    </div>
+                                                    {% else %}
+                                                    <div class="input-group technical-inspection-code-row" style="flex: 1 1 13rem; min-width: 0;">
+                                                        <input type="text" name="technical_inspection_code" value=""
+                                                            class="form-control" maxlength="100" autocomplete="off">
+                                                        <button type="button" class="btn btn-outline-danger" data-remove-ti-code
+                                                            aria-label="Удалить код" title="Удалить код">&times;</button>
+                                                    </div>
+                                                    {% endfor %}
+                                                </div>
+                                                <button type="button" class="btn btn-outline-primary btn-sm" data-add-ti-code>
+                                                    + Добавить код
+                                                </button>
+                                            </div>
                                         {% elif codes %}
                                             <ul class="mb-0">
                                             {% for ti in ti_codes %}
@@ -256,7 +298,7 @@
                                     </div>
                                 </div>
                                 {% endif %}
-                                {% with equipment_group_machine=machine, equipment_group_form=main_form, equipment_group_editable=can_edit_fuel %}
+                                {% with equipment_group_machine=machine, equipment_group_form=main_form, equipment_group_editable=(can_edit_fuel or (can_edit_generation_fields and station.station_type.name|trim|lower == 'гэс')) %}
                                     {% include 'generation/stations/_machine_equipment_group_type.html' %}
                                 {% endwith %}
                                 {% if station.station_type.name|lower == 'тэс' %}
@@ -625,7 +667,7 @@
                     <table class="table table-hover table-striped table-bordered table-responsive" data-auto-export-excel="off">
                         <thead class="table-success">
                             <tr class="text-center align-middle">
-                                <th colspan="{{ end_year - start_year + 4 }}" >Установленная мощность агрегатов, входящих в состав ПГУ</th>
+                                <th colspan="{{ end_year - start_year + 4 }}">Установленная мощность агрегатов, входящих в состав ПГУ, МВт</th>
                             </tr>
                             <tr class="text-center align-middle">
                                 <th rowspan="2" style="width: 80px;">ст.№</th>
@@ -725,8 +767,8 @@
                         </tr>
                     </thead>
                     <tbody>
-                        <!-- Текущий год версии БД для использования в JS -->
-                        <input type="hidden" id="machine_names_current_year" value="{{ version_year_end or '' }}">
+                        <!-- Начало диапазона версии БД для выбора текущего года в JS -->
+                        <input type="hidden" id="machine_names_current_year" value="{{ version_year_start or '' }}">
                         <tr class="text-center align-middle">
                             <td class="first-column fw-bold" style="width: 50px;">Название</td>
                             {% for nm in advanced_form.machine_names %}
@@ -781,9 +823,16 @@
                             {% endfor %}
                     </thead>
                     <tbody>
+                        {% set station_total_sources = namespace(p_ust=false, p_ogr=false, p_rasp=false) %}
+                        {% for power_entry in advanced_form.powers %}
+                            {% set source_fields = (station_total_power_fields_by_year|default({})).get(power_entry.year.data, []) %}
+                            {% if 'p_ust' in source_fields %}{% set station_total_sources.p_ust = true %}{% endif %}
+                            {% if 'p_ogr' in source_fields %}{% set station_total_sources.p_ogr = true %}{% endif %}
+                            {% if 'p_rasp' in source_fields %}{% set station_total_sources.p_rasp = true %}{% endif %}
+                        {% endfor %}
                         <tr class="text-center align-middle total-power-row">
                             <!-- "p_ust" -->
-                            <td class="first-column fw-bold" style="width: 50px;">Руст</td>
+                            <td class="first-column fw-bold" style="width: 70px;">Руст{% if station_total_sources.p_ust %} <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" aria-label="Мощность Руст задана по суммарной мощности электростанции"><i class="bi bi-info-circle" title="Значение задано по суммарной мощности электростанции. Изменить его можно в карточке электростанции."></i></button>{% endif %}</td>
                             {% for p in advanced_form.powers %}
                                 {% set year_all_zero = p.year.data in zero_power_years.years %}
                                 {% set p_disp = '–' if year_all_zero else (p.p_ust.data | format_decimal) %}
@@ -792,6 +841,7 @@
                                        class="year-feature"
                                        value="{{ year_features.get(p.year.data)|default('', true) }}">
                                 {% set p_ust_full = p.p_ust.data | format_decimal(0) if p.p_ust.data is not none and not year_all_zero else '' %}
+                                {% set station_total_source = 'p_ust' in (station_total_power_fields_by_year|default({})).get(p.year.data, []) %}
                                 <td class="power-column align-middle text-center" {% if p_ust_full %}title="{{ p_ust_full }}"{% endif %}>
                                     <input type="hidden"
                                         name="{{ p.p_ust.name }}_orig"
@@ -801,7 +851,7 @@
                                             name="{{ p.p_ust.name }}"
                                             value="{{ p_disp }}"
                                             data-original-value="{{ p_disp }}"
-                                            class="form-control text-center" {% if p_ust_full %}title="{{ p_ust_full }}"{% endif %}>
+                                            class="form-control text-center{% if station_total_source %} bg-light{% endif %}" {% if p_ust_full %}title="{{ p_ust_full }}"{% endif %}{% if station_total_source %} readonly aria-label="Задано по суммарной мощности электростанции"{% endif %}>
                                     {% else %}
                                         <span>{{ p_disp }}</span>
                                     {% endif %}
@@ -811,12 +861,13 @@
                         
                         <tr class="text-center align-middle p-ogr-row" style="display: table-row;">
                             <!-- "p_ogr" -->
-                            <td class="first-column fw-bold" style="width: 50px;">Рогр</td>
+                            <td class="first-column fw-bold" style="width: 70px;">Рогр{% if station_total_sources.p_ogr %} <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" aria-label="Мощность Рогр задана по суммарной мощности электростанции"><i class="bi bi-info-circle" title="Значение задано по суммарной мощности электростанции. Изменить его можно в карточке электростанции."></i></button>{% endif %}</td>
                             {% for p in advanced_form.powers %}
                                 {% set year_all_zero = p.year.data in zero_power_years.years %}
                                 {% set p_disp = '–' if year_all_zero else (p.p_ogr.data | format_decimal) %}
                                 {{ p.year(type="hidden") }}
                                 {% set p_ogr_full = p.p_ogr.data | format_decimal(0) if p.p_ogr.data is not none and not year_all_zero else '' %}
+                                {% set station_total_source = 'p_ogr' in (station_total_power_fields_by_year|default({})).get(p.year.data, []) %}
                                 <td class="power-column align-middle text-center" {% if p_ogr_full %}title="{{ p_ogr_full }}"{% endif %}>
                                     <input type="hidden"
                                         name="{{ p.p_ogr.name }}_orig"
@@ -826,7 +877,7 @@
                                         name="{{ p.p_ogr.name }}"
                                         value="{{ p_disp }}"
                                         data-original-value="{{ p_disp }}"
-                                        class="form-control text-center" {% if p_ogr_full %}title="{{ p_ogr_full }}"{% endif %}>
+                                        class="form-control text-center{% if station_total_source %} bg-light{% endif %}" {% if p_ogr_full %}title="{{ p_ogr_full }}"{% endif %}{% if station_total_source %} readonly aria-label="Задано по суммарной мощности электростанции"{% endif %}>
                                     {% else %}
                                         <span>{{ p_disp }}</span>
                                     {% endif %}
@@ -836,12 +887,13 @@
                     
                         <tr class="text-center align-middle p-rasp-row">
                             <!-- "p_rasp" -->
-                            <td class="first-column fw-bold" style="width: 50px;">Ррасп</td>
+                            <td class="first-column fw-bold" style="width: 70px;">Ррасп{% if station_total_sources.p_rasp %} <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" aria-label="Мощность Ррасп задана по суммарной мощности электростанции"><i class="bi bi-info-circle" title="Значение задано по суммарной мощности электростанции. Изменить его можно в карточке электростанции."></i></button>{% endif %}</td>
                             {% for p in advanced_form.powers %}
                                 {% set year_all_zero = p.year.data in zero_power_years.years %}
                                 {% set p_disp = '–' if year_all_zero else (p.p_rasp.data | format_decimal) %}
                                 {{ p.year(type="hidden") }}
                                 {% set p_rasp_full = p.p_rasp.data | format_decimal(0) if p.p_rasp.data is not none and not year_all_zero else '' %}
+                                {% set station_total_source = 'p_rasp' in (station_total_power_fields_by_year|default({})).get(p.year.data, []) %}
                                 <td class="power-column align-middle text-center" {% if p_rasp_full %}title="{{ p_rasp_full }}"{% endif %}>
                                     <input type="hidden"
                                         name="{{ p.p_rasp.name }}_orig"
@@ -851,7 +903,7 @@
                                         name="{{ p.p_rasp.name }}"
                                         value="{{ p_disp }}"
                                         data-original-value="{{ p_disp }}"
-                                        class="form-control text-center" {% if p_rasp_full %}title="{{ p_rasp_full }}"{% endif %}>
+                                            class="form-control text-center{% if station_total_source %} bg-light{% endif %}" {% if p_rasp_full %}title="{{ p_rasp_full }}"{% endif %}{% if station_total_source %} readonly aria-label="Задано по суммарной мощности электростанции"{% endif %}>
                                     {% else %}
                                         <span>{{ p_disp }}</span>
                                     {% endif %}
@@ -865,7 +917,7 @@
             {% if station.station_type.name|lower == 'тэс' %}
                 <!-- Таблица "Типы ТЭС" -->
                 <div class="table-responsive">
-                    <table class="table table-hover table-striped table-bordered machines-table" data-auto-export-excel="off">
+                    <table id="machine-tes-type-table" class="table table-hover table-striped table-bordered machines-table" data-auto-export-excel="off">
                         <thead class="table-success">
                             <tr class="text-center fw-bold align-middle">
                                 <th colspan="{{ end_year - start_year + 2 }}">Тип ТЭС</th>
@@ -892,8 +944,9 @@
                                 <td class="first-column fw-bold" style="width: 50px;">Тип ТЭС</td>
                                 {% for t in advanced_form.tes_types %}
                                     {% set year_all_zero = t.year.data in zero_power_years.years %}
+                                    {% set module_tes_type = (module_tes_type_by_year|default({})).get(t.year.data) %}
                                     {{ t.year(type="hidden") }}
-                                    <td class="align-middle fuel-column text-center">
+                                    <td class="align-middle fuel-column text-center" data-module-tes-type="{{ module_tes_type or '' }}">
                             {% if can_edit_fuel %}
                                             {{ t.tes_type(
                                                 class="form-select fuel-column text-center",
@@ -920,7 +973,7 @@
                 
                 <!-- Таблица "Типы топлива" -->
                 <div class="table-responsive">
-                    <table class="table table-hover table-striped table-bordered machines-table" data-auto-export-excel="off">
+                    <table id="machine-fuel-table" class="table table-hover table-striped table-bordered machines-table" data-auto-export-excel="off">
                         <thead class="table-success">
                             <tr class="text-center fw-bold align-middle">
                                 <th colspan="{{ end_year - start_year + 2 }}">Топливо</th>
@@ -947,8 +1000,9 @@
                                 <td class="first-column fw-bold" style="width: 50px;">Вид топлива</td>
                                 {% for f in advanced_form.fuels %}
                                     {% set year_all_zero = f.year.data in zero_power_years.years %}
+                                    {% set module_extra_fuel = (module_extra_fuel_by_year|default({})).get(f.year.data) %}
                                     {{ f.year(type="hidden") }}
-                                    <td class="align-middle fuel-column text-center">
+                                    <td class="align-middle fuel-column text-center" data-module-extra-fuel="{{ module_extra_fuel or '' }}">
                             {% if can_edit_fuel %}
                                             {{ f.fuel_type(
                                                 class="form-select fuel-column text-center",
@@ -972,6 +1026,135 @@
                         </tbody>
                     </table>
                 </div>
+
+                <!-- Тип ТЭС из VED привязанной группы оборудования -->
+                <div class="table-responsive">
+                    <table id="machine-tes-type-module-table" class="table table-hover table-striped table-bordered machines-table" data-auto-export-excel="off">
+                        <thead class="table-success">
+                            <tr class="text-center fw-bold align-middle">
+                                <th colspan="{{ end_year - start_year + 2 }}">Тип ТЭС (по модулю Топливо)</th>
+                            </tr>
+                            <tr class="text-center align-middle">
+                                <th class="first-column">Год</th>
+                                {% for year in range(start_year, end_year + 1) %}
+                                <th style="width: 50px; text-align: center;">
+                                    {{ year }}
+                                    <div class="text-wrap" style="word-wrap: break-word; white-space: normal;">
+                                        {% set year_feature_label = year_features.get(year) %}
+                                        {% if year_feature_label %}
+                                            {{ year_feature_label }}
+                                        {% else %}
+                                            &ndash;
+                                        {% endif %}
+                                    </div>
+                                </th>
+                                {% endfor %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr class="text-center align-middle">
+                                <td class="first-column fw-bold" style="width: 50px;">Тип ТЭС</td>
+                                {% for year in range(start_year, end_year + 1) %}
+                                <td class="align-middle fuel-column text-center">{{ (module_tes_type_by_year|default({})).get(year) or '–' }}</td>
+                                {% endfor %}
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Топливо по модулю «Топливо» для привязанной группы оборудования -->
+                <div class="table-responsive">
+                    <table id="machine-fuel-module-table" class="table table-hover table-striped table-bordered machines-table" data-auto-export-excel="off">
+                        <thead class="table-success">
+                            <tr class="text-center fw-bold align-middle">
+                                <th colspan="{{ end_year - start_year + 2 }}">Топливо (по модулю Топливо)</th>
+                            </tr>
+                            <tr class="text-center align-middle">
+                                <th class="first-column">Год</th>
+                                {% for year in range(start_year, end_year + 1) %}
+                                <th style="width: 50px; text-align: center;">
+                                    {{ year }}
+                                    <div class="text-wrap" style="word-wrap: break-word; white-space: normal;">
+                                        {% set year_feature_label = year_features.get(year) %}
+                                        {% if year_feature_label %}
+                                            {{ year_feature_label }}
+                                        {% else %}
+                                            &ndash;
+                                        {% endif %}
+                                    </div>
+                                </th>
+                                {% endfor %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr class="text-center align-middle">
+                                <td class="first-column fw-bold" style="width: 50px;">Основной вид топлива</td>
+                                {% for year in range(start_year, end_year + 1) %}
+                                <td class="align-middle fuel-column text-center">{{ (module_main_fuel_by_year|default({})).get(year) or '–' }}</td>
+                                {% endfor %}
+                            </tr>
+                            <tr class="text-center align-middle">
+                                <td class="first-column fw-bold" style="width: 50px;">Подвид основного топлива</td>
+                                {% for year in range(start_year, end_year + 1) %}
+                                <td class="align-middle fuel-column text-center">{{ (module_extra_fuel_by_year|default({})).get(year) or '–' }}</td>
+                                {% endfor %}
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <script>
+                    (function() {
+                        const table = document.getElementById('machine-fuel-table');
+                        if (!table) return;
+
+                        const normalizeFuel = function(value) {
+                            const normalized = (value || '').trim().toLocaleLowerCase('ru-RU').replace(/\s+/g, ' ');
+                            return ['', '-', '–', 'не указано'].includes(normalized) ? '' : normalized;
+                        };
+                        const updateFuelMismatchHighlights = function() {
+                            table.querySelectorAll('td[data-module-extra-fuel]').forEach(function(cell) {
+                                const select = cell.querySelector('select');
+                                const selectedOption = select && select.selectedOptions.length
+                                    ? select.selectedOptions[0].textContent
+                                    : cell.textContent;
+                                const expectedFuel = cell.dataset.moduleExtraFuel || '';
+                                const mismatch = normalizeFuel(selectedOption) !== normalizeFuel(expectedFuel);
+                                cell.classList.toggle('fuel-module-mismatch', mismatch);
+                                cell.title = mismatch
+                                    ? 'Не совпадает с дополнительным видом топлива: ' + (expectedFuel || '–')
+                                    : '';
+                            });
+                        };
+
+                        table.addEventListener('change', function(event) {
+                            if (event.target.matches('select')) updateFuelMismatchHighlights();
+                        });
+                        updateFuelMismatchHighlights();
+
+                        const tesTypeTable = document.getElementById('machine-tes-type-table');
+                        if (!tesTypeTable) return;
+
+                        const updateTesTypeMismatchHighlights = function() {
+                            tesTypeTable.querySelectorAll('td[data-module-tes-type]').forEach(function(cell) {
+                                const select = cell.querySelector('select');
+                                const selectedOption = select && select.selectedOptions.length
+                                    ? select.selectedOptions[0].textContent
+                                    : cell.textContent;
+                                const expectedType = cell.dataset.moduleTesType || '';
+                                const mismatch = normalizeFuel(selectedOption) !== normalizeFuel(expectedType);
+                                cell.classList.toggle('tes-module-mismatch', mismatch);
+                                cell.title = mismatch
+                                    ? 'Не совпадает с типом ТЭС из модуля «Топливо»: ' + (expectedType || '–')
+                                    : '';
+                            });
+                        };
+
+                        tesTypeTable.addEventListener('change', function(event) {
+                            if (event.target.matches('select')) updateTesTypeMismatchHighlights();
+                        });
+                        updateTesTypeMismatchHighlights();
+                    })();
+                </script>
             {% endif %}
 
             <!-- Контейнер для кнопок -->
@@ -1590,28 +1773,36 @@ document.addEventListener("DOMContentLoaded", function () {
         const machineNameDisplay = document.querySelector(".machine-name-display");
         if (!machineNameTextarea && !machineNameHidden && !machineNameDisplay) return;
 
-        let baseName = null;
-        let planName = null;
-        let planYear = null;
-
-        // Базовое имя: первое непустое название НЕ из планового года
-        inputs.forEach(function (input) {
-            if (baseName) return;
-            const feature = (input.dataset.feature || "").toLowerCase();
-            const value = (input.value || "").trim();
-            if (!value) return;
-            if (feature.includes("план")) return;
-            baseName = value;
+        const versionStart = parseInt(
+            document.getElementById("machine_names_current_year")?.value || "0",
+            10
+        );
+        const names = inputs.map(function (input) {
+            return {
+                input,
+                year: parseInt(input.dataset.year || "0", 10),
+                feature: (input.dataset.feature || "").toLowerCase(),
+                value: (input.value || "").trim(),
+            };
+        }).filter(function (item) {
+            return item.value && !isNaN(item.year) && item.year > 0;
         });
-
-        // Если нет неплановых, берем просто первое непустое
-        if (!baseName) {
-            inputs.forEach(function (input) {
-                if (baseName) return;
-                const value = (input.value || "").trim();
-                if (value) baseName = value;
-            });
+        const currentNames = names.filter(function (item) {
+            return !item.feature.includes("план") &&
+                (!versionStart || item.year <= versionStart);
+        }).sort(function (a, b) {
+            return b.year - a.year;
+        });
+        const fallbackYears = [versionStart, parseInt("{{ version_year_end or 0 }}", 10)];
+        let baseEntry = currentNames[0] || null;
+        for (const year of fallbackYears) {
+            if (baseEntry || !year) continue;
+            baseEntry = names.find(function (item) { return item.year === year; }) || null;
         }
+        if (!baseEntry) {
+            baseEntry = names[0] || null;
+        }
+        const baseName = baseEntry ? baseEntry.value : null;
 
         if (!baseName) {
             if (machineNameTextarea) {
@@ -1626,20 +1817,21 @@ document.addEventListener("DOMContentLoaded", function () {
             return;
         }
 
-        // Перспективное имя: первое непустое название с признаком "план", отличающееся от базового
-        inputs.forEach(function (input) {
-            if (planName) return;
-            const feature = (input.dataset.feature || "").toLowerCase();
-            const value = (input.value || "").trim();
-            const year = parseInt(input.dataset.year || "0", 10);
-            if (!value) return;
-            if (!feature.includes("план")) return;
-            if (value.toLowerCase() === baseName.toLowerCase()) return;
-            planName = value;
-            planYear = !isNaN(year) && year > 0 ? year : null;
+        // Добавляем все различные имена из плановых лет после текущего года.
+        const planNames = [];
+        const seenPlanNames = new Set();
+        names.forEach(function (item) {
+            if (!item.feature.includes("план")) return;
+            if (baseEntry && item.year <= baseEntry.year) return;
+            const normalizedName = item.value.toLocaleLowerCase();
+            if (normalizedName === baseName.toLocaleLowerCase() || seenPlanNames.has(normalizedName)) return;
+            planNames.push(item.value);
+            seenPlanNames.add(normalizedName);
         });
 
-        const displayName = planName ? (baseName + " (" + planName + ")") : baseName;
+        const displayName = planNames.length
+            ? (baseName + " (" + planNames.join(", ") + ")")
+            : baseName;
         if (machineNameTextarea) {
             machineNameTextarea.value = displayName;
         }
@@ -2097,8 +2289,14 @@ document.addEventListener("DOMContentLoaded", function () {
                 (hasMax && decompYear !== null && decompYear > maxVersionYear
                     ? null
                     : decompYear);
-            dateDecompressingExpectedField.value =
-                safeDecompYear !== null ? String(safeDecompYear) : "";
+            if (safeDecompYear !== null) {
+                dateDecompressingExpectedField.value = String(safeDecompYear);
+            } else if (
+                hasDecompressingFact ||
+                (hasMax && decompYear !== null && decompYear > maxVersionYear)
+            ) {
+                dateDecompressingExpectedField.value = "";
+            }
         }
 
         // --- 2. Ожидаемый год ввода: 0 → >0 ---
@@ -2132,9 +2330,8 @@ document.addEventListener("DOMContentLoaded", function () {
             }
         }
 
-        if (dateExploitationExpectedField) {
-            dateExploitationExpectedField.value =
-                explExpectedYear !== null ? String(explExpectedYear) : "";
+        if (dateExploitationExpectedField && explExpectedYear !== null) {
+            dateExploitationExpectedField.value = String(explExpectedYear);
         }
 
         // --- 3. Ожидаемый год модернизации по мощности: >0 → >0 и изменилось ---
@@ -2223,9 +2420,8 @@ document.addEventListener("DOMContentLoaded", function () {
             selectedModernYear = modernYearByName;
         }
 
-        if (dateModernizationExpectedField) {
-            dateModernizationExpectedField.value =
-                selectedModernYear !== null ? String(selectedModernYear) : "";
+        if (dateModernizationExpectedField && selectedModernYear !== null) {
+            dateModernizationExpectedField.value = String(selectedModernYear);
         }
 
         // --- 4. Фактический год ввода НЕ заполняем автоматически ---
@@ -2742,6 +2938,7 @@ function insertDocumentLink(selectElement) {
     text += token;
     hidden.value = text;
     renderFromHidden();
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
     // Сброс селекта
     selectElement.selectedIndex = 0;
 }
@@ -3080,6 +3277,7 @@ window.confirmMachineDetailsSaveAllVersions = function (btn) {
 };
 </script>
 
-<script src="{{ url_for('static', filename='js/rational_structure/technical_characteristics.js') }}?v=5"></script>
+<script src="{{ url_for('static', filename='js/rational_structure/technical_characteristics.js') }}?v=6"></script>
+<script src="{{ url_for('static', filename='js/generation/machine_general_info_live_save.js') }}?v=1"></script>
 {% endif %}
 {% endblock %}

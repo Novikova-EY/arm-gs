@@ -4,7 +4,7 @@ import uuid
 from collections import defaultdict
 
 from app.extensions import db
-from sqlalchemy import func as sa_func, text
+from sqlalchemy import func as sa_func, or_, text
 from sqlalchemy.orm import joinedload, selectinload
 from sqlalchemy.exc import IntegrityError
 import pandas as pd
@@ -12,8 +12,13 @@ from io import BytesIO
 from config import SCHEMA_REFDATA
         
 # Модели
-from app.refdata.models.refdata_for_stations.technologies.equipment_group_model import EquipmentGroupType
-from app.refdata.models.refdata_for_stations.technologies.technology_type_model import TechnologyType
+from app.refdata.models.refdata_for_stations.technologies.equipment_group_model import (
+    EquipmentGroupType,
+    TECHNOLOGY_BLOCK_TYPES,
+    POWER_PLANT_TYPES,
+    MAIN_FUEL_TYPES,
+)
+from app.refdata.models.refdata_for_stations.station.station_type_model import StationType
 from app.refdata.models.refdata_for_stations.technologies.technology_availability_model import TechnologyAvailability
 from app.generation.models.machine.machine_model import Machine
 from app.fuel.models.external_mapping.fue_em_equipment_group_model import (
@@ -23,9 +28,6 @@ from app.fuel.models.fue_equipment_group_set_model import EquipmentGroupSet
 from app.fuel.models.fue_equipment_group_set_station_model import EquipmentGroupSetStation
 
 # Сервисы
-from app.common.services.get_services.refdata_for_stations.technologies.technology_type_get_services import (
-    get_technology_type_name,
-)
 from app.common.services.get_services.refdata_for_stations.technologies.technology_availability_get_services import (
     get_technology_availability_name,
 )
@@ -43,6 +45,7 @@ from app.common.services.tranzaction_services import (
 # Фильтрация по версиям
 from app.refdata.services.refdata_all_versions_common import (
     all_database_version_ids_for_refdata,
+    _select_version_targets_for_update,
 )
 
 from app.common.services.database_version_filter import (
@@ -56,26 +59,100 @@ from app.logs.services.logging_service import log_to_db
 from app.logs.services.field_names_ru import format_field_change, get_field_name_ru
 
 
-def _equipment_group_dup_query(name, technology_type_id, exclude_id=None):
-    """Возвращает запрос для проверки дубликатов по паре (name, technology_type)."""
-    query = apply_version_filter(EquipmentGroupType.query, EquipmentGroupType).filter(EquipmentGroupType.name == name)
-    if technology_type_id is None:
-        query = query.filter(EquipmentGroupType.id_technology_type.is_(None))
+TES_STATION_TYPE_NAME = "тэс"
+
+
+def _station_type_name(station_type_id):
+    station_type = db.session.get(StationType, station_type_id) if station_type_id is not None else None
+    return station_type.name if station_type else "не указано"
+
+
+
+def _refdata_record_id_for_version(model, source_id, version_id, entity_name):
+    if source_id is None:
+        return None
+    source = db.session.get(model, source_id)
+    if source is None:
+        raise ValueError(f"{entity_name} с id={source_id} не найден.")
+    query = filter_by_explicit_db_version(model.query, model, version_id)
+    if source.ref_uuid:
+        target = query.filter(model.ref_uuid == source.ref_uuid).first()
     else:
-        query = query.filter(EquipmentGroupType.id_technology_type == technology_type_id)
+        target = None
+    if target is None:
+        target = query.filter(model.name == source.name).first()
+    if target is None:
+        raise ValueError(
+            f"{entity_name} «{source.name}» отсутствует в версии БД id={version_id}."
+        )
+    return target.id
+
+
+def _normalize_technology_block_type(value):
+    value = (value or "").strip() or None
+    if value is not None and value not in TECHNOLOGY_BLOCK_TYPES:
+        raise ValueError("Тип блочности должен быть «Блочная» или «Неблочная».")
+    return value
+
+
+def _normalize_equipment_group_choice(value, choices, field_name):
+    value = (value or "").strip() or None
+    if value is not None and value not in choices:
+        raise ValueError(f"{field_name} имеет недопустимое значение: {value}.")
+    return value
+
+
+def _equipment_group_dup_query(
+    name,
+    station_type_id,
+    exclude_id=None,
+    main_fuel_type=None,
+):
+    """Find duplicates by name, station type, and main fuel type."""
+    query = apply_version_filter(EquipmentGroupType.query, EquipmentGroupType).filter(
+        EquipmentGroupType.name == name
+    )
+    if station_type_id is None:
+        query = query.filter(EquipmentGroupType.id_station_type.is_(None))
+    else:
+        query = query.filter(EquipmentGroupType.id_station_type == station_type_id)
+    if main_fuel_type is None:
+        query = query.filter(
+            or_(
+                EquipmentGroupType.main_fuel_type.is_(None),
+                EquipmentGroupType.main_fuel_type == "",
+            )
+        )
+    else:
+        query = query.filter(EquipmentGroupType.main_fuel_type == main_fuel_type)
     if exclude_id is not None:
         query = query.filter(EquipmentGroupType.id != exclude_id)
     return query
 
 
-def _equipment_group_dup_query_for_version(name, technology_type_id, version_id, exclude_id=None):
-    """Проверка дубликатов (name, technology_type) в пределах одной версии БД."""
+def _equipment_group_dup_query_for_version(
+    name,
+    station_type_id,
+    version_id,
+    exclude_id=None,
+    main_fuel_type=None,
+):
+    """Check name, station type, and main fuel type within one database version."""
     query = filter_by_explicit_db_version(EquipmentGroupType.query, EquipmentGroupType, version_id)
     query = query.filter(EquipmentGroupType.name == name)
-    if technology_type_id is None:
-        query = query.filter(EquipmentGroupType.id_technology_type.is_(None))
+    if station_type_id is None:
+        query = query.filter(EquipmentGroupType.id_station_type.is_(None))
     else:
-        query = query.filter(EquipmentGroupType.id_technology_type == technology_type_id)
+        query = query.filter(EquipmentGroupType.id_station_type == station_type_id)
+    if main_fuel_type is None:
+        query = query.filter(
+            or_(
+                EquipmentGroupType.main_fuel_type.is_(None),
+                EquipmentGroupType.main_fuel_type == "",
+            )
+        )
+    else:
+        query = query.filter(EquipmentGroupType.main_fuel_type == main_fuel_type)
     if exclude_id is not None:
         query = query.filter(EquipmentGroupType.id != exclude_id)
     return query
@@ -84,7 +161,7 @@ def _equipment_group_dup_query_for_version(name, technology_type_id, version_id,
 def _merge_equipment_group_type_into_canonical(*, from_id: int, to_id: int, user) -> None:
     """
     Переносит все ссылки с типа группы оборудования from_id на to_id и удаляет строку from_id.
-    Используется при сохранении, когда редактируемая запись дублирует пару (name, id_technology_type).
+    Используется при сохранении, когда редактируемая запись дублирует пару (name, id_station_type).
     """
     if from_id == to_id:
         return
@@ -197,7 +274,7 @@ def _merge_submitted_batch_duplicates(
     updated_ids: list,
 ) -> None:
     """
-    В одной форме несколько строк с одинаковой парой (name, technology_type_id).
+    В одной форме несколько строк с одинаковыми (name, station_type_id, main_fuel_type).
     Оставляем запись с минимальным id, остальные сливаем в нее.
     Иначе при уже совпадающих в БД полях не срабатывала ветка «изменение → дубликат».
     """
@@ -206,12 +283,13 @@ def _merge_submitted_batch_duplicates(
         name = (record.get("name") or "").strip()
         if not name:
             continue
-        tid = _to_int_or_none(record.get("technology_type_id"), keep_zero=False)
+        tid = _to_int_or_none(record.get("station_type_id"), keep_zero=False)
+        main_fuel_type = (record.get("main_fuel_type") or "").strip() or None
         try:
             eg_id_int = int(record.get("equipment_group_id"))
         except (TypeError, ValueError):
             continue
-        groups[(name, tid)].append(eg_id_int)
+        groups[(name, tid, main_fuel_type)].append(eg_id_int)
 
     for _key, ids in groups.items():
         uniq = sorted(set(ids))
@@ -248,23 +326,108 @@ def _find_replacement_equipment_group(obj, exclude_id):
     )
 
 
+EQUIPMENT_GROUP_NO_MATCH_FILTER_VALUE = "__equipment_group_no_match__"
+
+
+def _apply_equipment_group_column_filters(query, column_filters):
+    if not column_filters:
+        return query
+
+    columns = (
+        EquipmentGroupType.display_order,
+        EquipmentGroupType.name,
+        EquipmentGroupType.id_station_type,
+        EquipmentGroupType.technology_block_type,
+        EquipmentGroupType.tes_type,
+        EquipmentGroupType.main_fuel_type,
+        EquipmentGroupType.id_technology_availability,
+    )
+
+    for index, column in enumerate(columns):
+        raw_values = column_filters.get(index, column_filters.get(str(index)))
+        if raw_values is None:
+            continue
+        values = (raw_values,) if isinstance(raw_values, str) else tuple(raw_values)
+        values = tuple(str(value) for value in values)
+        if not values or EQUIPMENT_GROUP_NO_MATCH_FILTER_VALUE in values:
+            return query.filter(EquipmentGroupType.id == -1)
+
+        include_empty = "" in values
+        selected_values = [value for value in values if value != ""]
+        if index in (2, 6):
+            selected_values = [part for value in selected_values for part in value.split(",")]
+            include_empty = include_empty or "" in selected_values
+            selected_values = [value for value in selected_values if value]
+        criteria = []
+
+        if index == 0:
+            try:
+                numbers = [int(value) for value in selected_values]
+            except ValueError:
+                return query.filter(EquipmentGroupType.id == -1)
+            if numbers:
+                criteria.append(EquipmentGroupType.display_order.in_(numbers))
+        elif index == 1:
+            if selected_values:
+                criteria.append(EquipmentGroupType.name.in_(selected_values))
+        elif index in (2, 6):
+            try:
+                ids = [int(value) for value in selected_values]
+            except ValueError:
+                return query.filter(EquipmentGroupType.id == -1)
+            if ids:
+                criteria.append(column.in_(ids))
+        elif index == 3:
+            if selected_values:
+                criteria.append(EquipmentGroupType.technology_block_type.in_(selected_values))
+        elif index == 4:
+            if selected_values:
+                criteria.append(EquipmentGroupType.tes_type.in_(selected_values))
+        elif index == 5:
+            if selected_values:
+                criteria.append(EquipmentGroupType.main_fuel_type.in_(selected_values))
+
+        if include_empty:
+            criteria.append(column.is_(None))
+            if index in (1, 3, 4, 5):
+                criteria.append(column == "")
+        if not criteria:
+            return query.filter(EquipmentGroupType.id == -1)
+        query = query.filter(or_(*criteria))
+
+    return query
+
+
 def equipment_group_query(
-        equipment_group_filter=None, 
-        technology_type_filter=None, 
-        technology_availability_filter=None, 
-        sort_by="display_order", 
-        sort_dir="asc"):
+        equipment_group_filter=None,
+        station_type_filter=None,
+        technology_availability_filter=None,
+        sort_by="display_order",
+        sort_dir="asc",
+        display_order_filter=None,
+        technology_block_type_filter=None,
+        column_filters=None):
     """ Базовый запрос для выборки типов групп оборудования с фильтрацией и сортировкой. """
 
     # Валидация сортировки
-    allowed_sort_by = {"id", "name", "technology_type", "technology_availability", "display_order", "number"}
+    allowed_sort_by = {
+        "id",
+        "name",
+        "station_type",
+        "technology_block_type",
+        "tes_type",
+        "main_fuel_type",
+        "technology_availability",
+        "display_order",
+        "number",
+    }
     sort_by = sort_by if sort_by in allowed_sort_by else "display_order"
 
     sort_dir = (sort_dir or "asc").lower()
     sort_dir = "desc" if sort_dir == "desc" else "asc"
 
-    # Безопасная конвертация ID-фильтров
-    technology_type_id = _to_int_or_none(technology_type_filter)
+    # Безопасная конвертация фильтров по связанным справочникам
+    station_type_id = _to_int_or_none(station_type_filter)
     technology_availability_id = _to_int_or_none(technology_availability_filter)
 
     # Базовый запрос
@@ -273,34 +436,46 @@ def equipment_group_query(
 
     # Загрузка связанных данных
     query = query.options(
-        joinedload(EquipmentGroupType.technology_type),
+        joinedload(EquipmentGroupType.station_type),
         joinedload(EquipmentGroupType.technology_availability)
     )
 
     # Отслеживание примененных JOIN'ов для избежания дублирования
-    joined_tech_type = False
+    joined_station_type = False
     joined_tech_avail = False
 
     # Фильтрация
     if equipment_group_filter:
         query = query.filter(EquipmentGroupType.name.ilike(f"%{equipment_group_filter}%"))
 
-    # Фильтр по типу технологии:
-    # - если передан ID (из выпадающего списка) – фильтруем по EquipmentGroupType.id_technology_type
-    # - если передана строка (ручной ввод) – фильтруем по имени типа технологии
-    if technology_type_id is not None:
-        query = query.filter(EquipmentGroupType.id_technology_type == technology_type_id)
-    elif technology_type_filter:
+    if display_order_filter == "__empty__":
+        query = query.filter(EquipmentGroupType.display_order.is_(None))
+    elif display_order_filter not in (None, ""):
+        display_order = _to_int_or_none(display_order_filter)
+        query = query.filter(
+            EquipmentGroupType.display_order == display_order
+            if display_order is not None
+            else EquipmentGroupType.id == -1
+        )
+
+    # Фильтр по типу станции принимает ID из списка или текстовое имя.
+    if station_type_filter == "__empty__":
+        query = query.filter(EquipmentGroupType.id_station_type.is_(None))
+    elif station_type_id is not None:
+        query = query.filter(EquipmentGroupType.id_station_type == station_type_id)
+    elif station_type_filter:
         query = query.join(
-            TechnologyType,
-            EquipmentGroupType.id_technology_type == TechnologyType.id,
+            StationType,
+            EquipmentGroupType.id_station_type == StationType.id,
             isouter=True,
         )
-        query = query.filter(TechnologyType.name.ilike(f"%{technology_type_filter}%"))
-        joined_tech_type = True
+        query = query.filter(StationType.name.ilike(f"%{station_type_filter}%"))
+        joined_station_type = True
 
-    # Фильтр по доступности технологии (аналогично типу технологии)
-    if technology_availability_id is not None:
+    # Фильтр по доступности технологии работает по ID или имени.
+    if technology_availability_filter == "__empty__":
+        query = query.filter(EquipmentGroupType.id_technology_availability.is_(None))
+    elif technology_availability_id is not None:
         query = query.filter(EquipmentGroupType.id_technology_availability == technology_availability_id)
     elif technology_availability_filter:
         query = query.join(
@@ -311,13 +486,31 @@ def equipment_group_query(
         query = query.filter(TechnologyAvailability.name.ilike(f"%{technology_availability_filter}%"))
         joined_tech_avail = True
 
+    if technology_block_type_filter == "__empty__":
+        query = query.filter(EquipmentGroupType.technology_block_type.is_(None))
+    elif technology_block_type_filter:
+        if technology_block_type_filter in TECHNOLOGY_BLOCK_TYPES:
+            query = query.filter(
+                EquipmentGroupType.technology_block_type == technology_block_type_filter
+            )
+        else:
+            query = query.filter(EquipmentGroupType.id == -1)
+
+    query = _apply_equipment_group_column_filters(query, column_filters)
+
     # Сортировка
     if sort_by == "name":
         sort_col = EquipmentGroupType.name
-    elif sort_by == "technology_type":
-        if not joined_tech_type:
-            query = query.join(TechnologyType, EquipmentGroupType.id_technology_type == TechnologyType.id, isouter=True)
-        sort_col = TechnologyType.name
+    elif sort_by == "station_type":
+        if not joined_station_type:
+            query = query.join(StationType, EquipmentGroupType.id_station_type == StationType.id, isouter=True)
+        sort_col = StationType.name
+    elif sort_by == "technology_block_type":
+        sort_col = EquipmentGroupType.technology_block_type
+    elif sort_by == "tes_type":
+        sort_col = EquipmentGroupType.tes_type
+    elif sort_by == "main_fuel_type":
+        sort_col = EquipmentGroupType.main_fuel_type
     elif sort_by == "technology_availability":
         if not joined_tech_avail:
             query = query.join(TechnologyAvailability, EquipmentGroupType.id_technology_availability == TechnologyAvailability.id, isouter=True)
@@ -342,24 +535,137 @@ def equipment_group_query(
     return query
 
 
+def _named_equipment_group_filter_options(rows, *, value_attribute, relationship_attribute):
+    groups = {}
+    for row in rows:
+        related = getattr(row, relationship_attribute)
+        label = " ".join(str(getattr(related, "name", "") or "").split())
+        key = label.casefold()
+        group = groups.setdefault(key, {"label": label, "values": set(), "display_order": None})
+        if label < group["label"]:
+            group["label"] = label
+        value = getattr(row, value_attribute)
+        group["values"].add("" if value is None else str(value))
+        if row.display_order is not None and (
+            group["display_order"] is None or row.display_order < group["display_order"]
+        ):
+            group["display_order"] = row.display_order
+
+    options = []
+    for group in sorted(
+        groups.values(),
+        key=lambda item: (
+            item["display_order"] is None,
+            item["display_order"] if item["display_order"] is not None else 0,
+            item["label"].casefold(),
+            item["label"],
+        ),
+    ):
+        values = sorted(group["values"], key=lambda value: (value != "", int(value) if value else 0))
+        options.append({
+            "value": ",".join(values),
+            "values": values,
+            "label": group["label"] or "(Пустые)",
+            "display_order": group["display_order"],
+        })
+    return options
+
+
+@no_autoflush
+def get_equipment_group_filter_options():
+    rows = equipment_group_query(sort_by="id").all()
+
+    values_by_column = [
+        {"" if row.display_order is None else str(row.display_order): "" if row.display_order is None else str(row.display_order) for row in rows},
+        {row.name or "": row.name or "" for row in rows},
+        None,
+        {row.technology_block_type or "": row.technology_block_type or "" for row in rows},
+        {row.tes_type or "": row.tes_type or "" for row in rows},
+        {row.main_fuel_type or "": row.main_fuel_type or "" for row in rows},
+        None,
+    ]
+    display_orders_by_column = [
+        {"" if row.display_order is None else str(row.display_order): row.display_order for row in rows},
+        {},
+        None,
+        {},
+        {},
+        {},
+        None,
+    ]
+    for row in rows:
+        for index, value in (
+            (1, row.name or ""),
+            (3, row.technology_block_type or ""),
+            (4, row.tes_type or ""),
+            (5, row.main_fuel_type or ""),
+        ):
+            current_order = display_orders_by_column[index].get(value)
+            if row.display_order is not None and (current_order is None or row.display_order < current_order):
+                display_orders_by_column[index][value] = row.display_order
+
+    options = []
+    for index, values in enumerate(values_by_column):
+        if index == 2:
+            options.append(_named_equipment_group_filter_options(
+                rows,
+                value_attribute="id_station_type",
+                relationship_attribute="station_type",
+            ))
+            continue
+        if index == 6:
+            options.append(_named_equipment_group_filter_options(
+                rows,
+                value_attribute="id_technology_availability",
+                relationship_attribute="technology_availability",
+            ))
+            continue
+
+        display_orders = display_orders_by_column[index]
+        sorted_values = sorted(
+            values,
+            key=lambda value: (
+                display_orders.get(value) is None,
+                display_orders.get(value) if display_orders.get(value) is not None else 0,
+                values[value].casefold(),
+                values[value],
+            ),
+        )
+        options.append([
+            {
+                "value": value,
+                "label": values[value] or "(Пустые)",
+                "display_order": display_orders.get(value),
+            }
+            for value in sorted_values
+        ])
+    return options
+
+
 @no_autoflush
 def get_equipment_group_list(
-    page, 
-    per_page, 
+    page,
+    per_page,
     equipment_group_filter=None,
-    technology_type_filter=None,
+    station_type_filter=None,
     technology_availability_filter=None,
-    sort_by="display_order", 
-    sort_dir="asc"):
+    sort_by="display_order",
+    sort_dir="asc",
+    display_order_filter=None,
+    technology_block_type_filter=None,
+    column_filters=None):
     """ Получает список типов групп оборудования с пагинацией, фильтрацией и сортировкой. """
     
     # Базовый запрос
     query = equipment_group_query(
         equipment_group_filter=equipment_group_filter,
-        technology_type_filter=technology_type_filter,
+        station_type_filter=station_type_filter,
         technology_availability_filter=technology_availability_filter,
         sort_by=sort_by,
         sort_dir=sort_dir,
+        display_order_filter=display_order_filter,
+        technology_block_type_filter=technology_block_type_filter,
+        column_filters=column_filters,
     )
 
     # Пагинация
@@ -394,7 +700,7 @@ def update_equipment_group_service(data, user):
                 last_entity_id = equipment_group_id
                 display_order = record.get("display_order")
                 name = (record.get("name") or "").strip()
-                new_technology_type_id = _to_int_or_none(record.get("technology_type_id"), keep_zero=False)
+                new_station_type_id = _to_int_or_none(record.get("station_type_id"), keep_zero=False)
 
                 # Проверка наличия наименования
                 if not name:
@@ -417,10 +723,28 @@ def update_equipment_group_service(data, user):
                         entity_id=equipment_group_id)
                     raise ValueError(f"Запись с ID «{equipment_group_id}» не найдена.")
 
-                # Пара (name, technology_type): при дубле с уже существующей записью – сливаем с нее
-                if name != (obj.name or "") or new_technology_type_id != obj.id_technology_type:
+                effective_station_type_id = (
+                    new_station_type_id if "station_type_id" in record else obj.id_station_type
+                )
+                effective_main_fuel_type = (
+                    _normalize_equipment_group_choice(
+                        record.get("main_fuel_type"), MAIN_FUEL_TYPES, "Тип основного топлива"
+                    )
+                    if "main_fuel_type" in record
+                    else obj.main_fuel_type
+                )
+                if (
+                    name != (obj.name or "")
+                    or effective_station_type_id != obj.id_station_type
+                    or effective_main_fuel_type != obj.main_fuel_type
+                ):
                     dup = (
-                        _equipment_group_dup_query(name, new_technology_type_id, exclude_id=equipment_group_id)
+                        _equipment_group_dup_query(
+                            name,
+                            effective_station_type_id,
+                            exclude_id=equipment_group_id,
+                            main_fuel_type=effective_main_fuel_type,
+                        )
                         .order_by(EquipmentGroupType.id.asc())
                         .with_for_update()
                         .first()
@@ -458,18 +782,52 @@ def update_equipment_group_service(data, user):
                     obj.display_order = display_order
 
                 # Проверка наличия типа технологии
-                if "technology_type_id" in record:
-                    new_val = new_technology_type_id
-                    if new_val != obj.id_technology_type:
-                        new_obj = db.session.get(TechnologyType, new_val) if new_val is not None else None
+                if "station_type_id" in record:
+                    new_val = new_station_type_id
+                    if new_val != obj.id_station_type:
+                        new_obj = db.session.get(StationType, new_val) if new_val is not None else None
                         if new_val is not None and not new_obj:
-                            raise ValueError(f"Тип технологии с id={new_val} не найден.")
+                            raise ValueError(f"Тип станции с id={new_val} не найден.")
                         
-                        prev_obj = db.session.get(TechnologyType, obj.id_technology_type) if obj.id_technology_type else None
+                        prev_obj = db.session.get(StationType, obj.id_station_type) if obj.id_station_type else None
                         old_name = prev_obj.name if prev_obj else "не указано"
                         new_name = new_obj.name if new_obj else "не указано"
-                        changes.append(format_field_change("id_technology_type", old_name, new_name, "equipment_group"))
-                        obj.id_technology_type = new_val
+                        changes.append(format_field_change("id_station_type", old_name, new_name, "equipment_group"))
+                        obj.id_station_type = new_val
+
+                if "technology_block_type" in record:
+                    new_block_type = _normalize_technology_block_type(
+                        record.get("technology_block_type")
+                    )
+                    if new_block_type != obj.technology_block_type:
+                        changes.append(
+                            format_field_change(
+                                "technology_block_type",
+                                obj.technology_block_type or "не указано",
+                                new_block_type or "не указано",
+                                "equipment_group",
+                            )
+                        )
+                        obj.technology_block_type = new_block_type
+
+                for field_name, choices in (
+                    ("tes_type", POWER_PLANT_TYPES),
+                    ("main_fuel_type", MAIN_FUEL_TYPES),
+                ):
+                    if field_name in record:
+                        new_value = _normalize_equipment_group_choice(
+                            record.get(field_name), choices, label
+                        )
+                        if new_value != getattr(obj, field_name):
+                            changes.append(
+                                format_field_change(
+                                    field_name,
+                                    getattr(obj, field_name) or "не указано",
+                                    new_value or "не указано",
+                                    "equipment_group",
+                                )
+                            )
+                            setattr(obj, field_name, new_value)
 
                 # Проверка наличия типа доступности технологии
                 if "technology_availability_id" in record:
@@ -550,8 +908,17 @@ def add_equipment_group_service(data, user):
             for record in data:
                 display_order = record.get("display_order")
                 name = (record.get("name") or "").strip()
-                technology_type_id = _to_int_or_none(record.get("technology_type_id"), keep_zero=False)
+                station_type_id = _to_int_or_none(record.get("station_type_id"), keep_zero=False)
                 technology_availability_id = _to_int_or_none(record.get("technology_availability_id"), keep_zero=False)
+                technology_block_type = _normalize_technology_block_type(
+                    record.get("technology_block_type")
+                )
+                tes_type = _normalize_equipment_group_choice(
+                    record.get("tes_type"), POWER_PLANT_TYPES, "Тип АЭС/ТЭС"
+                )
+                main_fuel_type = _normalize_equipment_group_choice(
+                    record.get("main_fuel_type"), MAIN_FUEL_TYPES, "Тип основного топлива"
+                )
 
                 if not name:
                     log_to_db(
@@ -562,10 +929,10 @@ def add_equipment_group_service(data, user):
                     raise ValueError("Каждая запись должна содержать 'name'.")
 
                 # Проверяем существование типа технологии (если указан)
-                if technology_type_id is not None:
-                    obj = db.session.get(TechnologyType, technology_type_id)
+                if station_type_id is not None:
+                    obj = db.session.get(StationType, station_type_id)
                     if not obj:
-                        raise ValueError(f"Тип технологии с id={technology_type_id} не найден.")
+                        raise ValueError(f"Тип станции с id={station_type_id} не найден.")
                 
                 # Проверяем существование типа доступности технологии (если указан)
                 if technology_availability_id is not None:
@@ -573,13 +940,18 @@ def add_equipment_group_service(data, user):
                     if not obj:
                         raise ValueError(f"Тип доступности технологии с id={technology_availability_id} не найден.")
 
-                dup = (_equipment_group_dup_query(name, technology_type_id)
+                dup = (_equipment_group_dup_query(
+                           name,
+                           station_type_id,
+                           main_fuel_type=main_fuel_type,
+                       )
                        .with_for_update()
                        .first())
                 if dup:
-                    tech_name = get_technology_type_name(technology_type_id) or "не указано"
+                    station_name = _station_type_name(station_type_id) or "не указано"
                     raise ValueError(
-                        f"Запись с наименованием «{name}» и типом технологии «{tech_name}» уже существует."
+                        f"Запись с наименованием «{name}», типом станции «{station_name}» "
+                        f"и типом основного топлива «{main_fuel_type or 'не указано'}» уже существует."
                     )
 
                 # Проверяем уникальность display_order при создании
@@ -593,8 +965,11 @@ def add_equipment_group_service(data, user):
                 obj = EquipmentGroupType(
                     display_order=display_order,
                     name=name,
-                    id_technology_type=technology_type_id,
-                    id_technology_availability=technology_availability_id
+                    id_station_type=station_type_id,
+                    id_technology_availability=technology_availability_id,
+                    technology_block_type=technology_block_type,
+                    tes_type=tes_type,
+                    main_fuel_type=main_fuel_type,
                 )
                 set_db_version_on_create(obj)
                 db.session.add(obj)
@@ -604,7 +979,7 @@ def add_equipment_group_service(data, user):
                     user, 
                     "Создан тип группы оборудования", 
                     f"Порядок отображения: {_dash(display_order)}; "
-                    f"Тип технологии: {get_technology_type_name(technology_type_id)} "
+                    f"Тип станции: {_station_type_name(station_type_id)} "
                     f"Тип доступности технологии: {get_technology_availability_name(technology_availability_id)} ",
                     entity_type="equipment_group", 
                     entity_id=obj.id)
@@ -644,86 +1019,165 @@ def add_equipment_group_all_versions_service(data, user):
         raise ValueError(
             "В системе нет зарегистрированных версий БД – нельзя выполнить добавление «во всех версиях»."
         )
-    shared_ref = str(uuid.uuid4())
-
     def _do_inserts():
         with db.session.no_autoflush:
+            planned_records = []
+            existing_records = []
+
             for record in data:
                 display_order = record.get("display_order")
                 name = (record.get("name") or "").strip()
-                technology_type_id = _to_int_or_none(record.get("technology_type_id"), keep_zero=False)
+                station_type_id = _to_int_or_none(record.get("station_type_id"), keep_zero=False)
                 technology_availability_id = _to_int_or_none(
                     record.get("technology_availability_id"), keep_zero=False
                 )
+                technology_block_type = _normalize_technology_block_type(
+                    record.get("technology_block_type")
+                )
+                tes_type = _normalize_equipment_group_choice(
+                    record.get("tes_type"), POWER_PLANT_TYPES, "Тип АЭС/ТЭС"
+                )
+                main_fuel_type = _normalize_equipment_group_choice(
+                    record.get("main_fuel_type"), MAIN_FUEL_TYPES, "Тип основного топлива"
+                )
 
                 if not name:
-                    log_to_db(
-                        user,
-                        "Ошибка валидации (добавление во всех версиях)",
-                        f"Запись: {record}",
-                        entity_type="equipment_group",
-                    )
                     raise ValueError("Каждая запись должна содержать 'name'.")
 
-                if technology_type_id is not None:
-                    obj = db.session.get(TechnologyType, technology_type_id)
-                    if not obj:
-                        raise ValueError(f"Тип технологии с id={technology_type_id} не найден.")
+                for source_id, model, label in (
+                    (station_type_id, StationType, "Тип станции"),
+                    (technology_availability_id, TechnologyAvailability, "Тип доступности технологии"),
+                ):
+                    if source_id is not None and db.session.get(model, source_id) is None:
+                        raise ValueError(f"{label} с id={source_id} не найден.")
 
-                if technology_availability_id is not None:
-                    obj = db.session.get(TechnologyAvailability, technology_availability_id)
-                    if not obj:
-                        raise ValueError(
-                            f"Тип доступности технологии с id={technology_availability_id} не найден."
-                        )
-
-                for vid in version_ids:
-                    vlabel = f"версия БД id={vid}"
-
-                    dup = _equipment_group_dup_query_for_version(
-                        name, technology_type_id, vid, exclude_id=None
+                for version_id in version_ids:
+                    target_station_type_id = _refdata_record_id_for_version(
+                        StationType, station_type_id, version_id, "Тип станции"
                     )
-                    if dup.with_for_update().first():
-                        tech_name = get_technology_type_name(technology_type_id) or "не указано"
-                        raise ValueError(
-                            f"В {vlabel} уже есть запись с наименованием «{name}» "
-                            f"и типом технологии «{tech_name}»."
+                    target_availability_id = _refdata_record_id_for_version(
+                        TechnologyAvailability,
+                        technology_availability_id,
+                        version_id,
+                        "Тип доступности технологии",
+                    )
+                    duplicate = (
+                        _equipment_group_dup_query_for_version(
+                            name,
+                            target_station_type_id,
+                            version_id,
+                            main_fuel_type=main_fuel_type,
                         )
+                        .with_for_update()
+                        .all()
+                    )
+                    if len(duplicate) > 1:
+                        raise ValueError(
+                            f"В версии БД id={version_id} найдено несколько записей "
+                            f"с наименованием «{name}», выбранными типом станции и типом основного топлива."
+                        )
+                    if duplicate:
+                        existing_records.append((version_id, duplicate[0]))
+                        continue
 
                     if display_order is not None:
                         q_display = (
                             filter_by_explicit_db_version(
-                                EquipmentGroupType.query, EquipmentGroupType, vid
+                                EquipmentGroupType.query, EquipmentGroupType, version_id
                             )
                             .filter(EquipmentGroupType.display_order == display_order)
                             .with_for_update()
                         )
                         if q_display.first():
                             raise ValueError(
-                                f"Порядок отображения «{display_order}» уже занят в {vlabel}."
+                                f"Порядок отображения «{display_order}» уже занят "
+                                f"в версии БД id={version_id}."
                             )
 
-                    obj = EquipmentGroupType(
-                        display_order=display_order,
-                        name=name,
-                        id_technology_type=technology_type_id,
-                        id_technology_availability=technology_availability_id,
+                    planned_records.append(
+                        {
+                            "version_id": version_id,
+                            "display_order": display_order,
+                            "name": name,
+                            "station_type_id": target_station_type_id,
+                            "technology_availability_id": target_availability_id,
+                            "technology_block_type": technology_block_type,
+                            "tes_type": tes_type,
+                            "main_fuel_type": main_fuel_type,
+                        }
                     )
-                    obj.ref_uuid = shared_ref
-                    obj.database_version_id = vid
-                    db.session.add(obj)
-                    db.session.flush()
 
-                    log_to_db(
-                        user,
-                        "Создан тип группы оборудования (во всех версиях БД)",
-                        f"Наименование: {name}; {vlabel}; "
-                        f"Порядок: {_dash(display_order)}; "
-                        f"Тип технологии: {get_technology_type_name(technology_type_id)}; "
-                        f"Тип доступности: {get_technology_availability_name(technology_availability_id)}",
-                        entity_type="equipment_group",
-                        entity_id=obj.id,
+            existing_refs = {
+                (obj.ref_uuid or "").strip()
+                for _version_id, obj in existing_records
+                if (obj.ref_uuid or "").strip()
+            }
+            if len(existing_refs) > 1:
+                raise ValueError(
+                    "Найденные записи с таким наименованием уже связаны с разными "
+                    "ref_uuid. Сначала проверьте их соответствие между версиями БД."
+                )
+            shared_ref = next(iter(existing_refs), str(uuid.uuid4()))
+
+            def _ref_uuid_is_taken(ref_uuid):
+                for item in planned_records:
+                    existing_ref = (
+                        filter_by_explicit_db_version(
+                            EquipmentGroupType.query,
+                            EquipmentGroupType,
+                            item["version_id"],
+                        )
+                        .filter(EquipmentGroupType.ref_uuid == ref_uuid)
+                        .with_for_update()
+                        .first()
                     )
+                    if existing_ref:
+                        return True
+                return False
+
+            if _ref_uuid_is_taken(shared_ref):
+                # Не переиспользуем UUID уже существующей посторонней записи.
+                # Оставляем совпавшую запись без изменений, а новые копии связываем новым UUID.
+                for _attempt in range(5):
+                    shared_ref = str(uuid.uuid4())
+                    if not _ref_uuid_is_taken(shared_ref):
+                        break
+                else:
+                    raise ValueError(
+                        "Не удалось подобрать свободный ref_uuid для новых копий "
+                        "группы оборудования."
+                    )
+
+            for _version_id, obj in existing_records:
+                if not (obj.ref_uuid or "").strip():
+                    obj.ref_uuid = shared_ref
+
+            for item in planned_records:
+                obj = EquipmentGroupType(
+                    display_order=item["display_order"],
+                    name=item["name"],
+                    id_station_type=item["station_type_id"],
+                    id_technology_availability=item["technology_availability_id"],
+                    technology_block_type=item["technology_block_type"],
+                    tes_type=item["tes_type"],
+                    main_fuel_type=item["main_fuel_type"],
+                )
+                obj.ref_uuid = shared_ref
+                obj.database_version_id = item["version_id"]
+                db.session.add(obj)
+                db.session.flush()
+
+                log_to_db(
+                    user,
+                    "Создан тип группы оборудования (во всех версиях БД)",
+                    f"Наименование: {item['name']}; версия БД id={item['version_id']}; "
+                    f"Порядок: {_dash(item['display_order'])}; "
+                    f"Тип станции: {_station_type_name(item['station_type_id'])}; "
+                    f"Тип доступности: "
+                    f"{get_technology_availability_name(item['technology_availability_id'])}",
+                    entity_type="equipment_group",
+                    entity_id=obj.id,
+                )
 
     try:
         _do_inserts()
@@ -792,24 +1246,48 @@ def update_equipment_group_all_versions_service(data, user):
                     .with_for_update()
                     .all()
                 )
+                target_rows = _select_version_targets_for_update(anchor, target_rows)
+                if not target_rows:
+                    raise ValueError(
+                        f"Для записи id={eg_id_int} не найдены копии с заполненной "
+                        f"версией БД по ref_uuid={anchor.ref_uuid}."
+                    )
 
                 requested_display_order = record.get("display_order")
+                update_display_order = requested_display_order != anchor.display_order
                 requested_name = (record.get("name") or "").strip()
-                requested_technology_type_id = _to_int_or_none(
-                    record.get("technology_type_id"), keep_zero=False
+                requested_station_type_id = _to_int_or_none(
+                    record.get("station_type_id"), keep_zero=False
                 )
                 requested_technology_availability_id = _to_int_or_none(
                     record.get("technology_availability_id"), keep_zero=False
+                )
+                requested_technology_block_type = (
+                    _normalize_technology_block_type(record.get("technology_block_type"))
+                    if "technology_block_type" in record
+                    else None
+                )
+                requested_tes_type = (
+                    _normalize_equipment_group_choice(record.get("tes_type"), POWER_PLANT_TYPES, "Тип АЭС/ТЭС")
+                    if "tes_type" in record
+                    else None
+                )
+                requested_main_fuel_type = (
+                    _normalize_equipment_group_choice(
+                        record.get("main_fuel_type"), MAIN_FUEL_TYPES, "Тип основного топлива"
+                    )
+                    if "main_fuel_type" in record
+                    else None
                 )
 
                 if not requested_name:
                     raise ValueError("Поле 'name' обязательно для заполнения.")
 
-                if requested_technology_type_id is not None:
-                    tech_obj = db.session.get(TechnologyType, requested_technology_type_id)
+                if requested_station_type_id is not None:
+                    tech_obj = db.session.get(StationType, requested_station_type_id)
                     if not tech_obj:
                         raise ValueError(
-                            f"Тип технологии с id={requested_technology_type_id} не найден."
+                            f"Тип станции с id={requested_station_type_id} не найден."
                         )
 
                 if requested_technology_availability_id is not None:
@@ -823,14 +1301,24 @@ def update_equipment_group_all_versions_service(data, user):
 
                 for obj in target_rows:
                     target_version_id = obj.database_version_id
-                    target_display_order = requested_display_order
-
+                    target_display_order = (
+                        requested_display_order if update_display_order else obj.display_order
+                    )
+                    target_station_type_id = _refdata_record_id_for_version(
+                        StationType, requested_station_type_id, target_version_id, "Тип станции"
+                    )
+                    target_main_fuel_type = (
+                        requested_main_fuel_type
+                        if "main_fuel_type" in record
+                        else obj.main_fuel_type
+                    )
                     dup = (
                         _equipment_group_dup_query_for_version(
                             requested_name,
-                            requested_technology_type_id,
+                            target_station_type_id,
                             target_version_id,
                             exclude_id=obj.id,
+                            main_fuel_type=target_main_fuel_type,
                         )
                         .order_by(EquipmentGroupType.id.asc())
                         .with_for_update()
@@ -839,7 +1327,8 @@ def update_equipment_group_all_versions_service(data, user):
                     if dup:
                         raise ValueError(
                             f"В версии БД id={target_version_id} уже есть запись с наименованием "
-                            f"«{requested_name}» и выбранным типом технологии."
+                            f"«{requested_name}», выбранными типом станции и типом основного топлива "
+                            f"«{target_main_fuel_type or 'не указано'}»."
                         )
 
                     if target_display_order != obj.display_order and target_display_order is not None:
@@ -873,23 +1362,52 @@ def update_equipment_group_all_versions_service(data, user):
                         changes.append(f"Порядок отображения: {old_val} → {new_val}")
                         obj.display_order = target_display_order
 
-                    if requested_technology_type_id != obj.id_technology_type:
+                    if target_station_type_id != obj.id_station_type:
                         prev_obj = (
-                            db.session.get(TechnologyType, obj.id_technology_type)
-                            if obj.id_technology_type
+                            db.session.get(StationType, obj.id_station_type)
+                            if obj.id_station_type
                             else None
                         )
                         new_obj = (
-                            db.session.get(TechnologyType, requested_technology_type_id)
-                            if requested_technology_type_id is not None
+                            db.session.get(StationType, target_station_type_id)
+                            if target_station_type_id is not None
                             else None
                         )
                         old_name = prev_obj.name if prev_obj else "не указано"
                         new_name = new_obj.name if new_obj else "не указано"
                         changes.append(
-                            format_field_change("id_technology_type", old_name, new_name, "equipment_group")
+                            format_field_change("id_station_type", old_name, new_name, "equipment_group")
                         )
-                        obj.id_technology_type = requested_technology_type_id
+                        obj.id_station_type = target_station_type_id
+
+                    if (
+                        "technology_block_type" in record
+                        and requested_technology_block_type != obj.technology_block_type
+                    ):
+                        changes.append(
+                            format_field_change(
+                                "technology_block_type",
+                                obj.technology_block_type or "не указано",
+                                requested_technology_block_type or "не указано",
+                                "equipment_group",
+                            )
+                        )
+                        obj.technology_block_type = requested_technology_block_type
+
+                    for field_name, requested_value in (
+                        ("tes_type", requested_tes_type),
+                        ("main_fuel_type", requested_main_fuel_type),
+                    ):
+                        if field_name in record and requested_value != getattr(obj, field_name):
+                            changes.append(
+                                format_field_change(
+                                    field_name,
+                                    getattr(obj, field_name) or "не указано",
+                                    requested_value or "не указано",
+                                    "equipment_group",
+                                )
+                            )
+                            setattr(obj, field_name, requested_value)
 
                     if requested_technology_availability_id != obj.id_technology_availability:
                         prev_obj = (
@@ -1087,17 +1605,22 @@ def delete_equipment_group_service(ids, user):
 def export_equipment_group_service(
     user,
     equipment_group_filter=None,
-    technology_type_filter=None,
+    station_type_filter=None,
     technology_availability_filter=None,
     sort_by="display_order",
-    sort_dir="asc",):
+    sort_dir="asc",
+    display_order_filter=None,
+    technology_block_type_filter=None,
+    column_filters=None):
     """ Экспортирует данные типов групп оборудования в Excel. """
 
     log_to_db(
         user, "Начата выгрузка таблицы типов групп оборудования. Параметры экспорта",
         (
             f"Фильтр по столбцу: Наименование типа группы оборудования = {equipment_group_filter}, "
-            f"Тип технологии = {technology_type_filter}, "
+            f"Порядок отображения = {display_order_filter}, "
+            f"Тип станции = {station_type_filter}, "
+            f"Тип блочности = {technology_block_type_filter}, "
             f"Доступность технологии = {technology_availability_filter}, "
             f"Сортировка по = {sort_by}, направление сортировки = {sort_dir}."
         )
@@ -1107,10 +1630,13 @@ def export_equipment_group_service(
     # Базовый запрос
     query = equipment_group_query(
         equipment_group_filter=equipment_group_filter,
-        technology_type_filter=technology_type_filter,
+        station_type_filter=station_type_filter,
         technology_availability_filter=technology_availability_filter,
         sort_by=sort_by,
         sort_dir=sort_dir,
+        display_order_filter=display_order_filter,
+        technology_block_type_filter=technology_block_type_filter,
+        column_filters=column_filters,
     )
 
     # Получение данных
@@ -1129,7 +1655,10 @@ def export_equipment_group_service(
             "ID": o.id,
             "Порядок отображения": _dash(o.display_order),
             "Наименование": _dash(o.name),
-            "Тип технологии": _dash(o.technology_type.name if o.technology_type else None),
+            "Тип станции": _dash(o.station_type.name if o.station_type else None),
+            "Тип блочности": _dash(o.technology_block_type),
+            "Тип АЭС/ТЭС": _dash(o.tes_type),
+            "Тип основного топлива": _dash(o.main_fuel_type),
             "Доступность технологии": _dash(o.technology_availability.name if o.technology_availability else None),
         })
 
@@ -1185,7 +1714,7 @@ def export_equipment_group_mappings_service(
 
     query = equipment_group_query(
         equipment_group_filter=equipment_group_filter,
-        technology_type_filter=None,
+        station_type_filter=None,
         technology_availability_filter=None,
         sort_by=sort_by if sort_by in {"id", "name", "display_order"} else "id",
         sort_dir=sort_dir,

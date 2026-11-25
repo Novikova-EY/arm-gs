@@ -86,6 +86,21 @@ def test_modernization_display_keeps_expected_when_no_current_fact():
         assert Machine.modernization_display.fget(m) == "2027"
 
 
+def test_expected_current_year_events_remain_visible_without_fact():
+    m = _machine_ns(
+        date_exploitation_expected=2025,
+        date_decompressing_expected=2025,
+        date_modernization_power_change_expected=2025,
+    )
+    with patch(
+        "app.common.services.get_services.years.years_get_services.get_current_year",
+        return_value=2025,
+    ):
+        assert Machine.commission_display.fget(m) == 2025
+        assert Machine.decompressing_display.fget(m) == 2025
+        assert Machine.modernization_display.fget(m) == "2025"
+
+
 def test_commission_display_hides_expected_when_joining_fact_current_year():
     m = _machine_ns(
         date_exploitation_expected=2026,
@@ -131,27 +146,110 @@ def test_ascii_quotes_still_normalized():
     assert _replace_quotes_sequentially('АО "Группа"') == "АО «Группа»"
 
 
-# --- 6) decommission filter 01.01.XX → XX-1 (pattern contract) ---
+# --- 6) decommission filter January 1 → previous displayed year ---
 
 
-def test_decompressing_filter_0101_patterns():
-    """Same pattern contract as modernization filter / card display."""
-    years_only = [2024]
-    pats = []
-    for y in years_only:
-        pats.append(rf"01\.01\.{y + 1}\b")
-        pats.append(rf"(?<!01\.01\.){y}(?!\d)")
-    fact_regex = "(" + "|".join(pats) + ")"
-    assert r"01\.01\.2025\b" in fact_regex
-    assert r"(?<!01\.01\.)2024(?!\d)" in fact_regex
-    # 01.01.2025 must match year filter 2024, not 2025
+def test_decompressing_filter_matches_card_year_for_supported_date_formats():
+    """Actual fact-date filter must agree with Machine.decompressing_display."""
     import re
 
-    assert re.search(fact_regex, "01.01.2025")
-    assert not re.search(
-        "(" + "|".join([rf"01\.01\.{2025 + 1}\b", rf"(?<!01\.01\.){2025}(?!\d)"]) + ")",
-        "01.01.2025",
+    from sqlalchemy.dialects import postgresql
+
+    from app.generation.services.station_services.filters_services import (
+        build_date_decompressing_filter,
     )
+
+    def fact_regex_for(year):
+        condition = build_date_decompressing_filter(
+            Machine, {"date_decompressing_expected_filter": [year]}
+        )
+        compiled = condition.compile(dialect=postgresql.dialect())
+        return next(
+            value
+            for key, value in compiled.params.items()
+            if key.startswith("date_decompressing_fact")
+        )
+
+    for january_first in ("01.01.2025", "01-01-2025", "2025-01-01", "2025"):
+        assert re.search(fact_regex_for(2024), january_first)
+        assert not re.search(fact_regex_for(2025), january_first)
+
+    for another_2025_date in ("15.03.2025", "15-03-2025", "2025-03-15"):
+        assert re.search(fact_regex_for(2025), another_2025_date)
+        assert not re.search(fact_regex_for(2024), another_2025_date)
+
+
+def test_decompressing_filters_include_detachment_fact_display_year():
+    import re
+
+    from sqlalchemy.dialects import postgresql
+
+    from app.generation.models.pgu_machine.pgu_machine_model import PGUMachine
+    from app.generation.services.station_services.filters_services import (
+        build_date_decompressing_filter,
+        build_date_filters_for_pgu,
+        get_pgu_date_cond_for_filter,
+    )
+
+    filters = {"date_decompressing_expected_filter": [2024]}
+    conditions = [build_date_decompressing_filter(Machine, filters)]
+    conditions.extend(build_date_filters_for_pgu(PGUMachine, filters))
+    conditions.append(
+        get_pgu_date_cond_for_filter(
+            PGUMachine, filters, "date_decompressing_expected_filter"
+        )
+    )
+
+    for condition in conditions:
+        compiled = condition.compile(dialect=postgresql.dialect())
+        sql = str(compiled)
+        fact_regex = next(
+            value
+            for key, value in compiled.params.items()
+            if key.startswith("date_decompressing_fact")
+        )
+        assert "date_detatchment_fact ~" in sql
+        assert re.search(fact_regex, "2025-01-01")
+        assert re.search(fact_regex, "2025")
+        assert not re.search(fact_regex, "2025-03-15")
+
+
+def test_modernization_fact_filters_follow_display_year_for_all_fact_fields():
+    import re
+
+    from sqlalchemy.dialects import postgresql
+
+    from app.generation.models.pgu_machine.pgu_machine_model import PGUMachine
+    from app.generation.services.station_services.filters_services import (
+        build_date_filters_for_pgu,
+        build_date_modernization_filter,
+        get_pgu_date_cond_for_filter,
+    )
+
+    filters = {"date_modernization_expected_filter": [2024]}
+    conditions = [build_date_modernization_filter(Machine, filters)]
+    conditions.extend(build_date_filters_for_pgu(PGUMachine, filters))
+    conditions.append(
+        get_pgu_date_cond_for_filter(
+            PGUMachine, filters, "date_modernization_expected_filter"
+        )
+    )
+
+    for condition in conditions:
+        compiled = condition.compile(dialect=postgresql.dialect())
+        sql = str(compiled)
+        fact_regexes = [
+            value
+            for key, value in compiled.params.items()
+            if key.startswith(("date_relabing_fact", "date_update_fact"))
+        ]
+        assert "date_update_fact ~" in sql
+        assert len(fact_regexes) == 2
+        for january_first in ("01.01.2025", "01-01-2025", "2025-01-01", "2025"):
+            assert all(re.search(pattern, january_first) for pattern in fact_regexes)
+        for ordinary_date in ("15.03.2024", "15-03-2024", "2024-03-15"):
+            assert all(re.search(pattern, ordinary_date) for pattern in fact_regexes)
+        assert all(not re.search(pattern, "2025-03-15") for pattern in fact_regexes)
 
 
 # --- 7) commission year sort: year ASC, not id / odd-even ---
@@ -432,6 +530,17 @@ def test_update_hidden_fields_preserves_year_filter_intersection():
     assert "y < startY || y > endY" in js
 
 
+def test_territory_filter_form_preserves_all_repeated_filters():
+    from pathlib import Path
+
+    template = Path(
+        "app/templates/generation/stations/station_filters_first_row.html"
+    ).read_text(encoding="utf-8")
+    assert "request.args.lists()" in template
+    assert "{% for value in values %}" in template
+    assert 'name="{{ key }}" value="{{ value }}"' in template
+
+
 def test_des_dga_keep_fuel_breakdown_in_totals_summary():
     from pathlib import Path
 
@@ -441,8 +550,122 @@ def test_des_dga_keep_fuel_breakdown_in_totals_summary():
     assert "_tes_type_skips_fuel_breakdown" in text
 
 
+def test_machine_card_and_station_list_share_current_to_plan_name():
+    from app.generation.services.station_services.station_services import (
+        _build_machine_display_name,
+    )
+
+    display_name, before, after = _build_machine_display_name(
+        {2025: "ПЛ-20/661-В-1030", 2026: "TKV00"},
+        {2025: "текущий (оценка)", 2026: "план"},
+        2026,
+        2031,
+        machine=SimpleNamespace(machine_name="TKV00", date_relabing_fact=None),
+    )
+
+    assert display_name == "ПЛ-20/661-В-1030 (TKV00)"
+    assert before == "ПЛ-20/661-В-1030"
+    assert after == "TKV00"
+
+
+def test_display_name_uses_current_year_name_after_fact_relabeling():
+    from app.generation.services.station_services.station_services import (
+        _build_machine_display_name,
+    )
+
+    names = {
+        2022: "Т-100/120-130-4",
+        2023: "Т-100/120-130-4",
+        2024: "Т-130/145-12,8-NG",
+        2025: "Т-130/145-12,8-NG",
+        **{year: "Т-130/145-12,8-NG" for year in range(2026, 2032)},
+    }
+    features = {
+        2022: "факт",
+        2023: "факт",
+        2024: "факт",
+        2025: "текущий (оценка)",
+        **{year: "план" for year in range(2026, 2032)},
+    }
+
+    display_name, before, after = _build_machine_display_name(
+        names,
+        features,
+        2026,
+        2031,
+        machine=SimpleNamespace(
+            machine_name="Т-130/145-12,8-NG",
+            date_relabing_fact="15.12.2024",
+        ),
+    )
+
+    assert display_name == "Т-130/145-12,8-NG"
+    assert before is None
+    assert after is None
+
+
+def test_display_name_includes_all_distinct_planned_names():
+    from app.generation.services.station_services.station_services import (
+        _build_machine_display_name,
+    )
+
+    display_name, before, after = _build_machine_display_name(
+        {2025: "Т-100", 2026: "Т-120", 2027: "Т-120", 2028: "Т-130"},
+        {2025: "текущий (оценка)", 2026: "план", 2027: "план", 2028: "план"},
+        2026,
+        2028,
+    )
+
+    assert display_name == "Т-100 (Т-120, Т-130)"
+    assert before == "Т-100"
+    assert after == "Т-120, Т-130"
+
+
+def test_sync_main_machine_name_uses_current_year_not_first_non_plan_year():
+    from app.generation.services.machine_services.machine_services import (
+        _sync_main_machine_name_from_year_names,
+    )
+
+    years = [2022, 2023, 2024, 2025, 2026, 2027]
+    names = [
+        "Т-100/120-130-4",
+        "Т-100/120-130-4",
+        "Т-130/145-12,8-NG",
+        "Т-130/145-12,8-NG",
+        "Т-130/145-12,8-NG",
+        "Т-130/145-12,8-NG",
+    ]
+    advanced_form = SimpleNamespace(
+        machine_names=SimpleNamespace(
+            entries=[
+                SimpleNamespace(
+                    year=SimpleNamespace(data=year),
+                    year_name=SimpleNamespace(data=name),
+                )
+                for year, name in zip(years, names)
+            ]
+        )
+    )
+    main_form = SimpleNamespace(machine_name=SimpleNamespace(data=""))
+    station = SimpleNamespace(station_type=SimpleNamespace(name="ТЭС"))
+    features = {
+        2022: "факт",
+        2023: "факт",
+        2024: "факт",
+        2025: "текущий (оценка)",
+        2026: "план",
+        2027: "план",
+    }
+
+    _sync_main_machine_name_from_year_names(
+        main_form, advanced_form, station, features, 2026, 2027
+    )
+
+    assert main_form.machine_name.data == "Т-130/145-12,8-NG"
+
+
 def test_apply_machine_display_names_plan_and_fact_relabing_logic():
-    """Контракт формата «до (после)» для плана и факт-перемаркировки."""
+    """Проверяет формат названия для текущего года и нескольких плановых имен."""
     from pathlib import Path
 
     from app.generation.services.station_services.station_services import (
@@ -450,11 +673,8 @@ def test_apply_machine_display_names_plan_and_fact_relabing_logic():
     )
 
     src = Path("app/generation/services/station_services/station_services.py").read_text(encoding="utf-8")
-    assert 'display_name = f"{base_name} ({plan_name})"' in src
-    assert "date_relabing_fact" in src
-    assert 'display_name = f"{before_name} ({after_name})"' in src
+    assert 'display_name = f"{base_name} ({display_name_after})"' in src
     assert 'display_name_before = base_name' in src
-    assert 'display_name_after = plan_name' in src
     assert 'setattr(m, "display_name_before", display_name_before)' in src
     assert 'setattr(m, "display_name_after", display_name_after)' in src
     assert "_split_display_name_before_after" in src

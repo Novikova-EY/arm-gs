@@ -32,7 +32,7 @@
         cell.setAttribute('aria-invalid', state === 'is-save-error' ? 'true' : 'false');
     }
 
-    let selectedEquipmentGroups = null;
+    let selectedEquipmentTechnologies = null;
     const unfilteredEquipmentTotals = new WeakMap();
 
     function hasRowValues(row) {
@@ -43,11 +43,12 @@
         });
     }
 
-    function refreshEquipmentGroupFilter() {
+    function refreshEquipmentTechnologyFilter() {
         for (const row of editor.querySelectorAll('[data-equipment-block]')) {
-            const excluded = selectedEquipmentGroups !== null && (row.dataset.equipmentRollup
-                ? !hasRowValues(row)
-                : !selectedEquipmentGroups.has(row.dataset.equipmentFilterGroup));
+            const technology = row.dataset.equipmentFilterTechnology;
+            const excluded = selectedEquipmentTechnologies !== null && (technology
+                ? !selectedEquipmentTechnologies.has(technology)
+                : row.dataset.equipmentRollup ? !hasRowValues(row) : true);
             row.classList.toggle('territory-group-filter-hidden', excluded);
         }
     }
@@ -57,13 +58,13 @@
         if (!button) return;
         const show = button.getAttribute('aria-pressed') === 'true';
         for (const row of editor.querySelectorAll('[data-value-row]')) {
-            if (row.dataset.equipmentCheckSources) continue;
+            if (row.dataset.priceInputRow !== undefined || row.dataset.equipmentCheckSources) continue;
             const hasValues = hasRowValues(row);
             const note = row.querySelector('[data-field="note"]');
-            const selectedGroup = selectedEquipmentGroups?.has(row.dataset.equipmentFilterGroup);
-            row.hidden = !selectedGroup && !show && !hasValues && !(note && note.value.trim());
+            const selectedTechnology = selectedEquipmentTechnologies?.has(row.dataset.equipmentFilterTechnology);
+            row.hidden = !selectedTechnology && !show && !hasValues && !(note && note.value.trim());
         }
-        refreshEquipmentGroupFilter();
+        refreshEquipmentTechnologyFilter();
     }
 
     function sumEquipmentValues(values, signs = values.map(() => 1)) {
@@ -86,9 +87,10 @@
             .map(row => [row.dataset.equipmentRowKey, row]));
         for (const check of editor.querySelectorAll('[data-equipment-check-sources]')) {
             const sources = JSON.parse(check.dataset.equipmentCheckSources)
-                .map(key => [...rows.get(key).querySelectorAll('[data-raw-value]')]);
+                .map(key => key === null ? null : [...rows.get(key).querySelectorAll('[data-raw-value]')]);
             [...check.querySelectorAll('[data-raw-value]')].forEach((td, index) => {
-                const raw = sumEquipmentValues(sources.map(row => row[index].dataset.rawValue), [1, -1, -1, -1]);
+                const raw = sumEquipmentValues(
+                    sources.map(row => row ? row[index].dataset.rawValue : '0'), [1, -1, -1, -1]);
                 td.dataset.rawValue = raw;
                 td.title = format(raw, 'value', 0);
                 td.textContent = format(raw, 'value', check.dataset.equipmentUnit === 'шт' ? -1 : editor.dataset.rounding);
@@ -102,7 +104,7 @@
             .filter(row => ['type', 'thermal', 'block'].includes(row.dataset.equipmentRollup));
         for (const summary of summaries) {
             for (const td of summary.querySelectorAll('[data-raw-value]')) {
-                if (selectedEquipmentGroups !== null) {
+                if (selectedEquipmentTechnologies !== null) {
                     if (!unfilteredEquipmentTotals.has(td)) {
                         unfilteredEquipmentTotals.set(td, {raw: td.dataset.rawValue, text: td.textContent, title: td.title});
                     }
@@ -117,7 +119,8 @@
         }
         const leaves = [...editor.querySelectorAll('[data-equipment-group]')]
             .filter(row => !row.dataset.equipmentRollup
-                && (selectedEquipmentGroups === null || selectedEquipmentGroups.has(row.dataset.equipmentFilterGroup)));
+                && (selectedEquipmentTechnologies === null
+                    || selectedEquipmentTechnologies.has(row.dataset.equipmentFilterTechnology)));
         for (const kind of ['type', 'thermal', 'block']) {
             for (const summary of summaries.filter(row => row.dataset.equipmentRollup === kind)) {
                 const sources = (kind === 'type' ? leaves : summaries.filter(row => row.dataset.equipmentRollup === 'type'))
@@ -125,7 +128,8 @@
                         && (kind === 'type' ? row.dataset.equipmentGroup === summary.dataset.equipmentGroup
                             : row.dataset.equipmentBlock === summary.dataset.equipmentBlock)
                         && (kind !== 'thermal' || row.dataset.equipmentGenerationType === 'ТЭС'));
-                if (!sources.length && selectedEquipmentGroups === null) continue;
+                if (!sources.length && (selectedEquipmentTechnologies === null
+                    || selectedEquipmentTechnologies.has(summary.dataset.equipmentFilterTechnology))) continue;
                 const cells = sources.map(row => [...row.querySelectorAll('[data-raw-value]')]);
                 [...summary.querySelectorAll('[data-raw-value]')].forEach((td, index) => {
                     const total = sumEquipmentValues(cells.map(row => row[index].dataset.rawValue));
@@ -219,6 +223,35 @@
         });
     }
 
+    editor.addEventListener('paste', event => {
+        const target = event.target;
+        const clipboard = event.clipboardData;
+        if (!target?.matches?.('[data-price-row-input]') || !clipboard) return;
+        const text = clipboard.getData('text/plain');
+        if (!text || !/[\t\r\n]/.test(text)) return;
+
+        const lines = text.replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n');
+        const priceInputs = [...editor.querySelectorAll('[data-price-row-input]')];
+        const rows = [...new Set(priceInputs.map(input => input.closest('tr')))];
+        const startRow = rows.indexOf(target.closest('tr'));
+        const startColumn = [...target.closest('tr').querySelectorAll('[data-price-row-input]')].indexOf(target);
+        if (startRow < 0 || startColumn < 0) return;
+
+        event.preventDefault();
+        lines.forEach((line, rowOffset) => {
+            const row = rows[startRow + rowOffset];
+            if (!row) return;
+            const cells = [...row.querySelectorAll('[data-price-row-input]')];
+            line.split('\t').forEach((raw, columnOffset) => {
+                const cell = cells[startColumn + columnOffset];
+                if (!cell) return;
+                cell.value = raw.replace(/[\u00a0\u202f]/g, ' ').trim();
+                cell.dispatchEvent(new Event('input', {bubbles: true}));
+                cell.dispatchEvent(new Event('change', {bubbles: true}));
+            });
+        });
+    });
+
     for (const cell of editor.querySelectorAll('.rs-cell-input')) {
         const state = {timer: null, enqueued: null};
         states.set(cell, state);
@@ -294,39 +327,24 @@
         else url.searchParams.delete('equipment_check');
         link.href = url.toString();
     });
-    editor.querySelector('[data-export-saved-cells]')?.addEventListener('click', async event => {
-        event.preventDefault();
-        const link = event.currentTarget;
-        if (!link.href) return;
-        for (const cell of dirty) enqueue(cell);
-        await queue;
-        if (dirty.size) {
-            if (status) {
-                status.className = 'small text-danger';
-                status.textContent = 'Перед выгрузкой сохраните все изменения. Есть несохраненные ячейки.';
-            }
-            return;
-        }
-        window.location.assign(link.href);
-    });
     editor.querySelector('[data-rounding-control]')?.addEventListener('change', event => {
         const url = new URL(window.location.href);
         url.searchParams.set('rounding_digits', event.target.value);
         window.location.assign(url.toString());
     });
-    const groupFilter = editor.querySelector('[data-equipment-filter]');
-    if (groupFilter) {
-        const toggle = groupFilter.querySelector('[data-equipment-filter-toggle]');
-        const search = groupFilter.querySelector('[data-equipment-filter-search]');
-        const selectAll = groupFilter.querySelector('[data-equipment-filter-all]');
-        const options = groupFilter.querySelector('[data-equipment-filter-options]');
-        const filterStatus = groupFilter.querySelector('[data-equipment-filter-status]');
-        const groups = new Map();
-        for (const row of editor.querySelectorAll('[data-equipment-filter-group]')) {
-            groups.set(row.dataset.equipmentFilterGroup, row.dataset.equipmentFilterLabel);
+    const technologyFilter = editor.querySelector('[data-equipment-filter]');
+    if (technologyFilter) {
+        const toggle = technologyFilter.querySelector('[data-equipment-filter-toggle]');
+        const search = technologyFilter.querySelector('[data-equipment-filter-search]');
+        const selectAll = technologyFilter.querySelector('[data-equipment-filter-all]');
+        const options = technologyFilter.querySelector('[data-equipment-filter-options]');
+        const filterStatus = technologyFilter.querySelector('[data-equipment-filter-status]');
+        const technologies = new Map();
+        for (const row of editor.querySelectorAll('[data-equipment-filter-technology]')) {
+            technologies.set(row.dataset.equipmentFilterTechnology, row.dataset.equipmentFilterTechnologyLabel);
         }
         const choices = [];
-        for (const [id, name] of groups) {
+        for (const [id, name] of technologies) {
             const label = document.createElement('label');
             label.className = 'd-flex gap-2 align-items-start py-1';
             const checkbox = document.createElement('input');
@@ -344,14 +362,14 @@
             selectAll.checked = visible.length > 0 && visible.every(choice => choice.checkbox.checked);
             selectAll.indeterminate = visible.some(choice => choice.checkbox.checked) && !selectAll.checked;
         }
-        function searchGroups() {
+        function searchTechnologies() {
             const query = search.value.trim().toLocaleLowerCase('ru');
             for (const choice of choices) {
                 choice.label.hidden = !choice.name.toLocaleLowerCase('ru').includes(query);
             }
             refreshSelectAll();
         }
-        search.addEventListener('input', searchGroups);
+        search.addEventListener('input', searchTechnologies);
         options.addEventListener('change', refreshSelectAll);
         selectAll.addEventListener('change', () => {
             for (const choice of choices) {
@@ -359,29 +377,29 @@
             }
             refreshSelectAll();
         });
-        groupFilter.addEventListener('show.bs.dropdown', () => {
+        technologyFilter.addEventListener('show.bs.dropdown', () => {
             search.value = '';
             for (const choice of choices) {
-                choice.checkbox.checked = selectedEquipmentGroups === null || selectedEquipmentGroups.has(choice.id);
+                choice.checkbox.checked = selectedEquipmentTechnologies === null || selectedEquipmentTechnologies.has(choice.id);
             }
-            searchGroups();
+            searchTechnologies();
         });
-        function applyGroups(reset) {
+        function applyTechnologies(reset) {
             const selected = choices.filter(choice => choice.checkbox.checked);
-            selectedEquipmentGroups = reset || selected.length === choices.length
+            selectedEquipmentTechnologies = reset || selected.length === choices.length
                 ? null : new Set(selected.map(choice => choice.id));
-            const active = selectedEquipmentGroups !== null;
+            const active = selectedEquipmentTechnologies !== null;
             toggle.classList.toggle('btn-primary', active);
             toggle.classList.toggle('btn-outline-secondary', !active);
             filterStatus.textContent = active ? String(selected.length) : '';
-            toggle.title = active ? `Фильтр групп оборудования: ${selected.length}` : 'Фильтр групп оборудования';
+            toggle.title = active ? `Фильтр технологий: ${selected.length}` : 'Фильтр технологий';
             refreshEquipmentTotals();
             refreshEquipmentVerification();
             refreshEmptyRows();
             toggle.click();
         }
-        groupFilter.querySelector('[data-equipment-filter-apply]').addEventListener('click', () => applyGroups(false));
-        groupFilter.querySelector('[data-equipment-filter-reset]').addEventListener('click', () => applyGroups(true));
+        technologyFilter.querySelector('[data-equipment-filter-apply]').addEventListener('click', () => applyTechnologies(false));
+        technologyFilter.querySelector('[data-equipment-filter-reset]').addEventListener('click', () => applyTechnologies(true));
     }
     window.addEventListener('beforeunload', event => {
         if (!dirty.size) return;

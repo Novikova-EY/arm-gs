@@ -2,7 +2,7 @@
 from collections import defaultdict
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import and_, select
 from sqlalchemy.orm import joinedload
 
 from app.common.services.excel_numeric_cell import parse_excel_numeric
@@ -43,14 +43,24 @@ def _group_data(version_id):
     groups = {group.id: group for group in db.session.scalars(
         select(EquipmentGroup).where(EquipmentGroup.database_version_id == version_id))}
     by_pair, labels = defaultdict(set), defaultdict(set)
-    statement = (select(EquipmentGroupSet.equipment_group_id, EquipmentGroupSetStation.station_id,
-                        EquipmentGroupSetStation.equipment_group_type_id, EquipmentGroupType.name)
+    statement = (select(EquipmentGroup.id, Station.id, EquipmentGroupType.id, EquipmentGroupType.name)
                  .select_from(EquipmentGroupSet)
-                 .join(EquipmentGroupSetStation,
-                       EquipmentGroupSetStation.id == EquipmentGroupSet.equipment_group_set_station_id)
-                 .outerjoin(EquipmentGroupType,
-                            EquipmentGroupType.id == EquipmentGroupSetStation.equipment_group_type_id)
-                 .where(EquipmentGroupSetStation.database_version_id == version_id))
+                 .join(EquipmentGroupSetStation, and_(
+                     EquipmentGroupSetStation.id == EquipmentGroupSet.equipment_group_set_station_id,
+                     EquipmentGroupSetStation.database_version_id == version_id,
+                 ))
+                 .join(EquipmentGroup, and_(
+                     EquipmentGroup.id == EquipmentGroupSet.equipment_group_id,
+                     EquipmentGroup.database_version_id == version_id,
+                 ))
+                 .outerjoin(Station, and_(
+                     Station.id == EquipmentGroupSetStation.station_id,
+                     Station.database_version_id == version_id,
+                 ))
+                 .outerjoin(EquipmentGroupType, and_(
+                     EquipmentGroupType.id == EquipmentGroupSetStation.equipment_group_type_id,
+                     EquipmentGroupType.database_version_id == version_id,
+                 )))
     for group_id, station_id, type_id, label in db.session.execute(statement):
         if group_id in groups:
             by_pair[station_id, type_id].add(group_id)

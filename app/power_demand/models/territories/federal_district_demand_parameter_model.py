@@ -50,6 +50,8 @@ class FederalDistrictDemandParameter(db.Model, AuditMixin, PerimeterVariantColum
 
     # Совмещенный максимум на ЦЗ России, МВт
     combined_on_cz = db.Column(Numeric(25, 3), nullable=True)
+
+    coeff_k_combined_on_cz = db.Column(Numeric(25, 6), nullable=True)
     
     # Примечание
     note = db.Column(db.Text, nullable=True)

@@ -21,7 +21,7 @@ function page(readyState = 'loading') {
             getElementById: () => preloader,
             addEventListener: (name, handler) => documentEvents.set(name, handler),
             body: { addEventListener: (name, handler) => bodyEvents.set(name, handler) },
-            querySelectorAll: () => [{ addEventListener: (name, handler) => formEvents.set(name, handler) }]
+            querySelectorAll: () => [{ hasAttribute: () => false, addEventListener: (name, handler) => formEvents.set(name, handler) }]
         },
         requestAnimationFrame: handler => frames.push(handler)
     });
@@ -58,6 +58,17 @@ test('form navigation shows the overlay unless submission was canceled', () => {
     current.formEvents.get('submit')({ defaultPrevented: false });
     current.flushFrames();
     assert.equal(current.preloader.style.display, 'flex');
+});
+
+test('a navigation intercepted by a modal does not show the overlay', () => {
+    const current = page();
+    current.preloader.style.display = 'none';
+    const link = { target: '', getAttribute: () => '/generation', hasAttribute: () => false };
+    const event = { target: { closest: () => link }, defaultPrevented: false };
+    current.bodyEvents.get('click')(event);
+    event.defaultPrevented = true;
+    current.flushFrames();
+    assert.equal(current.preloader.style.display, 'none');
 });
 
 test('normal links show the overlay but new tabs and anchors do not', () => {

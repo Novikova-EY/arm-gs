@@ -3,7 +3,10 @@ from unittest.mock import patch
 
 
 def test_station_type_list_get_ok(client):
-    with patch("app.refdata.routes.refdata_for_stations.stations.station_type_routes.get_station_type_list") as m_get_list:
+    with (
+        patch("app.refdata.routes.refdata_for_stations.stations.station_type_routes.get_station_type_list") as m_get_list,
+        patch("app.refdata.routes.refdata_for_stations.stations.station_type_routes.render_template", return_value="rendered"),
+    ):
         m_get_list.return_value = types.SimpleNamespace(items=[], page=1, per_page=20, total=0)
         resp = client.get("/refdata/station_type")
         assert resp.status_code == 200

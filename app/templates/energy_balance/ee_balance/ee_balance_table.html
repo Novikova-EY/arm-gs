@@ -702,7 +702,7 @@ block content %} {% if current_user.is_authenticated %}
               aria-label="Калькулятор выработки АЭС"
               ><i class="bi bi-calculator" aria-hidden="true"></i
             ></a>
-            {% endif %}{% if row.key == 'generation_ges' %}
+            {% endif %}{% if row.key == 'generation_ges' and not (tes_forecast_url is defined and tes_forecast_url) %}
             <a
               href="{{ url_for('energy_balance_bp.ee_balance_ges', start_year=start_year, end_year=end_year, rounding_digits=rounding_digits) }}"
               class="pb-row-calc"

@@ -121,6 +121,21 @@ def test_query_string_combinations_produce_distinct_keys(app):
             assert len(scope_keys) == len(scopes)
 
 
+def test_query_parameter_order_does_not_miss_warmed_summary_cache(app):
+    with app.app_context():
+        with patch.object(cache, "get_current_db_version_id", return_value=7):
+            warmup_query = "pd_data_segments=core&pd_page=1&pd_page_size=2"
+            browser_query = "pd_page_size=2&pd_page=1&pd_data_segments=core"
+            assert cache.make_pd_summary_data_cache_key("coeff_oes", warmup_query) == (
+                cache.make_pd_summary_data_cache_key("coeff_oes", browser_query)
+            )
+            assert cache.make_pd_summary_build_cache_key(
+                "coeff_oes", warmup_query, include_pagination=True
+            ) == cache.make_pd_summary_build_cache_key(
+                "coeff_oes", browser_query, include_pagination=True
+            )
+
+
 def test_strip_pagination_makes_shared_build_key(app):
     with app.app_context():
         with patch.object(cache, "get_current_db_version_id", return_value=7):

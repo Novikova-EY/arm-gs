@@ -1,6 +1,7 @@
 """Сервисный модуль: Субъекты РФ."""
 
 from app.extensions import db
+from app.refdata.services.column_filters import filter_refdata_query, paginate_refdata
 from sqlalchemy import or_, func, nullslast, cast, Integer, case
 from sqlalchemy.orm import joinedload, selectinload
 from sqlalchemy.exc import IntegrityError
@@ -13,6 +14,7 @@ from app.refdata.models.energy_systems.synchronous_area_model import Synchronous
 
 from app.refdata.models.territories.regional_district_model import RegionalDistrict
 from app.refdata.models.territories.federal_district_model import FederalDistrict
+from app.refdata.services.filter_values import parse_multi_filter_ids
 
 # Сервисы
 from app.common.services.get_services.energy_systems.energy_zone_get_services import (
@@ -43,6 +45,9 @@ from app.common.services.database_version_filter import (
 # Логирование
 from app.logs.services.logging_service import log_to_db
 from app.logs.services.field_names_ru import format_field_change, get_field_name_ru
+
+
+COLUMN_FILTER_FIELDS = ("region_id", "name", "name_full", "name_rp", "name_dp", "federal_district", "energy_zone", "synchronous_area")
 
 
 def _sync_energy_zone_aggregates_for_ids(
@@ -98,9 +103,12 @@ def regional_district_query(
     sort_dir = "desc" if sort_dir == "desc" else "asc"
 
     # Безопасная конвертация ID-фильтров
-    federal_district_id = _to_int_or_none(federal_district_filter)
-    energy_zone_id = _to_int_or_none(energy_zone_filter)
-    synchronous_area_id = _to_int_or_none(synchronous_area_filter)
+    federal_district_ids = parse_multi_filter_ids(federal_district_filter)
+    energy_zone_ids = parse_multi_filter_ids(energy_zone_filter)
+    synchronous_area_ids = parse_multi_filter_ids(synchronous_area_filter)
+    federal_district_id = _to_int_or_none(federal_district_filter) if federal_district_ids is None else None
+    energy_zone_id = _to_int_or_none(energy_zone_filter) if energy_zone_ids is None else None
+    synchronous_area_id = _to_int_or_none(synchronous_area_filter) if synchronous_area_ids is None else None
 
     # Базовый запрос
     q = db.session.query(RegionalDistrict)
@@ -121,13 +129,19 @@ def regional_district_query(
         )
 
     # ID-фильтры
-    if federal_district_id is not None:
+    if federal_district_ids is not None:
+        q = q.filter(FederalDistrict.id.in_(federal_district_ids))
+    elif federal_district_id is not None:
         q = q.filter(FederalDistrict.id == federal_district_id)
 
-    if synchronous_area_id is not None:
+    if synchronous_area_ids is not None:
+        q = q.filter(SynchronousArea.id.in_(synchronous_area_ids))
+    elif synchronous_area_id is not None:
         q = q.filter(SynchronousArea.id == synchronous_area_id)
 
-    if energy_zone_id is not None:
+    if energy_zone_ids is not None:
+        q = q.filter(RegionalDistrict.id_energy_zone.in_(energy_zone_ids))
+    elif energy_zone_id is not None:
         q = q.filter(RegionalDistrict.id_energy_zone == energy_zone_id)
 
     # Сортировка
@@ -214,7 +228,10 @@ def get_regional_district_list(
     )
 
     # Пагинация
-    return query.paginate(page=page, per_page=per_page, error_out=False)
+    return paginate_refdata(
+        query, COLUMN_FILTER_FIELDS,
+        page=page, per_page=per_page,
+    )
 
 
 @no_autoflush
@@ -752,6 +769,7 @@ def export_regional_district_service(
         )
 
     # Получение данных
+    query = filter_refdata_query(query, COLUMN_FILTER_FIELDS)
     items = query.all()
     log_to_db(user, "Получение данных завершено", f"Найдено записей: {len(items)}", entity_type="regional_district")
 

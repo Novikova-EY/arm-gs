@@ -55,7 +55,6 @@ ENTITY_MODULES = {
                   "long_term_population", "long_term_product_output", "long_term_ved_consumption"),
     "Долгосрочный прогноз потребления": ("long_term_electrical_intensity",),
     "Балансы электрической энергии и мощности": ("energy_balance", "ee_generation_import", "ee_transfers_import"),
-    "Характеристики территорий": ("energy_unit_power_transfer",),
     "Нагрузки": ("pd_summ_oes_max", "power_demand_summary_ez", "power_demand_summary_fo", "power_demand_summary_oes"),
     "Спрос": ("energy_consumption_summary_ez", "energy_consumption_summary_fo", "energy_consumption_summary_oes"),
     "Пользователи": ("user",),

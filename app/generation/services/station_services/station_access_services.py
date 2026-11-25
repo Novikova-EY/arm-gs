@@ -127,6 +127,21 @@ def is_decentralized_zone_res_id(res_id: int | None) -> bool:
     return res_id in get_decentralized_zone_res_ids()
 
 
+def station_is_not_tites_energy_system_clause(station_model):
+    """ТИТЭС относятся к изолированным системам и не наследуют зону субъекта РФ."""
+    from app.refdata.models.energy_systems.regional_energy_system_model import RegionalEnergySystem
+    from app.refdata.models.energy_systems.union_energy_system_model import UnionEnergySystem
+
+    belongs_to_tites = station_model.regional_energy_system_obj.has(
+        RegionalEnergySystem.union_energy_system.has(
+            UnionEnergySystem.energy_system_type.has(
+                func.upper(func.trim(EnergySystemType.name)) == "ТИТЭС"
+            )
+        )
+    )
+    return ~belongs_to_tites
+
+
 def get_station_list_group_info(station: "Station") -> dict:
     """Метаданные группировки станции для station_list (сортировка, пагинация, итоги)."""
     from app.extensions import db

@@ -36,10 +36,16 @@ from app.common.services.economics_fd_data_cache import (
     invalidate_economics_fd_data_cache,
 )
 from app.electrical_intensity.services.electrical_intensity_page_services import (
+    configure_electrical_intensity_initial_view,
     parse_electrical_intensity_page_kwargs,
 )
+from app.electrical_intensity.services.electrical_intensity_page_cache import (
+    get_cached_electrical_intensity_page_context as build_electrical_intensity_page_context,
+)
+from app.electrical_intensity.services.data_refresh_services import (
+    publish_electrical_intensity_data_change,
+)
 from app.electrical_intensity.services.electrical_intensity_services import (
-    build_electrical_intensity_page_context,
     calculate_and_save_all_graph_points,
     compute_graph_points_for_row,
     save_electrical_intensity_from_post,
@@ -74,6 +80,7 @@ def electrical_intensity():
                 invalidate_economics_fd_data_cache(
                     get_current_version(), *_EI_CACHE_DATASETS
                 )
+                publish_electrical_intensity_data_change()
             flash(f"Сохранено ячеек: {updated}. Пропущено: {skipped}.", "success")
         except Exception as exc:
             db.session.rollback()
@@ -86,11 +93,21 @@ def electrical_intensity():
         rounding_digits=rd,
         coefficient_rounding_digits=coefficient_rd,
     )
+    initial_table_years = configure_electrical_intensity_initial_view(
+        page_kw,
+        has_explicit_year_selection=any(
+            key in request.args
+            for key in ("start_year", "end_year", "pd_medium", "pd_long")
+        ),
+    )
     page_kw.pop("data_start_year", None)
     page_kw.pop("data_end_year", None)
     lt_ei_initial_visible_years = page_kw.pop("lt_ei_initial_visible_years", None)
     lt_ei_year_seg_state = page_kw.pop("lt_ei_year_seg_state", None)
     context = build_electrical_intensity_page_context(**page_kw)
+    if initial_table_years is not None:
+        context["years"] = initial_table_years
+        context["lt_ei_force_initial_reporting"] = True
     if lt_ei_initial_visible_years is not None:
         context["lt_ei_initial_visible_years"] = lt_ei_initial_visible_years
     if lt_ei_year_seg_state is not None:
@@ -166,6 +183,7 @@ def electrical_intensity_save_cell():
             invalidate_economics_fd_data_cache(
                 get_current_version(), *_EI_CACHE_DATASETS
             )
+            publish_electrical_intensity_data_change()
     except Exception:
         db.session.rollback()
         current_app.logger.exception("Сохранение ячейки электроемкости")
@@ -214,6 +232,7 @@ def electrical_intensity_calculate_graph_points():
             invalidate_economics_fd_data_cache(
                 get_current_version(), "ei_year", "pop_ei_year"
             )
+            publish_electrical_intensity_data_change()
         flash(
             f"Рассчитаны и сохранены точки графика: {updated}. Без изменений: {skipped}.",
             "success",
@@ -365,6 +384,7 @@ def electrical_intensity_import_xlsx():
             invalidate_economics_fd_data_cache(
                 get_current_version(), *_EI_CACHE_DATASETS
             )
+            publish_electrical_intensity_data_change()
     except ValueError as exc:
         db.session.rollback()
         return jsonify(ok=False, error=str(exc)), 400
