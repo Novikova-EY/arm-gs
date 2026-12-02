@@ -17,6 +17,7 @@ from app.energy_balance.services.ee_balance_page_services import (
     EES_RUSSIA_WITH_TITES_SLUG,
     SEVERO_ZAPAD_CENTER_SLUG,
     SYNCHRONOUS_ZONES_SLUG,
+    TYUMEN_MAX_POWER_ROW_KEY,
     URAL_WITHOUT_TYUMEN_SLUG,
     _append_european_ees_table,
     _append_severo_zapad_center_table,
@@ -171,8 +172,8 @@ def _build_all_ee_balance_export_tables(
     export_sheets = [dict(sheet) for sheet in sheets]
     tyumen_sheet = _ural_tyumen_energy_system(export_sheets)
     regional_sheets = _severo_zapad_region_sheets(export_sheets)
-    for extra_sheet in [tyumen_sheet, *regional_sheets]:
-        _add_export_sheet(export_sheets, extra_sheet)
+    _add_export_sheet(export_sheets, tyumen_sheet)
+    export_sheets = list({sheet["slug"]: sheet for sheet in [*export_sheets, *regional_sheets]}.values())
 
     ees_with_tites = _ees_rossii_with_tites_navigation_sheet()
     tites_sources = _ees_rossii_with_tites_source_slugs(export_sheets)
@@ -312,7 +313,12 @@ def export_ee_balance_to_excel(
             continue
         slug = sheet.get("slug")
         payload = (tables or {}).get(sheet.get("data_slug") or slug) or {}
-        rows = payload.get("rows") or []
+        rows = [
+            dict(row, label=f"{row['label']}, {row['unit']}")
+            if row.get("key") == TYUMEN_MAX_POWER_ROW_KEY
+            else row
+            for row in payload.get("rows") or []
+        ]
         if first:
             ws = wb.active
             first = False

@@ -13,10 +13,7 @@ from app.api.services.exchange_api_services import list_exchange_datasets
 
 DATASET_DATABASE_VERSIONS = "database_versions"
 MOCK_DATASETS = {
-    "rational_struct_functionals",
-    "rational_struct_k0",
     "rational_struct_load_graf_import_to_java",
-    "rational_struct_zones",
 }
 RESULT_INTERFACES = {
     "rational_struct_export_from_java_powers": "powers",

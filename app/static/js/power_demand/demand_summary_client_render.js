@@ -958,6 +958,10 @@
         }
         var planHide = planHideYearCell(row, year, yearIsPlan, cfg, value);
         var coeff = isCoeffRoute(cfg);
+        var planMaxPowerFormula =
+            coeff &&
+            !!yearIsPlan[String(year)] &&
+            !!row.pd_coeff_max_power_formula_kind;
         var baseYear = coeffBaseYear(cfg);
 
         td.className = "text-center summary-year-cell";
@@ -978,6 +982,9 @@
         if (cfg.pd_pd_max_year_segments) {
             td.setAttribute("data-ec-summary-col-year", String(year));
         }
+        if (planMaxPowerFormula) {
+            td.setAttribute("data-pd-plan-derived-max-power", "1");
+        }
         if (pk === "peak_datetime") {
             td.setAttribute(
                 "title",
@@ -996,7 +1003,12 @@
             coeff && isCoeffResSumCalcMaxRow(row);
 
         var planCombined = coeff && yearIsPlan[String(year)] && pk.indexOf("combined_on_") === 0;
-        if (canEditCell(row, cfg) && !pvYearOutOfRange && !planCombined) {
+        if (
+            canEditCell(row, cfg) &&
+            !pvYearOutOfRange &&
+            !planCombined &&
+            !planMaxPowerFormula
+        ) {
             var yv = value !== "–" ? value : "";
             if (pk === "peak_datetime") {
                 var ta = document.createElement("textarea");
@@ -1071,7 +1083,49 @@
                 td.classList.add("pd-summary-control-cell");
                 td.appendChild(inp);
             }
-        } else if (uesReadonlyCoeffDisplay || isFoCoeffCzTotalRow(row)) {
+        } else if (planMaxPowerFormula && canEditCell(row, cfg)) {
+            var sumInput = document.createElement("input");
+            sumInput.type = "text";
+            sumInput.inputMode = "decimal";
+            sumInput.autocomplete = "off";
+            sumInput.lang = "ru";
+            sumInput.className =
+                "form-control form-control-lg text-center pd-coeff-display-mw fuel-param-input";
+            sumInput.value = value === "–" ? "" : value;
+            sumInput.setAttribute("data-initial", sumInput.value);
+            sumInput.setAttribute("data-pd-derived-max-power", "1");
+            sumInput.setAttribute("data-slice", String(year));
+            sumInput.setAttribute("data-parameter-key", pk);
+            sumInput.setAttribute("data-model", row.demand_model_name || "");
+            sumInput.setAttribute(
+                "aria-label",
+                (row.entity_label || "") +
+                    " вЂ“ " +
+                    (row.parameter_label || "") +
+                    ", " +
+                    year +
+                    " РіРѕРґ"
+            );
+            if (yrTt) {
+                sumInput.setAttribute("title", yrTt);
+                sumInput.setAttribute("data-db-full", yrTt);
+            }
+            if (yrid != null) {
+                sumInput.setAttribute("data-row-id", String(yrid));
+            }
+            if (row.parent_fk_column) {
+                sumInput.setAttribute("data-parent-fk", row.parent_fk_column);
+            }
+            if (row.parent_id != null) {
+                sumInput.setAttribute("data-parent-id", String(row.parent_id));
+            }
+            td.classList.add("pd-summary-control-cell");
+            td.appendChild(sumInput);
+        } else if (
+            uesReadonlyCoeffDisplay ||
+            isFoCoeffCzTotalRow(row) ||
+            planMaxPowerFormula
+        ) {
             var ro = document.createElement("input");
             ro.type = "text";
             ro.readOnly = true;
@@ -1522,6 +1576,18 @@
         setDataAttr(tr, "data-demand-model-name", row.demand_model_name);
         setDataAttr(tr, "data-id-union-energy-system", row.id_union_energy_system);
         setDataAttr(tr, "data-id-regional-energy-system", row.id_regional_energy_system);
+        setDataAttr(
+            tr,
+            "data-pd-coeff-max-power-formula-kind",
+            row.pd_coeff_max_power_formula_kind
+        );
+        if (row.pd_res_subject_combined_on_es_year_values) {
+            setDataAttr(
+                tr,
+                "data-pd-res-subject-combined-on-es-values",
+                JSON.stringify(row.pd_res_subject_combined_on_es_year_values)
+            );
+        }
         if (row.id_regional_district != null) {
             setDataAttr(tr, "data-id-regional-district", row.id_regional_district);
         } else if (

@@ -71,8 +71,13 @@ def test_full_excel_export_has_group_columns_in_requested_order(monkeypatch):
         machine_name="Турбина",
         machine_group="Группа 1",
         id_equipment_group=1055,
+        external_code="machine-external-code",
         equipment_group=SimpleNamespace(name="ТЭЦ-130 МВт"),
-        machine_station=SimpleNamespace(id=20, station_type=SimpleNamespace(name="ТЭС")),
+        machine_station=SimpleNamespace(
+            id=20,
+            external_code="station-external-code",
+            station_type=SimpleNamespace(name="ТЭС"),
+        ),
         gen_company=SimpleNamespace(name="Компания"),
         date_exploitation="2020",
         tes_types="ТЭС",
@@ -140,3 +145,5 @@ def test_full_excel_export_has_group_columns_in_requested_order(monkeypatch):
     assert headers[headers.index("Тип агрегата ТЭС") + 1] == "Тип группы оборудования"
     assert machine_row[headers.index("Группа агрегата")] == "Группа 1"
     assert machine_row[headers.index("Тип группы оборудования")] == "ТЭЦ-130 МВт"
+    assert machine_row[headers.index("station_external_code")] == "station-external-code"
+    assert machine_row[headers.index("machine_external_code")] == "machine-external-code"

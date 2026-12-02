@@ -35,7 +35,7 @@ def test_can_edit_dz_machine_for_fuel_and_generation_roles():
     station = _station()
     assert can_edit_decentralized_zone_machine_details(_user("fuel-editor"), station) is True
     assert can_edit_decentralized_zone_machine_details(_user("generation-editor"), station) is True
-    assert can_edit_decentralized_zone_machine_details(_user("admin"), station) is True
+    assert can_edit_decentralized_zone_machine_details(_user("superadmin"), station) is True
 
 
 def test_can_edit_dz_machine_denied_outside_dz_or_without_role():

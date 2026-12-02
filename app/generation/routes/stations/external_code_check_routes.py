@@ -92,7 +92,7 @@ def external_code_check_update():
 @station_bp.route("/external_code/details/update", methods=["POST"])
 @login_required
 def external_code_details_update():
-    """Сохранение external_code с карточек станции/агрегата (только admin)."""
+    """Сохранение external_code с карточек станции/агрегата (только superadmin)."""
     return _handle_external_code_update(require_admin=True)
 
 

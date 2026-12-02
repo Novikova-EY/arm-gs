@@ -1,4 +1,4 @@
-{% set edit_roles = ['admin', 'generation-admin', 'generation-editor', 'generation_admin', 'generation_editor'] %}
+{% set edit_roles = ['superadmin', 'generation-admin', 'generation-editor', 'generation_admin', 'generation_editor'] %}
 {% set can_edit = can_edit if can_edit is defined else (current_user.role_names | select('in', edit_roles) | list | length > 0) %}
 
 {% for machine in station.machines %}

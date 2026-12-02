@@ -45,6 +45,11 @@
             &ndash;
         {% endif %}
     </td>
+    {% if request.endpoint == 'station_bp.station_list' and loop.first %}
+    <td class="rowspan-td" rowspan="{{ component_rowspan }}" data-machine-base-rowspan="{{ component_rowspan }}" data-rowspan-no-power-extras="true">
+        {{ machine.equipment_group.name if machine.equipment_group else '–' }}
+    </td>
+    {% endif %}
 
     {% if _fuel_wo_eg and loop.first %}
         {% set fuel_eg = machine.machine_fuel_param.equipment_group if machine.machine_fuel_param else None %}

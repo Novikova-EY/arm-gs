@@ -40,6 +40,7 @@
             {% call hub_tile(url_for('fuel_bp.totals_summary')) %}
                 Итоговые суммы<br>(ЕЭС, ТИТЭС, ФО, СЗ, Россия)
             {% endcall %}
+            {{ hub_tile(url_for('fuel_bp.tesfuel_info'), 'Потребность ТЭС в топливе') }}
         </div>
     </section>
 

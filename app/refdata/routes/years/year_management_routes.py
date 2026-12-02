@@ -55,7 +55,7 @@ def get_year_info():
 
 @year_management_bp.route("/api/update_current_year", methods=["POST"])
 @login_required
-@roles_required(["admin"])
+@roles_required(["superadmin"])
 def update_year():
     """Обновляет текущий год для текущей версии БД. Только для администраторов."""
     try:
@@ -110,7 +110,7 @@ def update_year():
 
 @year_management_bp.route("/api/update_sipr_years", methods=["POST"])
 @login_required
-@roles_required(["admin"])
+@roles_required(["superadmin"])
 def update_sipr():
     """Обновляет годы СиПР для текущей версии БД. Только для администраторов."""
     try:
@@ -167,7 +167,7 @@ def update_sipr():
 
 @year_management_bp.route("/api/update_sipr_dates", methods=["POST"])
 @login_required
-@roles_required(["admin"])
+@roles_required(["superadmin"])
 def update_sipr_dates_route():
     """Обновляет даты СиПР для текущей версии БД. Только для администраторов."""
     try:

@@ -9,6 +9,7 @@ from sqlalchemy.sql import func
 from flask_login import UserMixin
 from werkzeug.security import generate_password_hash, check_password_hash
 from app.extensions import db
+from app.auth.role_codes import RATIONAL_STRUCTURE_ADMIN
 from config import SCHEMA_AUTH, SCHEMA_REFDATA
 from app.auth.models.user_role_model import user_roles
 from app.common.models.audit_mixin import AuditMixin
@@ -62,10 +63,11 @@ class User(db.Model, UserMixin, AuditMixin):
             return False
         for role in self.roles:
             # на всякий случай уберем случайные пробелы в БД
-            if (role.name or '').strip() == 'admin':
+            if (role.name or '').strip() == 'superadmin':
                 return True
         return False
 
     @property
     def has_admin(self):
-        return any('admin' in (getattr(r, 'name', '') or getattr(r, 'code', '')) for r in self.roles)
+        role_codes = (getattr(role, 'name', '') or getattr(role, 'code', '') for role in self.roles)
+        return any('admin' in code for code in role_codes if code != RATIONAL_STRUCTURE_ADMIN)

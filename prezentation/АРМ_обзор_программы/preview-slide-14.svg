@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 10 5.625">
+<rect x="0" y="0" width="10" height="5.625" rx="0" fill="#FFFFFF" opacity="1" stroke="#FFFFFF" stroke-opacity="1" stroke-width="0.006"/>
+<rect x="0.52" y="1.52" width="5.78" height="1.55" rx="0" fill="#EFF5F4" opacity="1" stroke="#C8D5D4" stroke-opacity="1" stroke-width="0.006"/>
+<rect x="0.52" y="1.52" width="0.06" height="1.55" rx="0" fill="#007976" opacity="1" stroke="#007976" stroke-opacity="1" stroke-width="0.006"/>
+<rect x="6.52" y="1.52" width="2.97" height="1.55" rx="0" fill="#F8F5EC" opacity="1" stroke="#C8D5D4" stroke-opacity="1" stroke-width="0.006"/>
+<rect x="6.52" y="1.52" width="0.06" height="1.55" rx="0" fill="#AF985D" opacity="1" stroke="#AF985D" stroke-opacity="1" stroke-width="0.006"/>
+<rect x="0.52" y="3.6" width="2.87" height="0.83" rx="0" fill="#EEF3F8" opacity="1" stroke="#C8D5D4" stroke-opacity="1" stroke-width="0.006"/>
+<rect x="0.52" y="3.6" width="0.045" height="0.83" rx="0" fill="#0067BC" opacity="1" stroke="#0067BC" stroke-opacity="1" stroke-width="0.006"/>
+<rect x="3.55" y="3.6" width="2.87" height="0.83" rx="0" fill="#EFF5F4" opacity="1" stroke="#C8D5D4" stroke-opacity="1" stroke-width="0.006"/>
+<rect x="3.55" y="3.6" width="0.045" height="0.83" rx="0" fill="#007976" opacity="1" stroke="#007976" stroke-opacity="1" stroke-width="0.006"/>
+<rect x="6.58" y="3.6" width="2.91" height="0.83" rx="0" fill="#F8F5EC" opacity="1" stroke="#C8D5D4" stroke-opacity="1" stroke-width="0.006"/>
+<rect x="6.58" y="3.6" width="0.045" height="0.83" rx="0" fill="#AF985D" opacity="1" stroke="#AF985D" stroke-opacity="1" stroke-width="0.006"/>
+<text x="0.52" y="1.1727777777777777" font-size="0.1527777777777778" font-family="Century Gothic" font-weight="700" fill="#242424" text-anchor="start" textLength="8.93" lengthAdjust="spacingAndGlyphs">Переход от файлов к общей базе сокращает повторный ввод, сверку версий и ручную подготовку сводов.</text>
+<text x="0.74" y="2.027222222222222" font-size="0.3472222222222222" font-family="Century Gothic" font-weight="700" fill="#007976" text-anchor="start" textLength="2.23" lengthAdjust="spacingAndGlyphs">40 ч/мес.</text>
+<text x="3.02" y="1.8727777777777779" font-size="0.1527777777777778" font-family="Century Gothic" font-weight="700" fill="#007976" text-anchor="start" textLength="2.98" lengthAdjust="spacingAndGlyphs">ИЛЛЮСТРАТИВНЫЙ СЦЕНАРИЙ</text>
+<text x="0.74" y="2.358888888888889" font-size="0.1388888888888889" font-family="Century Gothic" font-weight="400" fill="#242424" text-anchor="start" textLength="5.220000000000001" lengthAdjust="spacingAndGlyphs">10 специалистов × 8 файлов в месяц × 1 ч ручной обработки × 50% устраненных операций. Это расчет по допущениям, не измеренный эффект.</text>
+<text x="6.73" y="1.9894444444444443" font-size="0.3194444444444444" font-family="Century Gothic" font-weight="700" fill="#AF985D" text-anchor="start" textLength="2.53" lengthAdjust="spacingAndGlyphs">36,6 млн руб.</text>
+<text x="6.73" y="2.318888888888889" font-size="0.1388888888888889" font-family="Century Gothic" font-weight="400" fill="#242424" text-anchor="start" textLength="2.52" lengthAdjust="spacingAndGlyphs">Оценка ТЗ на цикл 3 года, в ценах 2021 года. Стоимость привлечения внешнего исполнителя, не экономия часов сотрудников.</text>
+<text x="0.55" y="3.428888888888889" font-size="0.1388888888888889" font-family="Century Gothic" font-weight="700" fill="#003B8A" text-anchor="start" textLength="8.93" lengthAdjust="spacingAndGlyphs">ФАКТИЧЕСКИЕ ПОКАЗАТЕЛИ НАПОЛНЕННОСТИ БАЗЫ ИЗ ПРЕЗЕНТАЦИИ ПО ТЗ</text>
+<text x="0.64" y="3.926111111111111" font-size="0.2361111111111111" font-family="Century Gothic" font-weight="700" fill="#0067BC" text-anchor="start" textLength="2.62" lengthAdjust="spacingAndGlyphs">117 / 147</text>
+<text x="0.64" y="4.118888888888889" font-size="0.1388888888888889" font-family="Century Gothic" font-weight="700" fill="#242424" text-anchor="start" textLength="2.62" lengthAdjust="spacingAndGlyphs">таблиц с данными</text>
+<text x="3.67" y="3.926111111111111" font-size="0.2361111111111111" font-family="Century Gothic" font-weight="700" fill="#007976" text-anchor="start" textLength="2.62" lengthAdjust="spacingAndGlyphs">77,8%</text>
+<text x="3.67" y="4.118888888888889" font-size="0.1388888888888889" font-family="Century Gothic" font-weight="700" fill="#242424" text-anchor="start" textLength="2.62" lengthAdjust="spacingAndGlyphs">заполненность ячеек модулей*</text>
+<text x="6.7" y="3.926111111111111" font-size="0.2361111111111111" font-family="Century Gothic" font-weight="700" fill="#AF985D" text-anchor="start" textLength="2.66" lengthAdjust="spacingAndGlyphs">95,3%</text>
+<text x="6.7" y="4.118888888888889" font-size="0.1388888888888889" font-family="Century Gothic" font-weight="700" fill="#242424" text-anchor="start" textLength="2.66" lengthAdjust="spacingAndGlyphs">строк модуля «Топливо»*</text>
+<text x="0.55" y="4.738888888888889" font-size="0.1388888888888889" font-family="Century Gothic" font-weight="400" fill="#566064" text-anchor="start" textLength="8.93" lengthAdjust="spacingAndGlyphs">Чтобы получить фактические сэкономленные часы: замерить время ввода, сверки, исправления и подготовки отчета до и после перехода. *Оценка технической наполненности, не качества данных.</text>
+</svg>

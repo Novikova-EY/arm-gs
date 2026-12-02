@@ -68,7 +68,7 @@ from app.generation.services.station_services.generation_year_filter_services im
 )
 
 _STATION_ADD_EDIT_ROLES = (
-    "admin",
+    "superadmin",
     "generation-admin",
     "generation-editor",
     "fuel-admin",
@@ -381,7 +381,7 @@ def get_energy_system_data(regional_district_id):
 
 @station_bp.route('/clear_cache', methods=['POST'])
 @login_required
-@roles_required(["admin"])
+@roles_required(["superadmin"])
 def clear_station_cache():
     """Очищает кэш станций (обратная совместимость для страниц станций/топлива)."""
     try:
@@ -410,7 +410,7 @@ def clear_station_cache():
 
 @station_bp.route('/clear_all_caches', methods=['POST'])
 @login_required
-@roles_required(["admin"])
+@roles_required(["superadmin"])
 def clear_all_caches():
     """Очищает кэши всех модулей (станции, справочники, сводки, энергобаланс, экономика)."""
     try:
@@ -453,7 +453,7 @@ def clear_all_caches():
 
 @station_bp.route('/refresh_cache', methods=['POST'])
 @login_required
-@roles_required(["admin"])
+@roles_required(["superadmin"])
 def refresh_station_cache():
     """Принудительно обновляет кэш станций."""
     try:
@@ -482,7 +482,7 @@ def refresh_station_cache():
 
 @station_bp.route('/clear_refdata_cache', methods=['POST'])
 @login_required
-@roles_required(["admin"])
+@roles_required(["superadmin"])
 def clear_refdata_cache():
     """Очищает кэш справочников (choices_cache)."""
     try:

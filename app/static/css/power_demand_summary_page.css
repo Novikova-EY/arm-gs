@@ -333,10 +333,12 @@
         max-width: var(--pd-summary-entity-col-w);
         box-sizing: border-box;
     }
+    body:has(.pd-summary-rows-modal.show) .modal-backdrop,
     body:has(.pd-coeff-unsaved-changes-modal.show) .modal-backdrop,
     body:has(.pd-coeff-manual-reset-modal.show) .modal-backdrop {
         z-index: 1060;
     }
+    .pd-summary-rows-modal,
     .pd-coeff-unsaved-changes-modal,
     .pd-coeff-manual-reset-modal {
         z-index: 1065;

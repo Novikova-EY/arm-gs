@@ -28,7 +28,7 @@ def roles_required(allowed_roles):
 
 
 def has_admin_required(f):
-    """Доступ только для пользователей, у которых в роли есть слово 'admin' (admin, generation-admin и т.д.)."""
+    """Доступ только для пользователей, у которых в роли есть слово 'superadmin' (superadmin, generation-admin и т.д.)."""
     @wraps(f)
     def decorated_function(*args, **kwargs):
         if not has_request_context():

@@ -1,0 +1,71 @@
+{% extends 'base.html' %}
+{% from 'logs/includes/date_range.html' import date_range %}
+
+{% block title %}Сводка по пользователям{% endblock %}
+
+{% block content %}
+<main class="container-fluid px-4 py-5">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+        <h1 class="mb-0">Сводка по пользователям</h1>
+        <a class="btn btn-outline-secondary" href="{{ url_for('logs.view_logs') }}">К журналу действий</a>
+    </div>
+    <p class="text-muted mb-3">Входы, открытия страниц и изменения по записям журнала.</p>
+
+    <form method="get" action="{{ url_for('logs.user_activity') }}"
+          class="d-flex flex-wrap align-items-end gap-2 mb-2" aria-describedby="activity-period-hint">
+        {{ date_range(date_from, date_to) }}
+        <button class="btn btn-outline-primary" type="submit">Применить</button>
+        <a class="btn btn-outline-secondary" href="{{ url_for('logs.user_activity') }}">Сбросить</a>
+    </form>
+    <p id="activity-period-hint" class="small text-muted mb-4">
+        Даты включительно, по московскому времени. По умолчанию – последние 30 дней. Пустое поле снимает ограничение с этой стороны.
+    </p>
+
+    {% if error %}
+        <div class="alert alert-danger" role="alert">{{ error }}</div>
+    {% else %}
+        <div class="table-responsive">
+            <table class="table table-bordered table-striped table-hover align-middle mb-2" aria-describedby="activity-table-hint">
+                <thead class="table-primary align-middle">
+                    <tr>
+                        <th scope="col">Пользователь</th>
+                        <th scope="col" class="text-center">Дней активности</th>
+                        <th scope="col" class="text-center">Успешных входов</th>
+                        <th scope="col" class="text-center">Открытий страниц</th>
+                        <th scope="col" class="text-center">Посещенные модули</th>
+                        <th scope="col" class="text-center">Записей об изменениях</th>
+                        <th scope="col" class="text-center text-nowrap">Последняя активность (МСК)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}
+                        <tr>
+                            <th scope="row" class="fw-normal text-break">{{ row.username }}</th>
+                            <td class="text-center">{{ row.active_days }}</td>
+                            <td class="text-center">{{ row.logins }}</td>
+                            <td class="text-center">{{ row.visits }}</td>
+                            <td class="text-center text-nowrap">
+                                {% for module in (row.visited_modules or '').splitlines() %}
+                                    <div>{{ module }}</div>
+                                {% else %}
+                                    –
+                                {% endfor %}
+                            </td>
+                            <td class="text-center">{{ row.changes }}</td>
+                            <td class="text-center text-nowrap">{{ row.last_activity_msk.strftime('%d.%m.%Y %H:%M:%S') if row.last_activity_msk else '–' }}</td>
+                        </tr>
+                    {% else %}
+                        <tr><td colspan="7" class="text-center text-muted">Нет зарегистрированных пользователей.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p id="activity-table-hint" class="small text-muted mb-0">
+            День считается активным, если был хотя бы один вход, открытие страницы или запись об изменении.
+            В таблице показаны текущие логины, в том числе без активности за период. Одинаковые логины объединены,
+            так как журнал хранит логин, а не идентификатор пользователя.
+            Изменения считаются по распознанным записям журнала, а не по числу измененных строк данных.
+        </p>
+    {% endif %}
+</main>
+{% endblock %}

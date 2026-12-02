@@ -15,6 +15,7 @@ from app.energy_balance.services.ee_balance_manual_generation_services import (
     URAL_WITHOUT_TYUMEN_SLUG,
     _is_manual_plan_generation_row_for_sheet,
     is_manual_plan_generation_row_key,
+    load_ee_balance_manual_generation_inputs,
     mark_manual_plan_generation_rows,
     overlay_manual_generation_inputs,
     update_ee_balance_manual_generation_value,
@@ -74,6 +75,39 @@ def test_overlay_manual_generation_keeps_other_years_and_rows():
     assert merged["centr"]["generation_tes"][2025] == Decimal("88")
     assert merged["centr"]["generation_tes"][2026] == Decimal("90")
     assert merged["sibir"]["generation_tes"][2026] == Decimal("70")
+
+
+def test_member_zone_can_read_manual_generation_from_its_regional_system(monkeypatch):
+    monkeypatch.setattr(manual_services, "_ensure_tables", lambda: None)
+    monkeypatch.setattr(
+        manual_services,
+        "_value_query",
+        lambda: SimpleNamespace(
+            all=lambda: [
+                SimpleNamespace(
+                    sheet_slug="res-2046",
+                    row_key="generation_tes",
+                    year_number=2026,
+                    value_mln_kvtch=Decimal("75"),
+                )
+            ]
+        ),
+    )
+
+    inputs = load_ee_balance_manual_generation_inputs(
+        [2026],
+        sheets=[
+            {
+                "slug": "kaliningradskaya-sz-ees",
+                "manual_generation_enabled": True,
+                "manual_generation_source_slug": "res-2046",
+            }
+        ],
+    )
+
+    assert inputs == {
+        "kaliningradskaya-sz-ees": {"generation_tes": {2026: Decimal("75")}}
+    }
 
 
 def test_severo_zapad_tabs_allow_manual_tes_generation():

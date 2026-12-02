@@ -52,7 +52,7 @@ def test_rate_renders_editable_only_in_ees_with_csrf_and_admin_access(territory_
     assert 'name="value_24_' not in zone_html and 'name="note_24"' not in zone_html
     assert 'data-raw-value="5.123456789"' in zone_html
     assert 'name="value_6_' in zone_html
-    user.has_admin = False
+    user.role_names = ["rational-structure-reader"]
     html = client.get('/rational_structure/territory_inputs', query_string=query).get_data(as_text=True)
     assert 'name="value_24_' not in html
     assert client.patch(ENDPOINT, json=payload(), headers={'X-CSRFToken': token}).status_code == 403

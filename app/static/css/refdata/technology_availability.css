@@ -1,0 +1,39 @@
+body.technology-availability-body #appTopBar {
+    position: sticky;
+    top: 0;
+    z-index: 1054;
+    background: var(--bs-body-bg, #fff);
+}
+
+.technology-availability-scroll .technology-availability-sticky-stack {
+    position: sticky;
+    top: var(--app-topbar-height, 0px);
+    z-index: 1052;
+    padding-bottom: 0.25rem;
+}
+
+.technology-availability-table th,
+.technology-availability-table td {
+    text-align: center;
+    vertical-align: middle;
+}
+
+.technology-availability-table-wrap {
+    overflow: visible;
+}
+
+.technology-availability-scroll .technology-availability-table thead th {
+    position: sticky;
+    top: calc(
+        var(--app-topbar-height, 0px)
+        + var(--technology-availability-sticky-height, 0px)
+    );
+    z-index: 50;
+    background-color: var(--bs-success-bg-subtle, #d1e7dd);
+    box-shadow: inset 0 -1px 0 var(--bs-table-border-color, var(--bs-border-color, #dee2e6));
+}
+
+.technology-availability-table .form-control,
+.technology-availability-table .form-select {
+    text-align: center;
+}

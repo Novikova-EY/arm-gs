@@ -25,6 +25,97 @@ def _slice(*, year: int | None, value: Decimal, historical: bool = False):
     )
 
 
+def test_coeff_plan_max_power_uses_subject_oes_and_ees_sums_only_for_plan_years():
+    years = [2024, 2025]
+    res_max = {
+        "demand_model_name": RegionalEnergySystemDemandParameter.__name__,
+        "parameter_key": "max_power",
+        "pd_coeff_max_power_formula_kind": "res_subject_combined_on_es",
+        "pd_max_power_source_hist_value": "80",
+        "pd_max_power_source_hist_tooltip": "80",
+        "pd_max_power_source_year_values": ["100", "110"],
+        "pd_max_power_source_year_tooltips": ["100", "110"],
+        "year_values": ["30", "60"],
+        "year_numeric_tooltips": ["30", "60"],
+        "pd_res_subject_combined_on_es_year_values": [None, "300"],
+    }
+    ues_max = {
+        "demand_model_name": UnionEnergySystemDemandParameter.__name__,
+        "parameter_key": "max_power",
+        "pd_coeff_max_power_formula_kind": "oes_res_combined_on_oes",
+        "id_union_energy_system": 7,
+        "perimeter_variant_code": None,
+        "pd_max_power_source_year_values": ["400", "500"],
+        "pd_max_power_source_year_tooltips": ["400", "500"],
+        "year_values": ["400", "500"],
+        "year_numeric_tooltips": ["400", "500"],
+    }
+    ees_max = {
+        "demand_model_name": EnergySystemTypeDemandParameter.__name__,
+        "parameter_key": "max_power",
+        "entity_kind": "oes_top_aggregate",
+        "pd_coeff_max_power_formula_kind": "ees_oes_combined_on_ees",
+        "perimeter_variant_code": None,
+        "pd_max_power_source_year_values": ["900", "1000"],
+        "pd_max_power_source_year_tooltips": ["900", "1000"],
+        "year_values": ["900", "1000"],
+        "year_numeric_tooltips": ["900", "1000"],
+    }
+    rows = [
+        res_max,
+        ues_max,
+        {
+            "demand_model_name": RegionalEnergySystemDemandParameter.__name__,
+            "parameter_key": "combined_on_oes",
+            "id_union_energy_system": 7,
+            "id_regional_energy_system": 1,
+            "year_values": ["40", "50"],
+            "year_numeric_tooltips": ["40", "50"],
+        },
+        {
+            "demand_model_name": RegionalEnergySystemDemandParameter.__name__,
+            "parameter_key": "combined_on_oes",
+            "id_union_energy_system": 7,
+            "id_regional_energy_system": 2,
+            "year_values": ["60", "70"],
+            "year_numeric_tooltips": ["60", "70"],
+        },
+        ees_max,
+        {
+            "demand_model_name": UnionEnergySystemDemandParameter.__name__,
+            "parameter_key": "combined_on_ees",
+            "id_union_energy_system": 7,
+            "year_values": ["10", "23"],
+            "year_numeric_tooltips": ["10", "23"],
+        },
+        {
+            "demand_model_name": UnionEnergySystemDemandParameter.__name__,
+            "parameter_key": "combined_on_ees",
+            "id_union_energy_system": 8,
+            "year_values": ["20", "31"],
+            "year_numeric_tooltips": ["20", "31"],
+        },
+    ]
+
+    with patch.object(
+        summary,
+        "_union_energy_system_ids_for_energy_system_type",
+        return_value=frozenset({7, 8}),
+    ):
+        summary._apply_coeff_plan_max_power_formulas(
+            rows,
+            years,
+            {2024: False, 2025: True},
+            rounding_digits=1,
+            active_summary="oes",
+        )
+
+    assert res_max["hist_value"] == "80"
+    assert res_max["year_values"] == ["100", "300"]
+    assert ues_max["year_values"] == ["400", "120"]
+    assert ees_max["year_values"] == ["900", "54"]
+
+
 def test_multi_subject_res_max_power_is_sum_of_subject_combined_on_es():
     districts = [SimpleNamespace(id=1), SimpleNamespace(id=2)]
     demand_rows = {
@@ -95,6 +186,15 @@ def test_res_entity_builder_attaches_subject_combined_on_es_sum():
         )
 
     assert entity.res_max_power_from_subject_combined_on_es == {2025: Decimal("300")}
+
+
+def test_multi_subject_res_without_values_still_has_an_empty_formula_sum():
+    with patch.object(summary.dps, "get_demand_rows", return_value=[]):
+        total = summary._sum_subject_combined_on_es_by_slice(
+            [SimpleNamespace(id=1), SimpleNamespace(id=2)]
+        )
+
+    assert total == {}
 
 
 def test_single_subject_res_is_not_replaced_by_subject_combined_on_es_sum():

@@ -7,6 +7,9 @@
     const logUrl = script.dataset.logUrl;
     const originEndpoint = script.dataset.originEndpoint;
     const pageTitle = script.dataset.pageTitle || document.title;
+    const rationalStructure = /^(rational_structure_module_bp|rational_structure_bp)\./.test(originEndpoint);
+    const clickTargets = 'button, input[type="button"], input[type="submit"], input[type="reset"], input[type="image"], [role="button"], [role="tab"], [data-bs-toggle="tab"], [data-bs-toggle="pill"], .nav-link, a.btn, [data-log-tiles] a.home-outline__tile'
+        + (rationalStructure ? ', summary, a.home-outline__tile' : '');
 
     function cleanLabel(value) {
         return String(value || '').replace(/\s+/g, ' ').trim().slice(0, 250);
@@ -18,10 +21,11 @@
         }
         return cleanLabel(
             element.getAttribute('aria-label') ||
+            element.innerText?.trim() ||
+            element.textContent?.trim() ||
             element.title ||
-            element.innerText ||
-            element.textContent ||
-            element.id
+            element.id ||
+            (rationalStructure ? 'Кнопка без подписи' : '')
         );
     }
 
@@ -64,8 +68,7 @@
         });
         const body = new Blob([payload], { type: 'application/json' });
 
-        if (navigator.sendBeacon) {
-            navigator.sendBeacon(logUrl, body);
+        if (navigator.sendBeacon && navigator.sendBeacon(logUrl, body)) {
             return;
         }
         fetch(logUrl, {
@@ -90,10 +93,8 @@
         if (!(event.target instanceof Element)) {
             return;
         }
-        const element = event.target.closest(
-            'button, input[type="button"], input[type="submit"], input[type="reset"], input[type="image"], [role="button"], [role="tab"], [data-bs-toggle="tab"], [data-bs-toggle="pill"], .nav-link, a.btn'
-        );
-        if (!element) {
+        const element = event.target.closest(clickTargets);
+        if (!element || element.getAttribute('data-log-ignore') !== null) {
             return;
         }
 
@@ -101,7 +102,7 @@
         if (isTabControl(element) && !element.matches('[data-bs-toggle="tab"], [data-bs-toggle="pill"]')) {
             sendEvent('tab_visit', element);
         }
-    });
+    }, rationalStructure);
 
     document.addEventListener('change', function (event) {
         const element = event.target;

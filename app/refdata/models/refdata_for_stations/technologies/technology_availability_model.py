@@ -16,7 +16,7 @@ class TechnologyAvailability(db.Model, AuditMixin, VersionedModelMixin, RefdataU
 
     id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     # Сохраняем исходную nullable=True, чтобы не трогать существующие данные.
-    name = db.Column(db.String(80), unique=True, nullable=True, index=True)
+    name = db.Column(db.String(80), nullable=True, index=True)
 
     created_at = db.Column(db.DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = db.Column(db.DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
@@ -29,7 +29,9 @@ class TechnologyAvailability(db.Model, AuditMixin, VersionedModelMixin, RefdataU
         index=True
     )
 
-    equipment_groups = db.relationship('EquipmentGroupType', back_populates='technology_availability')
+    technology_profiles = db.relationship(
+        'EquipmentGroupTechnology', back_populates='technology_availability'
+    )
     machines = db.relationship('Machine', back_populates='technology_availability')
 
     def __repr__(self) -> str:

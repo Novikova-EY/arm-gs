@@ -6,7 +6,7 @@
 {% if current_user.is_authenticated %}
 <div class="container-fluid mt-2">
 
-    <h1 class="text-center mb-4">Управление версиями базы данных</h1>
+    <h1 class="text-center mb-4">Версии базы данных</h1>
 
     <form method="GET"
         action="{{ url_for('station_bp.database_versions') }}"
@@ -41,7 +41,7 @@
 
             <!-- ПРАВАЯ СТОРОНА: выбор кол-ва строк -->
             <div class="col-12 col-lg-4 text-lg-end">
-                <!-- Кнопка очистки кэша всех модулей (только для admin) -->
+                <!-- Кнопка очистки кэша всех модулей (только для superadmin) -->
                 {% if current_user.is_admin %}
                 <div class="d-inline-flex flex-wrap gap-2 justify-content-end">
                     <button type="button"
@@ -188,12 +188,12 @@
                             </a>
                         </th>
 
-                        <!-- Шапка таблицы. Столбец "Загрузить" (доступен и виден только admin) -->
+                        <!-- Шапка таблицы. Столбец "Загрузить" (доступен и виден только superadmin) -->
                         {% if current_user.is_admin %}
                         <th class="text-center align-middle">Загрузить</th>
                         {% endif %}
 
-                        <!-- Шапка таблицы. Столбец "Сохранить" (доступен и виден только admin) -->
+                        <!-- Шапка таблицы. Столбец "Сохранить" (доступен и виден только superadmin) -->
                         {% if current_user.is_admin %}
                         <th class="text-center align-middle">Сохранить</th>
                         {% endif %}
@@ -201,12 +201,12 @@
                         <!-- Шапка таблицы. Столбец выбора версии пользователем -->
                         <th class="text-center align-middle">Текущая версия</th>
 
-                        <!-- Шапка таблицы. Столбец "Глобально активная" (только для admin) -->
+                        <!-- Шапка таблицы. Столбец "Глобально активная" (только для superadmin) -->
                         {% if current_user.is_admin %}
                         <th class="text-center align-middle">Глобально активная</th>
                         {% endif %}
 
-                        <!-- Шапка таблицы. Столбец "Удалить" (доступен только admin) -->
+                        <!-- Шапка таблицы. Столбец "Удалить" (доступен только superadmin) -->
                         {% if current_user.is_admin %}
                         <th class="text-center align-middle">Удалить</th>
                         {% endif %}
@@ -260,7 +260,7 @@
                                 {{ version.updated_at|datetime_msk('%Y-%m-%d %H:%M:%S') }}
                             </td>
 
-                            <!-- Строки таблицы. Столбец "Загрузить" (только для admin, для остальных не отображается) -->
+                            <!-- Строки таблицы. Столбец "Загрузить" (только для superadmin, для остальных не отображается) -->
                             {% if current_user.is_admin %}
                             <td class="text-center align-middle">
                                 <button type="submit"
@@ -273,7 +273,7 @@
                             </td>
                             {% endif %}
 
-                            <!-- Строки таблицы. Столбец "Сохранить" (только для admin, для остальных не отображается) -->
+                            <!-- Строки таблицы. Столбец "Сохранить" (только для superadmin, для остальных не отображается) -->
                             {% if current_user.is_admin %}
                             <td class="text-center align-middle">
                                 <button type="submit"
@@ -303,7 +303,7 @@
                                 </div>
                             </td>
 
-                            <!-- Строки таблицы. Столбец "Глобально активная" (только для admin) -->
+                            <!-- Строки таблицы. Столбец "Глобально активная" (только для superadmin) -->
                             {% if current_user.is_admin %}
                             <td class="text-center align-middle">
                                 {% if version.is_active %}
@@ -320,7 +320,7 @@
                             </td>
                             {% endif %}
 
-                            <!-- Строки таблицы. Столбец "Удалить" (только для admin) -->
+                            <!-- Строки таблицы. Столбец "Удалить" (только для superadmin) -->
                             {% if current_user.is_admin %}
                             <td class="text-center align-middle">
                                 {% if not version.is_active %}
@@ -339,7 +339,7 @@
                     </tbody>
                 </table>
             </div>
-            <!-- Кнопка удаления выбранных версий (только для admin) -->
+            <!-- Кнопка удаления выбранных версий (только для superadmin) -->
             {% if current_user.is_admin %}
             <div class="d-flex justify-content-end mt-3 mb-3">
                 <button type="submit" class="btn btn-danger" id="deleteBtn" name="action" value="delete" style="display: none;">

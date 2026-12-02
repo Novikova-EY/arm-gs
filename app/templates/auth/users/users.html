@@ -139,7 +139,9 @@
 
             <!-- Роли (без сортировки, просто заголовки) -->
             {% for role in roles %}
-              <th class="text-center align-middle" style="width:70px;">{{ role.name_full }}</th>
+              <th class="text-center align-middle" style="width:70px;">
+                {% if role.name == 'superadmin' %}Супер-<br>админ{% else %}{{ role.name_full }}{% endif %}
+              </th>
             {% endfor %}
 
             <th class="text-center align-middle" style="width:170px;">Личные настройки</th>

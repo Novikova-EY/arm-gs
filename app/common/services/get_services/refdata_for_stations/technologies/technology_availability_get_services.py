@@ -9,13 +9,16 @@ from app.refdata.models.refdata_for_stations.technologies.technology_availabilit
 from app.common.services.database_version_services import get_current_version
 
 
+def _filter_version(query, version_id):
+    if version_id is None:
+        return query.filter(TechnologyAvailability.database_version_id.is_(None))
+    return query.filter(TechnologyAvailability.database_version_id == version_id)
+
+
 def get_technology_availability_list_full():
     """Получает полный список видов технологий."""
     current_version = get_current_version()
-    query = TechnologyAvailability.query
-    
-    if current_version:
-        query = query.filter(TechnologyAvailability.database_version_id == current_version)
+    query = _filter_version(TechnologyAvailability.query, current_version)
     
     return (
         query
@@ -30,10 +33,7 @@ def get_technology_availability_list_full():
 def get_technology_availability_list():
     """Получает список видов технологий (кроме "не указано")."""
     current_version = get_current_version()
-    query = TechnologyAvailability.query
-    
-    if current_version:
-        query = query.filter(TechnologyAvailability.database_version_id == current_version)
+    query = _filter_version(TechnologyAvailability.query, current_version)
     
     return (
         query
@@ -45,10 +45,10 @@ def get_technology_availability_list():
 def get_technology_availability_name(technology_availability_ids: Union[str, int, List[int]]) -> str:
     """
     Возвращает строку с именами видов технологий по списку ID (или по одному ID).
-    Если передано пустое значение → "Не указано".
+    Если передано пустое значение → «–».
     """
     if not technology_availability_ids:
-        return "Не указано"
+        return "–"
 
     # Если строка "1,2,3" → превращаем в список int
     if isinstance(technology_availability_ids, str):
@@ -59,15 +59,12 @@ def get_technology_availability_name(technology_availability_ids: Union[str, int
         ids = [int(x) for x in technology_availability_ids if x]  # на случай list[str]
 
     if not ids:
-        return "Не указано"
+        return "–"
 
     # Берем имена из базы с фильтром по версии
     current_version = get_current_version()
     query = TechnologyAvailability.query.filter(TechnologyAvailability.id.in_(ids))
-    
-    if current_version:
-        query = query.filter(TechnologyAvailability.database_version_id == current_version)
-    
+    query = _filter_version(query, current_version)
     objs = query.all()
     id_to_name = {o.id: o.name for o in objs}
 

@@ -58,7 +58,7 @@ def test_technical_inspection_block_renders_for_machine_cards(
     environment = Environment(autoescape=True)
     html = environment.from_string(block).render(
         machine=entity, pgu_machine=entity, parent_machine=db.session.get(Machine, machine_id),
-        can_edit_generation_fields=editable, can_edit=editable,
+        can_edit_technical_inspection_codes=lambda: editable,
         url_for=lambda endpoint: "/save-inspection-code",
     )
 

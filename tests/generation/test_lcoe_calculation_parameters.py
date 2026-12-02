@@ -319,10 +319,14 @@ def test_save_persists_closed_technology_parameter_for_equipment_group(source_ro
 
 def test_equipment_group_headers_use_reference_order_fuel_and_availability():
     def equipment_group(group_id, name, station_type, availability, display_order, fuel=None, tes_type=None):
-        return SimpleNamespace(
+        equipment_group_type = SimpleNamespace(
             id=group_id,
             name=name,
             station_type=SimpleNamespace(name=station_type) if station_type else None,
+        )
+        return SimpleNamespace(
+            source_equipment_group_type_id=group_id,
+            equipment_group_type=equipment_group_type,
             technology_availability=SimpleNamespace(name=availability),
             main_fuel_type=fuel,
             tes_type=tes_type,
@@ -346,12 +350,8 @@ def test_equipment_group_headers_use_reference_order_fuel_and_availability():
     ]
     query = MagicMock()
     query.all.return_value = groups
-    FakeEquipmentGroup = type("FakeEquipmentGroup", (), {"query": query})
 
-    with (
-        patch.object(parameter_service, "EquipmentGroupType", FakeEquipmentGroup),
-        patch.object(parameter_service, "apply_version_filter", return_value=query),
-    ):
+    with patch.object(parameter_service, "equipment_group_technology_query", return_value=query):
         columns = _equipment_group_columns()
 
     assert [column["category"] for column in columns] == ["АЭС", "ГЭС", "ГЭС", "ТЭС", "ТЭС", "ВИЭ", "ВИЭ"]
@@ -374,21 +374,74 @@ def test_equipment_group_headers_use_reference_order_fuel_and_availability():
     assert next(column for column in columns if column["group_id"] == 41)["availability"] == "open"
 
 
+def test_equipment_group_columns_follow_profiles_and_keep_source_ids_for_aliases():
+    profile = SimpleNamespace(
+        source_equipment_group_type_id=9001,
+        equipment_group_type=SimpleNamespace(
+            id=41,
+            name="Блоки 300К",
+            station_type=SimpleNamespace(name="ТЭС"),
+        ),
+        technology_availability=SimpleNamespace(name="открытая"),
+        main_fuel_type="Уголь",
+        tes_type="КЭС",
+        display_order=4,
+    )
+    query = MagicMock()
+    query.all.return_value = [profile]
+
+    with patch.object(parameter_service, "equipment_group_technology_query", return_value=query):
+        columns = _equipment_group_columns()
+
+    assert len(columns) == 1
+    assert columns[0]["group_id"] == 9001
+    assert columns[0]["label"] == "Блоки 300К Уголь"
+    assert columns[0]["availability"] == "open"
+
+
+def test_parameter_group_resolves_profile_source_id_even_when_group_is_canonicalized():
+    profile = SimpleNamespace(
+        source_equipment_group_type_id=9001,
+        equipment_group_type=SimpleNamespace(
+            id=41,
+            name="Блоки 300К",
+            station_type=SimpleNamespace(name="ТЭС"),
+        ),
+        technology_availability=SimpleNamespace(name="закрытая"),
+        main_fuel_type="Уголь",
+        tes_type="КЭС",
+        display_order=4,
+    )
+    query = MagicMock()
+    query.filter.return_value = query
+    query.first.return_value = profile
+
+    with patch.object(parameter_service, "equipment_group_technology_query", return_value=query):
+        group = parameter_service._parameter_group(9001)
+
+    assert group.id == 9001
+    assert group.name == "Блоки 300К"
+    assert group.technology_availability.name == "закрытая"
+    query.filter.assert_called_once()
+
+
 def test_pgu_equipment_groups_use_one_column_without_power_thresholds():
     groups = [
         SimpleNamespace(
-            id=71,
-            name="ПГУ-КЭС",
-            station_type=SimpleNamespace(name="ТЭС"),
+            source_equipment_group_type_id=71,
+            equipment_group_type=SimpleNamespace(
+                id=71, name="ПГУ-КЭС", station_type=SimpleNamespace(name="ТЭС"),
+            ),
             technology_availability=SimpleNamespace(name="открытая"),
             main_fuel_type="Газ",
             tes_type="КЭС",
             display_order=20,
         ),
         SimpleNamespace(
-            id=72,
-            name="ПГУ-ТЭЦ",
-            station_type=SimpleNamespace(name="ТЭС"),
+            source_equipment_group_type_id=72,
+            equipment_group_type=SimpleNamespace(
+                id=72, name="ПГУ-ТЭЦ", station_type=SimpleNamespace(name="ТЭС"),
+            ),
             technology_availability=SimpleNamespace(name="открытая"),
             main_fuel_type="Газ",
             tes_type="ТЭЦ",
@@ -397,12 +450,8 @@ def test_pgu_equipment_groups_use_one_column_without_power_thresholds():
     ]
     query = MagicMock()
     query.all.return_value = groups
-    FakeEquipmentGroup = type("FakeEquipmentGroup", (), {"query": query})
 
-    with (
-        patch.object(parameter_service, "EquipmentGroupType", FakeEquipmentGroup),
-        patch.object(parameter_service, "apply_version_filter", return_value=query),
-    ):
+    with patch.object(parameter_service, "equipment_group_technology_query", return_value=query):
         columns = _equipment_group_columns()
 
     assert [column["equipment_label"] for column in columns] == ["ПГУ-КЭС", "ПГУ-ТЭЦ"]

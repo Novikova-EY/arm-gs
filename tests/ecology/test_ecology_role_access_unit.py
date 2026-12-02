@@ -14,7 +14,7 @@ from app.ecology.services.gis_tek_page_services import can_edit_ecology
     "user, expected",
     [
         (SimpleNamespace(is_authenticated=False, role_names=["ecology-admin"]), False),
-        (SimpleNamespace(is_authenticated=True, role_names=["admin"], has_admin=True), True),
+        (SimpleNamespace(is_authenticated=True, role_names=["superadmin"], has_admin=True), True),
         (SimpleNamespace(is_authenticated=True, role_names=["ecology-auditor"]), False),
         (SimpleNamespace(is_authenticated=True, role_names=["ecology-admin"]), True),
         (SimpleNamespace(is_authenticated=True, role_names=["ecology-editor"]), True),

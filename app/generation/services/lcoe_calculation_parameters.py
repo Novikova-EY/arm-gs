@@ -2,6 +2,7 @@ import json
 import re
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
+from types import SimpleNamespace
 
 from sqlalchemy import func
 
@@ -11,9 +12,9 @@ from app.common.services.database_version_filter import (
     set_db_version_on_create,
 )
 from app.common.services.equipment_group_families import (
-    EQUIPMENT_GROUP_DISPLAY_LABELS as _EQUIPMENT_GROUP_DISPLAY_LABELS,
-    EQUIPMENT_GROUP_FAMILIES as _EQUIPMENT_GROUP_FAMILIES,
+    LCOE_EQUIPMENT_GROUP_DISPLAY_LABELS as _LCOE_EQUIPMENT_GROUP_DISPLAY_LABELS,
     equipment_group_family as _equipment_group_family,
+    lcoe_equipment_group_family,
 )
 from app.extensions import db
 from app.generation.models.lcoe_calculation_parameter_model import LcoeCalculationParameter
@@ -22,8 +23,13 @@ from app.generation.models.machine.machine_power_model import MachinePower
 from app.generation.models.station.station_model import Station
 from app.refdata.models.energy_systems.energy_zone_model import EnergyZone
 from app.refdata.models.refdata_for_stations.station.station_type_model import StationType
-from app.refdata.models.refdata_for_stations.technologies.equipment_group_model import EquipmentGroupType
+from app.refdata.models.refdata_for_stations.technologies.equipment_group_technology_model import (
+    EquipmentGroupTechnology,
+)
 from app.refdata.models.territories.regional_district_model import RegionalDistrict
+from app.refdata.services.refdata_for_stations.technologies.equipment_group_technology_services import (
+    equipment_group_technology_query,
+)
 
 _DEFAULTS_DIRECTORY = Path(__file__).resolve().parents[1] / "data"
 with (_DEFAULTS_DIRECTORY / "lcoe_calculation_parameters.json").open(encoding="utf-8") as defaults_file:
@@ -65,10 +71,6 @@ _CAPITAL_OPEN_KEYS = frozenset(range(1023, 1037))
 _CAPITAL_CLOSED_KEYS = frozenset(range(2048, 2053))
 _NEW_HYDRO_MINIMUM_POWER_MW = Decimal("100")
 _PGU_POWER_RANGES = (("lt150", "<150"), ("gt150", ">150"))
-_LCOE_EQUIPMENT_GROUP_DISPLAY_LABELS = {
-    **_EQUIPMENT_GROUP_DISPLAY_LABELS,
-    "тэц<=90": "ТЭЦ<=90 ата",
-}
 
 
 def _format_parameter_display_value(value, number_format):
@@ -145,12 +147,7 @@ def _normalized_fuel(value):
 
 
 def _lcoe_equipment_group_family(label):
-    normalized_label = _normalized_text(label)
-    if normalized_label in {"тэц90ата", "тэц90атар"}:
-        return "тэц<=90"
-    if normalized_label in {"тэц130ата", "тэц130атар"}:
-        return None
-    return _equipment_group_family(label)
+    return lcoe_equipment_group_family(label)
 
 
 def _pgu_range_source_column(dataset, group, power_range):
@@ -270,10 +267,31 @@ def _source_column_for_group(dataset, group, power_range=None):
     return None
 
 
+def _equipment_group_profile_context(profile):
+    equipment_group = profile.equipment_group_type
+    if equipment_group is None:
+        return None
+    return SimpleNamespace(
+        id=profile.source_equipment_group_type_id,
+        name=equipment_group.name,
+        station_type=equipment_group.station_type,
+        technology_availability=profile.technology_availability,
+        main_fuel_type=profile.main_fuel_type,
+        tes_type=profile.tes_type,
+        display_order=profile.display_order,
+    )
+
+
 def _equipment_group_columns():
-    groups = apply_version_filter(EquipmentGroupType.query, EquipmentGroupType).all()
+    # Use the same version-scoped profile query as the Technology Availability page.
+    profiles = equipment_group_technology_query().all()
     columns = []
-    for group in groups:
+    profiles_by_source_id = {}
+    for profile in profiles:
+        group = _equipment_group_profile_context(profile)
+        if group is None:
+            continue
+        profiles_by_source_id[group.id] = profile
         station_type_name = group.station_type.name.strip() if group.station_type and group.station_type.name else ""
         availability_name = (
             group.technology_availability.name.strip()
@@ -318,13 +336,12 @@ def _equipment_group_columns():
         columns.append(column)
 
     category_order = {name: index for index, name in enumerate(_CATEGORY_ORDER)}
-    groups_by_id = {group.id: group for group in groups}
 
     def sort_key(column):
-        group = groups_by_id[column["group_id"]]
+        profile = profiles_by_source_id[column["group_id"]]
         display_order = (
-            group.display_order is None,
-            group.display_order or 0,
+            profile.display_order is None,
+            profile.display_order or 0,
             column["label"].casefold(),
         )
         return (
@@ -824,9 +841,10 @@ def _parameter_group(group_id):
         numeric_id = int(group_id)
     except (TypeError, ValueError):
         return None
-    return apply_version_filter(EquipmentGroupType.query, EquipmentGroupType).filter(
-        EquipmentGroupType.id == numeric_id
+    profile = equipment_group_technology_query().filter(
+        EquipmentGroupTechnology.source_equipment_group_type_id == numeric_id
     ).first()
+    return _equipment_group_profile_context(profile) if profile is not None else None
 
 
 def _groups_can_share_value(groups):

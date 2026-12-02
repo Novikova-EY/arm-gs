@@ -290,6 +290,8 @@ class _ValuesModel:
 
 
 def _patch_import_export_module(monkeypatch, existing):
+    if existing is not None:
+        existing.sheet_slug = ""
     _ValuesModel.query = _Query([existing] if existing is not None else [])
     monkeypatch.setattr(import_export, "EeImportExportOesValue", _ValuesModel)
     monkeypatch.setattr(import_export, "get_current_db_version_id", lambda: 3)

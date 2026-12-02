@@ -129,6 +129,8 @@ def _is_manual_plan_generation_row_for_sheet(
         return True
     if row_key not in _OES_MANUAL_GENERATION_KEYS:
         return False
+    if sheet and sheet.get("manual_generation_enabled"):
+        return True
     sheet_slug = str(slug or "").strip()
     if sheet_slug in {URAL_WITHOUT_TYUMEN_SLUG, SEVERO_ZAPAD_CENTER_SLUG}:
         return True
@@ -263,15 +265,22 @@ def load_ee_balance_manual_generation_inputs(
     if sheets is None:
         sheets = get_power_balance_sheets()
     sheets_by_slug = {sheet["slug"]: sheet for sheet in sheets}
+    sheet_by_manual_source_slug = {
+        str(sheet["manual_generation_source_slug"]): sheet
+        for sheet in sheets
+        if sheet.get("manual_generation_source_slug")
+    }
 
     inputs: dict[str, dict[str, dict[int, Decimal]]] = {}
     for row in rows:
-        slug = str(row.sheet_slug or "")
+        source_slug = str(row.sheet_slug or "")
         row_key = str(row.row_key or "")
-        if slug not in sheets_by_slug:
+        sheet = sheets_by_slug.get(source_slug) or sheet_by_manual_source_slug.get(source_slug)
+        if sheet is None:
             continue
+        destination_slug = str(sheet["slug"])
         if not _is_manual_plan_generation_row_for_sheet(
-            slug, row_key, sheet=sheets_by_slug[slug]
+            destination_slug, row_key, sheet=sheet
         ):
             continue
         if row.year_number is None or row.value_mln_kvtch is None:
@@ -282,7 +291,7 @@ def load_ee_balance_manual_generation_inputs(
             continue
         if year not in wanted_years:
             continue
-        inputs.setdefault(slug, {}).setdefault(row_key, {})[year] = Decimal(
+        inputs.setdefault(destination_slug, {}).setdefault(row_key, {})[year] = Decimal(
             str(row.value_mln_kvtch)
         )
     return inputs
@@ -305,6 +314,8 @@ def mark_manual_plan_generation_rows(
     if not editable_years:
         return
     for slug, payload in tables.items():
+        if (payload.get("sheet") or {}).get("manual_generation_source_slug"):
+            continue
         for row in payload.get("rows") or []:
             if row.get("formula"):
                 continue

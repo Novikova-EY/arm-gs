@@ -15,6 +15,8 @@ from app.rational_structure.services.territory_input_services import (
     build_territory_input_context, save_territory_inputs,
 )
 from app.refdata.models.energy_systems.energy_zone_model import EnergyZone
+from app.refdata.models.refdata_for_stations.station.station_type_model import StationType
+from app.refdata.models.territories.regional_district_model import RegionalDistrict
 from app.refdata.models.years.year_feature_model import YearFeature
 from app.refdata.models.years.year_model import Year
 from app.refdata.models.years.year_service_model import YearService
@@ -26,6 +28,8 @@ def territory_database(database):
     YearService.__table__.create(db.engine)
     db.session.add_all([Year(number=year, database_version_id=1) for year in range(2026, 2043)])
     EnergyZone.__table__.create(db.engine)
+    StationType.__table__.create(db.engine)
+    RegionalDistrict.__table__.create(db.engine)
     TerritoryInput.__table__.create(db.engine)
     TerritoryDiscountRate.__table__.create(db.engine)
     # Core INSERT не запускает PostgreSQL-специфичную проверку UUID справочника.
@@ -247,7 +251,7 @@ def test_http_render_save_export_and_access(territory_client):
         assert book.active["U2"].value == 2042
     finally:
         book.close()
-    user.has_admin = False
+    user.role_names = ["rational-structure-reader"]
     response = client.get("/rational_structure/territory_inputs?energy_zone_id=1")
     assert 'name="value_6_2025"' not in response.get_data(as_text=True)
     assert client.post("/rational_structure/territory_inputs?energy_zone_id=1", data=form).status_code == 403
@@ -392,9 +396,9 @@ def test_bulk_save_logs_every_changed_cell_and_note(territory_client, monkeypatc
     assert any("поле Примечание:  -> Проверка журнала" in item for item in details)
 
 
-def test_gas_and_coal_prices_are_editable_and_saved_only_on_years_tab(territory_client, monkeypatch):
+def test_only_editors_can_change_gas_and_coal_prices_on_years_tab(territory_client, monkeypatch):
     client, user = territory_client
-    user.has_admin = False
+    user.role_names = ["rational-structure-reader"]
     from app.rational_structure.services import territory_input_page_services
     monkeypatch.setattr(territory_input_page_services, 'populate_territory_equipment_rows', lambda context: None)
     client.application.config['WTF_CSRF_ENABLED'] = False
@@ -402,6 +406,18 @@ def test_gas_and_coal_prices_are_editable_and_saved_only_on_years_tab(territory_
 
     html = client.get('/rational_structure/territory_inputs?energy_zone_id=1&sheet=years').get_data(as_text=True)
     assert 'name="value_10_2026"' not in html
+    for row_key in ('11', '12'):
+        assert f'name="value_{row_key}_2026"' not in html
+        assert client.patch(endpoint, json=dict(
+            database_version_id=1, energy_zone_id=1, sheet='years',
+            row_key=row_key, year=2026, field='value', value='99')).status_code == 403
+
+    assert client.patch(endpoint, json=dict(
+        database_version_id=1, energy_zone_id=1, sheet='years', row_key='10',
+        year=2026, field='value', value='99')).status_code == 403
+
+    user.role_names = ["rational-structure-editor"]
+    html = client.get('/rational_structure/territory_inputs?energy_zone_id=1&sheet=years').get_data(as_text=True)
     for row_key in ('11', '12'):
         assert f'name="value_{row_key}_2026"' in html
         assert 'territory-price-value' in html
@@ -420,11 +436,7 @@ def test_gas_and_coal_prices_are_editable_and_saved_only_on_years_tab(territory_
         assert f'name="value_{row_key}_2026"' not in equipment_html
         assert client.patch(endpoint, json=dict(
             database_version_id=1, energy_zone_id=1, sheet='equipment',
-            row_key=row_key, year=2026, field='value', value='1')).status_code == 403
-
-    assert client.patch(endpoint, json=dict(
-        database_version_id=1, energy_zone_id=1, sheet='years', row_key='10',
-        year=2026, field='value', value='99')).status_code == 403
+            row_key=row_key, year=2026, field='value', value='1')).status_code == 400
 
     years_context = build_territory_input_context(1, 1, sheet='years')
     for row_key in ('11', '12'):
@@ -446,7 +458,7 @@ def test_inline_save_rejects_wrong_version_fields_and_invalid_numbers(territory_
         response = client.patch('/rational_structure/territory_inputs/cell', json=dict(base, **change))
         assert response.status_code in (400, 404)
     assert db.session.scalar(select(TerritoryInput)) is None
-    user.has_admin = False
+    user.role_names = ["rational-structure-reader"]
     assert client.patch('/rational_structure/territory_inputs/cell', json=base).status_code == 403
 
 

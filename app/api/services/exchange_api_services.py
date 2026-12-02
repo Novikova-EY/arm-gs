@@ -35,6 +35,10 @@ from app.api.services.generation_objects_exchange_services import (
     load_generation_machines_dataset,
     load_generation_stations_dataset,
 )
+from app.api.services.generation_machines_changes_exchange_services import (
+    DATASET_GENERATION_MACHINES_CHANGES,
+    load_generation_machines_changes_dataset,
+)
 from app.api.services.gentypes_info_exchange_services import (
     DATASET_GENTYPES_INFO,
     load_gentypes_info_dataset,
@@ -75,6 +79,18 @@ from app.api.services.rational_struct_import_to_java_exchange_services import (
     DATASET_RATIONAL_STRUCT_IMPORT_TO_JAVA,
     load_rational_struct_import_to_java_dataset,
 )
+from app.api.services.rational_struct_k0_exchange_services import (
+    DATASET_RATIONAL_STRUCT_K0,
+    load_rational_struct_k0_dataset,
+)
+from app.api.services.rational_struct_zones_exchange_services import (
+    DATASET_RATIONAL_STRUCT_ZONES,
+    load_rational_struct_zones_dataset,
+)
+from app.api.services.rational_struct_functionals_exchange_services import (
+    DATASET_RATIONAL_STRUCT_FUNCTIONALS,
+    load_rational_struct_functionals_dataset,
+)
 from app.api.services.substations_customers_info_exchange_services import (
     DATASET_SUBSTATIONS_CUSTOMERS_INFO,
     load_substations_customers_info_dataset,
@@ -99,6 +115,9 @@ DATASET_LOADERS: dict[str, DatasetLoader] = {
     DATASET_GENTYPES_INFO: load_gentypes_info_dataset,
     DATASET_GENERATION_STATIONS: load_generation_stations_dataset,
     DATASET_GENERATION_MACHINES: load_generation_machines_dataset,
+    DATASET_GENERATION_MACHINES_CHANGES: (
+        load_generation_machines_changes_dataset
+    ),
     DATASET_DAYMONTH_INFO: load_daymonth_info_dataset,
     DATASET_HOUR_INFO: load_hour_info_dataset,
     DATASET_LINE_CAPITAL_INVESTMENTS: load_line_capital_investments_dataset,
@@ -115,7 +134,10 @@ DATASET_LOADERS: dict[str, DatasetLoader] = {
     DATASET_SUBSTATIONS_TRANSFORMER_INFO: load_substations_transformer_info_dataset,
     DATASET_LOAD_FORECAST: load_load_forecast_dataset,
     DATASET_RATIONAL_STRUCT_BASE: load_rational_struct_base_dataset,
+    DATASET_RATIONAL_STRUCT_FUNCTIONALS: load_rational_struct_functionals_dataset,
     DATASET_RATIONAL_STRUCT_IMPORT_TO_JAVA: load_rational_struct_import_to_java_dataset,
+    DATASET_RATIONAL_STRUCT_K0: load_rational_struct_k0_dataset,
+    DATASET_RATIONAL_STRUCT_ZONES: load_rational_struct_zones_dataset,
     DATASET_IMPORT_GS_TO_EE_ZAM_CENA: load_import_gs_to_ee_zam_cena_dataset,
     # equipment_group_params временно скрыт из /api/datasets
 }

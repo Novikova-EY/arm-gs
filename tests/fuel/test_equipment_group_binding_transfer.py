@@ -322,7 +322,7 @@ def transfer_client(monkeypatch, snapshot):
     ])
     app.config.update(TESTING=True, SECRET_KEY="test")
     LoginManager(app)
-    user = TransferUser(is_authenticated=True, roles=[SimpleNamespace(name="admin")],
+    user = TransferUser(is_authenticated=True, roles=[SimpleNamespace(name="superadmin")],
                         username="Новикова Елена Юрьевна", get_id=lambda: "user-1")
     app.before_request(lambda: setattr(g, "_login_user", user))
     app.add_url_rule("/transfer", "fuel_bp.equipment_group_binding_transfer", routes.equipment_group_binding_transfer, methods=["GET", "POST"])

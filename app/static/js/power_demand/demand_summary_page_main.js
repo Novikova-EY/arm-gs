@@ -421,6 +421,14 @@ document.addEventListener("DOMContentLoaded", function () {
         }
 
         var state = read();
+        if (state.long && !longLoaded) {
+            state.medium = true;
+            write(state);
+            var restoreLongUrl = new URL(window.location.href);
+            restoreLongUrl.searchParams.set("coeff_include_long", "1");
+            navigateWithCoeffDraftGuard(restoreLongUrl.toString());
+            return;
+        }
         if (!mediumLoaded) {
             state.medium = false;
         }
@@ -432,17 +440,6 @@ document.addEventListener("DOMContentLoaded", function () {
             write(state);
         }
         apply(state);
-        if (longLoaded) {
-            try {
-                var currentUrl = new URL(window.location.href);
-                if (currentUrl.searchParams.has("coeff_include_long")) {
-                    currentUrl.searchParams.delete("coeff_include_long");
-                    var cleanedSearch = currentUrl.searchParams.toString();
-                    var cleanedUrl = currentUrl.pathname + (cleanedSearch ? "?" + cleanedSearch : "") + currentUrl.hash;
-                    window.history.replaceState(window.history.state, "", cleanedUrl);
-                }
-            } catch (e3) { /* */ }
-        }
 
         bar.addEventListener("click", function (e) {
             var btn = e.target.closest("button[data-coeff-seg]");
@@ -1727,7 +1724,9 @@ document.addEventListener("DOMContentLoaded", function () {
         table.addEventListener("input", function (e) {
             var t = e.target;
             if (t && t.classList && t.classList.contains("pd-coeff-medium-k-input")) {
-                t.setAttribute("data-pd-medium-k-override", "1");
+                if (!e.pdSummaryCoefficientRefresh) {
+                    t.setAttribute("data-pd-medium-k-override", "1");
+                }
                 var kCellEd = t.closest(".summary-year-k-cell");
                 var fullK = parseManualCoeffInput(t.value);
                 if (fullK !== null && kCellEd) {
@@ -3308,6 +3307,9 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 
     table.addEventListener("input", function (event) {
+        if (event.pdSummaryCoefficientRefresh) {
+            return;
+        }
         const input = event.target;
         if (!input || !input.matches || !input.matches(
             ".fuel-param-input[data-model][data-slice], input.pd-coeff-medium-k-input[data-model][data-slice][data-parameter-key^=\"coeff_k_\"]"

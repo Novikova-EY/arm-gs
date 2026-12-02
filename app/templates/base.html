@@ -10,11 +10,11 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/bootstrap.min.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=3">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/common/column_filter_dropdowns.css') }}?v=5">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/common/column_filter_dropdowns.css') }}?v=6">
     {% if request.path.startswith('/refdata/') or request.path.startswith('/rational_structure/') or request.endpoint == 'generation_bp.lcoe_territorial_coefficients' %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/refdata/column_filters.css') }}?v=4">
     {% endif %}
-    <script src="{{ url_for('static', filename='js/common/excel_filter_dropdown_search.js') }}?v=9" defer></script>
+    <script src="{{ url_for('static', filename='js/common/excel_filter_dropdown_search.js') }}?v=10" defer></script>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/loaders.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/async_data_loading_indicator.css') }}?v=1">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/table_headers.css') }}?v=2">
@@ -117,15 +117,15 @@
                 target="_blank" rel="noopener noreferrer">
                 <i class="bi bi-clock-history"></i> Версии
             </a>
-            <a href="{{ url_for('start.index') }}" class="btn btn-outline-primary-white fs-5"> <i class="bi bi-house"></i> Главная страница</a>
+            <a href="{{ url_for('start.index') }}" class="btn btn-outline-primary-white fs-5"> <i class="bi bi-house"></i> На главную</a>
             <a href="{{ url_for('refdata_bp.refdata') }}" class="btn btn-outline-primary-white fs-5"><i class="bi bi-book"></i> Справочники</a>
             <a href="{{ url_for('logs.view_logs') }}" class="btn btn-outline-secondary fs-5">
-                <i class="bi bi-journal-text me-1"></i>Запись логов</a>
+                <i class="bi bi-journal-text me-1"></i>Журнал действий</a>
             <a href="{{ url_for('auth.logout') }}" class="btn btn-outline-danger fs-5">
                 <i class="bi bi-box-arrow-right me-1"></i>Выйти</a>
             {% else %}
             <a href="{{ url_for('auth.login') }}" class="btn btn-outline-secondary fs-5">Войти</a>
-            <a href="{{ url_for('auth.register') }}" class="btn btn-outline-primary fs-5">Регистрация</a>
+            <a href="{{ url_for('auth.register') }}" class="btn btn-outline-primary fs-5">Создать учетную запись</a>
             {% endif %}
         </div>
     </div>
@@ -176,7 +176,7 @@
     <script src="{{ url_for('static', filename='js/logs/change_log_table.js') }}"></script>
     {% if request.blueprint != 'logs' %}
     <script
-        src="{{ url_for('static', filename='js/common/ui_interaction_logging.js') }}?v=2"
+        src="{{ url_for('static', filename='js/common/ui_interaction_logging.js') }}?v=4"
         data-log-url="{{ url_for('logs.log_ui_event') }}"
         data-origin-endpoint="{{ request.endpoint or '' }}"
         data-page-title="{{ self.title()|striptags|trim }}"
@@ -1142,7 +1142,7 @@
     {% if request.path.startswith('/refdata/') and pagination is defined and pagination.refdata_filter_options is defined %}
     <script type="application/json" id="refdata-column-filter-options">{{ pagination.refdata_filter_options|tojson }}</script>
     {% endif %}
-    <script src="{{ url_for('static', filename='js/refdata/refdata_column_filters.js') }}?v=19"></script>
+    <script src="{{ url_for('static', filename='js/refdata/refdata_column_filters.js') }}?v=20"></script>
     {% endif %}
 
 </body>

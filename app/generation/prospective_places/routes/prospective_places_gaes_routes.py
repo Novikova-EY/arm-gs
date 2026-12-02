@@ -79,7 +79,7 @@ def _gaes_tep_year_select_choices():
 def _gaes_tep_price_coeff_can_edit() -> bool:
     if not current_user.is_authenticated:
         return False
-    edit_roles = ("admin", "generation-admin", "generation-editor")
+    edit_roles = ("superadmin", "generation-admin", "generation-editor")
     return any(role in current_user.role_names for role in edit_roles)
 
 
@@ -754,7 +754,7 @@ def machine_prospective_place_gaes_details(place_id, machine_id):
     )
     from app.generation.prospective_places.forms import ProspectivePlaceGaesTepSourceEditForm
 
-    edit_roles = ["admin", "generation-admin", "generation-editor"]
+    edit_roles = ["superadmin", "generation-admin", "generation-editor"]
     can_edit = current_user.is_authenticated and any(
         role in current_user.role_names for role in edit_roles
     )
@@ -819,7 +819,7 @@ def machine_prospective_place_gaes_details(place_id, machine_id):
 @login_required
 def add_prospective_place_gaes():
     """Добавление новой перспективной площадки ГАЭС."""
-    edit_roles = ["admin", "generation-admin", "generation-editor"]
+    edit_roles = ["superadmin", "generation-admin", "generation-editor"]
     can_edit = current_user.is_authenticated and any(
         role in current_user.role_names for role in edit_roles
     )

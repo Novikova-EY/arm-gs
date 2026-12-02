@@ -4,7 +4,8 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -223,6 +224,183 @@ def test_ee_balance_sheets_reuse_power_catalog_with_energy_titles():
 def test_get_ee_balance_sheet_unknown_returns_none():
     assert get_ee_balance_sheet("unknown") is None
     assert get_ee_balance_sheet("sibir")["table_number"] == 10
+
+
+def test_kaliningrad_area_resolves_regional_systems_from_member_subjects(monkeypatch):
+    from app.common.services.get_services.energy_systems import (
+        regional_energy_system_get_services as res_services,
+    )
+    from app.common.services.get_services.territories import (
+        regional_district_get_services as district_services,
+    )
+
+    monkeypatch.setattr(
+        district_services,
+        "get_regional_districts_list",
+        lambda: [
+            SimpleNamespace(id=701, id_synchronous_area=13),
+            SimpleNamespace(id=702, id_synchronous_area=13),
+            SimpleNamespace(id=703, id_synchronous_area=14),
+        ],
+    )
+    monkeypatch.setattr(
+        district_services,
+        "get_rd_to_res_ids_map",
+        lambda: {701: [2046], 702: [2046], 703: [9999]},
+    )
+    monkeypatch.setattr(
+        res_services,
+        "get_regional_energy_system_list_full",
+        lambda: [SimpleNamespace(id=2046, name="ЭС Калининградской области")],
+    )
+
+    territory = balance_page_services._kaliningrad_subject_energy_system_territory(
+        {
+            "slug": "kaliningradskaya-sz-ees",
+            "territory": {"kind": "sa", "id": 13},
+        }
+    )
+
+    assert territory == {
+        "kind": "res",
+        "id": 2046,
+        "name": "ЭС Калининградской области",
+    }
+
+
+@pytest.mark.parametrize("layout", ["sz1", "oes_vostok", "oes_standard"])
+def test_synchronous_zone_trade_filters_use_member_districts(monkeypatch, layout):
+    from types import SimpleNamespace
+    from app.common.services.get_services.territories import (
+        regional_district_get_services as district_services,
+    )
+
+    monkeypatch.setattr(
+        balance_page_services,
+        "power_balance_station_list_query",
+        lambda *_args: {"union_energy_system_filter": [410, 420]},
+    )
+    monkeypatch.setattr(
+        district_services,
+        "get_regional_districts_list",
+        lambda: [
+            SimpleNamespace(id=701, id_synchronous_area=13),
+            SimpleNamespace(id=702, id_synchronous_area=13),
+            SimpleNamespace(id=703, id_synchronous_area=14),
+        ],
+    )
+    monkeypatch.setattr(
+        district_services,
+        "get_rd_to_res_ids_map",
+        lambda: {701: [2046], 702: [2047], 703: [9999]},
+    )
+    zone = {
+        "slug": "sz-13",
+        "group": balance_page_services.GROUP_SZ,
+        "layout": layout,
+        "territory": {"kind": "sa", "id": 13},
+    }
+
+    filters = balance_page_services._ee_transfer_filters(zone, [zone], [2026])
+
+    assert filters == {"regional_district_filter": [701, 702]}
+
+
+def test_first_synchronous_zone_excludes_all_kaliningrad_res_members(monkeypatch):
+    from types import SimpleNamespace
+    from app.common.services.get_services.territories import (
+        regional_district_get_services as district_services,
+    )
+
+    monkeypatch.setattr(
+        district_services,
+        "get_regional_districts_list",
+        lambda: [
+            SimpleNamespace(id=701, id_synchronous_area=13),
+            SimpleNamespace(id=702, id_synchronous_area=13),
+            SimpleNamespace(id=703, id_synchronous_area=14),
+        ],
+    )
+    monkeypatch.setattr(
+        district_services,
+        "get_rd_to_res_ids_map",
+        lambda: {701: [2046], 702: [2047], 703: [9999]},
+    )
+    sheets = [
+        {
+            "slug": "kaliningradskaya-sz-ees",
+            "territory": {"kind": "sa", "id": 13},
+        }
+    ]
+
+    assert balance_page_services._synchronous_zone_excluded_source_res_ids(
+        {"slug": "1-sz-ees"}, sheets
+    ) == frozenset({2046, 2047})
+
+
+def test_kaliningrad_context_uses_subject_linked_res_for_balance_data(monkeypatch):
+    zone = {
+        "slug": "kaliningradskaya-sz-ees",
+        "sheet_name": "Калининградская СЗ ЕЭС",
+        "title": "Баланс электрической энергии Калининградская СЗ ЕЭС",
+        "group": GROUP_SZ,
+        "layout": "kaliningrad",
+        "territory": {"kind": "sa", "id": 13},
+    }
+    monkeypatch.setattr(balance_page_services, "get_ee_balance_sheets", lambda: [zone])
+    monkeypatch.setattr(
+        balance_page_services, "_ee_sheets_including_slug", lambda slug: ([zone], zone)
+    )
+    monkeypatch.setattr(
+        balance_page_services,
+        "_kaliningrad_subject_energy_system_territory",
+        lambda sheet: {"kind": "res", "id": 2046, "name": "ЭС Калининградской области"},
+    )
+    monkeypatch.setattr(
+        balance_page_services,
+        "_severo_zapad_region_sheets",
+        lambda sheets: [
+            {
+                "slug": "res-2046",
+                "territory": {"kind": "res", "id": 2046},
+                "parent_slug": "oes-310",
+                "severo_zapad_child": True,
+            }
+        ],
+    )
+    captured = {}
+
+    def build_tables(years, **kwargs):
+        captured["sheets"] = kwargs["sheets"]
+        resolved_sheet = captured["sheets"][0]
+        return {resolved_sheet["slug"]: {"sheet": resolved_sheet, "rows": []}}
+
+    monkeypatch.setattr(balance_page_services, "build_ee_balance_tables", build_tables)
+    monkeypatch.setattr(
+        balance_page_services, "get_ee_balance_year_columns", lambda *args: [2026, 2031]
+    )
+    monkeypatch.setattr(balance_page_services, "get_ee_balance_year_features", lambda: {})
+    monkeypatch.setattr(balance_page_services, "get_ee_balance_filter_year_list", lambda: [])
+    monkeypatch.setattr(
+        balance_page_services, "power_balance_station_list_query", lambda *args: {}
+    )
+    monkeypatch.setattr(balance_page_services, "hydro_year_for_balance_sheet", lambda *args: None)
+    monkeypatch.setattr(
+        "app.energy_balance.services.ee_balance_ves_ses_page_services._can_edit_ves_ses_energy",
+        lambda: False,
+    )
+
+    context = build_ee_balance_table_context("kaliningradskaya-sz-ees")
+
+    assert context is not None
+    assert captured["sheets"][0]["territory"] == {
+        "kind": "res",
+        "id": 2046,
+        "name": "ЭС Калининградской области",
+    }
+    assert captured["sheets"][0]["manual_generation_enabled"] is True
+    assert captured["sheets"][0]["manual_generation_source_slug"] == "res-2046"
+    assert context["sheet"]["territory"] == captured["sheets"][0]["territory"]
 
 
 def test_vostok_tab_follows_sibir_without_adding_a_calculation_sheet():
@@ -733,9 +911,76 @@ def test_balances_without_flows_omit_trade_and_flows_from_rows_and_totals(monkey
         assert "flow_in_custom_1" in rows
         assert "flow_out_custom_2" in rows
         for year in years:
-            assert rows["demand_total"]["year_values_raw"][year] == Decimal("110")
+            assert rows["demand_total"]["year_values_raw"][year] == Decimal("112")
             assert rows["flow_total"]["year_values_raw"][year] == Decimal("7")
+            assert rows["surplus_deficit"]["year_values_raw"][year] == Decimal("40")
             assert rows["surplus_deficit_with_flow"]["year_values_raw"][year] == Decimal("47")
+
+
+def test_kaliningrad_sync_zone_shows_its_scoped_foreign_trade_rows(monkeypatch):
+    years = [2026]
+    sheet = {
+        "slug": "kaliningradskaya-sz-ees",
+        "sheet_name": "Калининградская СЗ ЕЭС",
+        "group": balance_page_services.GROUP_SZ,
+        "layout": "kaliningrad",
+        "territory": {"kind": "sa", "id": 13},
+    }
+    monkeypatch.setattr(balance_page_services, "get_ee_balance_year_features", lambda: {})
+    monkeypatch.setattr(
+        balance_page_services,
+        "classify_ee_balance_generation_years",
+        lambda *_args: ([], []),
+    )
+    monkeypatch.setattr(
+        balance_page_services,
+        "current_ee_balance_generation_years",
+        lambda _years: [],
+    )
+    monkeypatch.setattr(
+        balance_page_services,
+        "_current_editable_oes_ids",
+        lambda _sheets: set(),
+    )
+    monkeypatch.setattr(
+        balance_page_services,
+        "_ee_transfer_filters",
+        lambda *_args: {"regional_district_filter": [701]},
+    )
+    monkeypatch.setattr(
+        balance_page_services,
+        "get_ee_import_export_page_data",
+        lambda **kwargs: {
+            "hierarchy": [
+                {
+                    "ues_id": 410,
+                    "rows": [
+                        {
+                            "direction": "export",
+                            "country_id": 1,
+                            "country_name": "Польша",
+                            "periods": {2026: Decimal("-7")},
+                        },
+                        {
+                            "direction": "import",
+                            "country_id": 2,
+                            "country_name": "Литва",
+                            "periods": {2026: Decimal("2")},
+                        },
+                    ],
+                }
+            ]
+        },
+    )
+
+    tables = build_ee_balance_tables(years, sheets=[sheet], inputs={sheet["slug"]: {}})
+    rows = {row["key"]: row for row in tables[sheet["slug"]]["rows"]}
+
+    assert rows["ee_export_country_1"]["year_values_raw"] == {2026: Decimal("7")}
+    assert rows["ee_import_country_2"]["year_values_raw"] == {2026: Decimal("2")}
+    assert rows["ee_export_total"]["year_values_raw"] == {2026: Decimal("7")}
+    assert rows["ee_import_total"]["year_values_raw"] == {2026: Decimal("2")}
+    assert not any(row["key"].startswith("flow_") for row in tables[sheet["slug"]]["rows"])
 
 
 def _row_display(tables, slug, key, year):
@@ -745,7 +990,7 @@ def _row_display(tables, slug, key, year):
 
 @pytest.mark.parametrize("import_amount, expected_demand, expected_surplus", [
     ("0", "115", "15"),
-    ("3", "112", "18"),
+    ("3", "115", "18"),
 ])
 def test_oes_energy_formulas(monkeypatch, import_amount, expected_demand, expected_surplus):
     years = [2026]
@@ -795,8 +1040,14 @@ def test_oes_energy_formulas(monkeypatch, import_amount, expected_demand, expect
     assert rows["ee_export_total"]["year_values_raw"][2026] == Decimal("10")
     assert rows["ee_import_total"]["year_values_raw"][2026] == Decimal(import_amount)
     assert rows["demand_total"]["year_values_raw"][2026] == Decimal(expected_demand)
+    keys = [row["key"] for row in tables["centr"]["rows"]]
+    assert keys.index("ee_import_total") < keys.index("surplus_deficit")
     assert {"row_key": "ee_export_total", "coeff": 1} in rows["demand_total"]["formula"]["terms"]
-    assert {"row_key": "ee_import_total", "coeff": -1} in rows["demand_total"]["formula"]["terms"]
+    assert not any(
+        term["row_key"].startswith("ee_import")
+        for term in rows["demand_total"]["formula"]["terms"]
+    )
+    assert {"row_key": "ee_import_total", "coeff": 1} in rows["surplus_deficit"]["formula"]["terms"]
     assert _row_display(tables, "centr", "demand_total", 2026) == expected_demand
     assert _row_display(tables, "centr", "gaes_charge", 2026) == "5"
     assert _row_display(tables, "centr", "generation_total", 2026) == "130"
@@ -1699,6 +1950,60 @@ def test_ees_and_sz1_installed_capacity_cross_sheet_formulas():
     assert "2-я СЗ" not in ees_aes["formula_tooltip"]
 
 
+def test_tyumen_balance_shows_oes_max_power_without_changing_energy_demand(monkeypatch):
+    from app.power_demand.services import demand_summary_services as summary
+
+    years = [2026, 2027, 2028, 2029, 2030, 2031]
+    subject_ids = (1, 2, 3)
+    res = SimpleNamespace(id=2098, regional_districts=[
+        SimpleNamespace(id=subject_id, name=f"Субъект {subject_id}")
+        for subject_id in subject_ids
+    ])
+    query = Mock()
+    query.filter_by.return_value.one_or_none.return_value = res
+    monkeypatch.setattr(summary, "RegionalEnergySystem", SimpleNamespace(query=query))
+    monkeypatch.setattr(summary.dps, "filter_parents_by_version", lambda q, model: q)
+
+    def demand_rows(model, fk, parent_id):
+        if model is summary.RegionalDistrictDemandParameter and parent_id in subject_ids:
+            return [
+                SimpleNamespace(year_number=2026, combined_on_es=Decimal("100.125")),
+                SimpleNamespace(year_number=2030, combined_on_es=Decimal("120")),
+                SimpleNamespace(year_number=2031, combined_on_es=Decimal("999"),
+                                is_historical_maximum=True),
+            ]
+        if model is summary.RegionalEnergySystemDemandParameter and parent_id == res.id:
+            return [
+                SimpleNamespace(year_number=2026, max_power_consumption_mw=Decimal("1")),
+                SimpleNamespace(year_number=2027, max_power_consumption_mw=Decimal("321")),
+            ]
+        return []
+
+    monkeypatch.setattr(summary.dps, "get_demand_rows", demand_rows)
+    monkeypatch.setattr(
+        balance_page_services, "load_ee_balance_consumption_inputs",
+        lambda years, sheets: {"res-2098": {"consumption": {2026: Decimal("900")}}},
+    )
+    tyumen = {
+        "slug": "res-2098", "sheet_name": "Тюменская ЭС", "layout": "oes_standard",
+        "group": GROUP_RES, "territory": {"kind": "res", "id": res.id},
+        "tyumen_energy_system": True,
+    }
+    other_res = {**tyumen, "slug": "res-2099", "tyumen_energy_system": False}
+    tables = build_ee_balance_tables(years, rounding_digits=1, sheets=[tyumen, other_res])
+    rows = {row["key"]: row for row in tables["res-2098"]["rows"]}
+    power = rows["tyumen_max_power"]
+    assert power["label"] == "Потребление ЭС"
+    assert power["unit"] == "МВт"
+    assert power["year_values_raw"] == {
+        2026: Decimal("300.375"), 2027: Decimal("321"), 2030: Decimal("360"),
+    }
+    assert power["year_values"][2026] == "300,4"
+    assert rows["consumption"]["unit"] == EE_BALANCE_UNIT
+    assert rows["demand_total"]["year_values_raw"][2026] == Decimal("900")
+    assert not any(row["key"] == "tyumen_max_power" for row in tables["res-2099"]["rows"])
+
+
 def test_ural_without_tyumen_subtracts_inputs_and_recalculates_formula_rows():
     source_sheet = {"slug": "ural", "sheet_name": "Урал"}
     tyumen_sheet = {"slug": "res-2827", "sheet_name": "Тюменская ЭС"}
@@ -1934,11 +2239,28 @@ def test_severo_zapad_region_sheets_resolve_three_requested_res(monkeypatch):
     ]
 
 
-def test_severo_zapad_center_subtracts_regions_and_recalculates_formulas():
+def test_severo_zapad_center_subtracts_regions_but_reloads_foreign_trades(monkeypatch):
+    monkeypatch.setattr(
+        balance_page_services, "classify_ee_balance_generation_years", lambda years: ([], years)
+    )
+    monkeypatch.setattr(balance_page_services, "current_ee_balance_generation_years", lambda years: [])
+
+    def trade_data(**kwargs):
+        assert kwargs["filters"]["union_energy_system_filter"] == [410]
+        assert kwargs["excluded_source_res_ids"] == {2759, 2775, 2806}
+        assert kwargs["balance_sheet_slug"] == SEVERO_ZAPAD_CENTER_SLUG
+        return {"hierarchy": [{"ues_id": 410, "rows": [{
+            "country_id": 9, "country_name": "Финляндия", "direction": "import",
+            "periods": {2026: Decimal("15")},
+        }]}]}
+
+    monkeypatch.setattr(balance_page_services, "get_ee_import_export_page_data", trade_data)
+
     def values(slug, consumption, export, demand=None):
         rows = [
             {
                 "key": "consumption",
+                "label": "Потребление",
                 "formula": None,
                 "year_values_raw": {2026: Decimal(consumption)},
                 "year_values": {2026: consumption},
@@ -1953,12 +2275,16 @@ def test_severo_zapad_center_subtracts_regions_and_recalculates_formulas():
             },
             {
                 "key": "demand_total",
-                "formula": {"terms": [{"row_key": "consumption"}]},
+                "label": "Итого потребность",
+                "formula": {"terms": [{"row_key": "consumption"}, {"row_key": "ee_export"}]},
                 "year_values_raw": {2026: Decimal(demand or consumption)},
                 "year_values": {2026: demand or consumption},
             },
         ]
-        return {"sheet": {"slug": slug}, "rows": rows}
+        territory = {"kind": "res", "id": int(slug[4:])} if slug.startswith("res-") else {
+            "kind": "ues", "id": 410
+        }
+        return {"sheet": {"slug": slug, "territory": territory}, "rows": rows}
 
     tables = {
         "severo-zapad": values("severo-zapad", "100", "50"),
@@ -1975,8 +2301,15 @@ def test_severo_zapad_center_subtracts_regions_and_recalculates_formulas():
         row["key"]: row for row in tables[SEVERO_ZAPAD_CENTER_SLUG]["rows"]
     }
     assert rows["consumption"]["year_values_raw"][2026] == Decimal("67")
-    assert rows["ee_export"]["year_values_raw"][2026] == Decimal("41")
+    assert "ee_export" not in rows
+    assert rows["ee_import_country_9"]["editable_years"] == [2026]
+    assert rows["ee_import_country_9"]["value_save_kind"] == "import_export"
+    assert rows["ee_import_total"]["year_values_raw"][2026] == Decimal("15")
     assert rows["demand_total"]["year_values_raw"][2026] == Decimal("67")
+    assert not any(
+        term.get("row_key", "").startswith("ee_import")
+        for term in rows["demand_total"]["formula_client"]["terms"]
+    )
     assert rows["consumption"]["editable_values"] is False
     assert "value_save_kind" not in rows["consumption"]
 
@@ -2095,6 +2428,8 @@ def test_severo_zapad_subtabs_render_only_on_the_oes_sheet(monkeypatch):
             "group": GROUP_RES,
             "layout": "oes_standard",
             "territory": {"kind": "res", "id": 2775},
+            "parent_slug": "oes-410",
+            "severo_zapad_child": True,
         },
         {
             "slug": "res-2806",
@@ -2149,8 +2484,18 @@ def test_severo_zapad_subtabs_render_only_on_the_oes_sheet(monkeypatch):
         balance_page_services, "hydro_year_for_balance_sheet", lambda *args: None
     )
 
+    def trade_data(**kwargs):
+        if kwargs.get("balance_sheet_slug") != "res-2775":
+            return {}
+        return {"hierarchy": [{"ues_id": 410, "rows": [{
+            "country_id": 9, "country_name": "Литва", "direction": "export",
+            "periods": {2026: Decimal("12")},
+        }]}]}
+
+    monkeypatch.setattr(balance_page_services, "get_ee_import_export_page_data", trade_data)
+
     oes_context = build_ee_balance_table_context("severo-zapad", rounding_digits=1)
-    child_context = build_ee_balance_table_context("res-2759", rounding_digits=1)
+    child_context = build_ee_balance_table_context("res-2775", rounding_digits=1)
     center_context = build_ee_balance_table_context(
         SEVERO_ZAPAD_CENTER_SLUG, rounding_digits=1
     )
@@ -2158,6 +2503,9 @@ def test_severo_zapad_subtabs_render_only_on_the_oes_sheet(monkeypatch):
     assert oes_context is not None
     assert child_context is not None
     assert center_context is not None
+    kaliningrad_export = next(row for row in child_context["rows"] if row["key"] == "ee_export_country_9")
+    assert kaliningrad_export["year_values_raw"][2026] == Decimal("12")
+    assert kaliningrad_export["editable_years"] == [2026]
     expected_subtab_slugs = [
         "severo-zapad",
         SEVERO_ZAPAD_CENTER_SLUG,

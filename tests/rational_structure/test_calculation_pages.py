@@ -151,6 +151,7 @@ def calculation_database(database):
     from app.refdata.models.refdata_for_stations.station.station_type_model import StationType
     from app.refdata.models.refdata_for_stations.technologies.technology_availability_model import TechnologyAvailability
     from app.refdata.models.refdata_for_stations.technologies.equipment_group_model import EquipmentGroupType
+    from app.refdata.models.refdata_for_stations.technologies.equipment_group_technology_model import EquipmentGroupTechnology
     from app.refdata.models.territories.regional_district_model import RegionalDistrict
     from config import SCHEMA_FUEL
 
@@ -158,7 +159,8 @@ def calculation_database(database):
     db.engine.update_execution_options(schema_translate_map=schema_map)
     for model in (
                   YearFeature, YearService, CalculationWorkbook, Fuel, StationType, EnergyZone, RegionalDistrict,
-                  TechnologyAvailability, EquipmentGroupType, ProspectivePlaceTypeAES, ProspectivePlaceTypeGES,
+                  TechnologyAvailability, EquipmentGroupType, EquipmentGroupTechnology,
+                  ProspectivePlaceTypeAES, ProspectivePlaceTypeGES,
                   ProspectivePlaceTypeGAES, StationProspectivePlaceAES, MachineProspectivePlaceAES,
                   StationProspectivePlaceGES, StationProspectivePlaceGAES,
                   MachineFuelParam, EquipmentGroup, EquipmentGroupSet, EquipmentGroupSetStation, EquipmentGroupFuelParam,
@@ -342,8 +344,8 @@ def test_technology_tooltips_use_approved_text(calculation_database, http_client
         "Pmin, о.е.": [
             "Pmin, о.е.",
             "АЭС – 1.",
-            "Газовые ТЭС – 0,4.",
-            "Угольные ТЭС – 0,6.",
+            "Газовые ТЭС – 0,4; угольные ТЭС – 0,6.",
+            "Для газовых и угольных ТЭС при наличии территориальных данных используется положительный остаток мощности оборудования на последний год. При отрицательном остатке применяется значение по типу топлива: 0,4 для газа и 0,6 для угля.",
             "Все остальные технологии – 0.",
         ],
         "Затраты на передачу ЕНЭС, руб./кВт.ч": [
@@ -371,9 +373,18 @@ def test_technology_tooltips_use_approved_text(calculation_database, http_client
         ],
         "мод.": [
             "Мод.",
-                f"Блочные ТЭС. Количество агрегатов на конец СиПР минус количество на {quantity_year} год, в штуках.",
-                f"Неблочные ТЭС. Мощность на конец СиПР минус мощность на {quantity_year} год, в МВт.",
+            "Блочные ТЭС. Количество агрегатов с Руст > 0 на конец СиПР минус первый и второй ресурсы, в штуках.",
+            "Неблочные ТЭС. Мощность на конец СиПР минус мощность первого и второго ресурсов, в МВт.",
+            "Ресурсы берутся из листа «Состав генерирующего оборудования» на 2024 год. Для агрегата с двумя событиями учитывается только более раннее.",
             "Все остальные технологии. 0.",
+        ],
+        "макс.": [
+            "Макс.",
+            f"АЭС. Количество агрегатов с положительной Руст в {quantity_year} году, включая планируемые вводы.",
+            f"ГЭС и ГАЭС. Суммарная мощность агрегатов с положительной Руст в {quantity_year} году по этой строке, в МВт.",
+            f"ВИЭ. Суммарная мощность агрегатов ВЭС и СЭС с положительной Руст в {quantity_year} году, в МВт.",
+            "Доступность «закрытая». Мин. + мод.",
+            "Остальные технологии. Значение задается вручную.",
         ],
     }
     for label, texts in expected.items():
@@ -496,7 +507,9 @@ def test_calculation_technology_formula_tooltips_are_structured(calculation_data
 
     assert response.status_code == 200
     html = response.get_data(as_text=True)
-    assert html.count('class="btn btn-link p-0 border-0 bi bi-info-circle text-primary rs-technology-formula-info"') == 12
+    assert html.count('class="btn btn-link p-0 border-0 bi bi-info-circle text-primary rs-technology-formula-info"') == 14
+    assert 'aria-label="Как рассчитывается эмиссия CO₂"' in html
+    assert "Расчет эмиссии СО₂" in html
     assert "Расчет КИУМ" in html
     assert "Формулы расчета вероятности простоя" in html
     assert "Для планируемых АЭС значения берутся из карточки ТЭП." in html
@@ -528,8 +541,8 @@ def test_calculation_technology_formula_tooltips_are_structured(calculation_data
     assert "для газа – цена из строки «Средняя цена газа», для угля – цена из строки «Средняя цена угля» таблицы исходных данных территории для своей энергозоны" in html
     assert "за последний год Генеральной схемы." in html
     assert "/ 1 000 000" not in html
-    assert html.count('data-bs-html="true"') == 12
-    assert html.count('data-bs-custom-class="rs-calculation-formula-tooltip"') == 12
+    assert html.count('data-bs-html="true"') == 14
+    assert html.count('data-bs-custom-class="rs-calculation-formula-tooltip"') == 14
     assert 'aria-label="Формула для столбца Pmin, о.е."' in html
     assert 'aria-label="Формула для столбца мод."' in html
     assert 'aria-label="Как рассчитываются топливные затраты"' in html
@@ -589,7 +602,20 @@ def test_optimization_parameter_autosave_endpoint(calculation_database, http_cli
     from flask.templating import render_template
     from app.rational_structure.routes import calculation_parameters_routes
     from app.rational_structure.services.calculation_parameters_services import build_calculation_parameters_context
+    from app.rational_structure.services import calculation_parameters_services
 
+    from app.refdata.models.refdata_for_stations.technologies.technology_type_model import TechnologyType
+
+    TechnologyType.__table__.create(db.engine, checkfirst=True)
+    db.session.execute(TechnologyType.__table__.insert(), {
+        "id": 501, "name": "ГЭС", "display_order": 1, "database_version_id": 1,
+    })
+    monkeypatch.setattr(calculation_parameters_services, "_technology_quantity_year", lambda _version_id: None)
+    monkeypatch.setattr(
+        calculation_parameters_routes,
+        "_technology_modernization_cost_for_row",
+        lambda *_args: Decimal("0"),
+    )
     monkeypatch.setattr(calculation_parameters_routes, "render_template", render_template)
     client, _ = http_client
     calculation = build_calculation_parameters_context(1)["calculation"]
@@ -604,7 +630,12 @@ def test_optimization_parameter_autosave_endpoint(calculation_database, http_cli
     section.cells.append(transfer_cell)
     technology = RationalStructureCalculationTechnology(
         energy_zone_id=1, name="Технология API", technology_number=3,
-        source_row=1, numeric_values={"unit_power": 2335.2, "capital_cost": 158.3707942611767},
+        technology_type_id=501, source_row=1,
+        numeric_values={
+            "unit_power": 2335.2,
+            "capital_cost": 158.3707942611767,
+            "capital_cost_manual": True,
+        },
     )
     calculation.technologies.append(technology)
     db.session.commit()
@@ -635,6 +666,12 @@ def test_optimization_parameter_autosave_endpoint(calculation_database, http_cli
     assert "КИУМ / I" in page
     assert 'value="2335"' in page
     assert 'value="2 335.2"' not in page
+    for field in ("co2_per_fuel", "co2_per_energy"):
+        co2_input = re.search(rf'<input[^>]*data-field="{field}"[^>]*>', page)
+        assert co2_input is not None
+        assert "readonly" not in co2_input.group(0)
+        assert 'step="1"' in co2_input.group(0)
+        assert 'min="0"' in co2_input.group(0)
 
     saved = client.post(
         f"/rational_structure/calculation_parameters?calculation_id={calculation.id}",
@@ -660,7 +697,38 @@ def test_optimization_parameter_autosave_endpoint(calculation_database, http_cli
     assert invalid.status_code == 400
     assert invalid.json["ok"] is False
 
+    for field, value in (("co2_per_fuel", "100"), ("co2_per_energy", "101")):
+        co2_field_saved = client.post(
+            f"/rational_structure/calculation_parameters?calculation_id={calculation.id}",
+            json={
+                "database_version_id": "1",
+                "table": "technology",
+                "row_id": technology.id,
+                "field": field,
+                "value": value,
+            },
+            headers={"X-CSRFToken": token.group(1), "X-Requested-With": "XMLHttpRequest"},
+        )
+        assert co2_field_saved.status_code == 200
+        assert co2_field_saved.json == {"ok": True, "value": value}
+
+    fractional_co2_rejected = client.post(
+        f"/rational_structure/calculation_parameters?calculation_id={calculation.id}",
+        json={
+            "database_version_id": "1",
+            "table": "technology",
+            "row_id": technology.id,
+            "field": "co2_per_energy",
+            "value": "100.5",
+        },
+        headers={"X-CSRFToken": token.group(1), "X-Requested-With": "XMLHttpRequest"},
+    )
+    assert fractional_co2_rejected.status_code == 400
+
     table_context = build_calculation_parameters_context(1, calculation.id)
+    technology_values = table_context["technology_rows"][0]["audit_numeric_values"]
+    assert technology_values["co2_per_fuel"] == "100"
+    assert technology_values["co2_per_energy"] == "101"
     functional = table_context["functional_rows"][0]
     zone = table_context["zone_rows"][0]
     functional_name_rejected = client.post(
@@ -1062,20 +1130,20 @@ def test_hub_groups_report_analysis_input_and_result_buttons(http_client):
     client, _ = http_client
     html = client.get("/rational_structure/").get_data(as_text=True)
     sections = re.findall(r"<section\b[^>]*>(.*?)</section>", html, re.S)
-    assert len(sections) == 4
-    assert "Отчетные данные" in sections[0] and sections[0].count("<a ") == 4
-    assert "Анализ данных" in sections[1] and sections[1].count("<a ") == 3
-    assert '/equipment_runtime"' in sections[1] and '/marginal_price"' in sections[1]
-    assert "Данные по территориям" in sections[1]
-    assert "Исходные значения для расчета" in sections[2] and sections[2].count("<a ") == 1
-    assert "Данные для расчета рациональной структуры" in sections[2]
-    assert '/calculation_parameters"' in sections[2]
+    assert len(sections) == 3
+    assert "Анализ данных" in sections[0] and sections[0].count("<a ") == 4
+    assert '/equipment_runtime"' in sections[0] and '/marginal_price"' in sections[0]
+    assert "Суточные графики" in sections[0] and '/daily_graphs"' in sections[0]
+    assert "Данные по территориям" in sections[0]
+    assert "Исходные значения для расчета" in sections[1] and sections[1].count("<a ") == 1
+    assert "Данные для расчета рациональной структуры" in sections[1]
+    assert '/calculation_parameters"' in sections[1]
     assert "Данные для расчета</h2>" not in html
-    assert "Рассчитанные значения" in sections[3] and sections[3].count("<a ") == 2
-    assert "<table " not in sections[3]
-    assert "<button " not in sections[3]
-    assert '/calculated_values/technologies"' in sections[3]
-    assert '/calculated_values/powers"' in sections[3]
+    assert "Рассчитанные значения" in sections[2] and sections[2].count("<a ") == 2
+    assert "<table " not in sections[2]
+    assert "<button " not in sections[2]
+    assert '/calculated_values/technologies"' in sections[2]
+    assert '/calculated_values/powers"' in sections[2]
     assert html.index("Данные по территориям") < html.index("Исходные значения для расчета")
     assert html.index("<hr ") > html.index("Расчет замыкающей цены")
     assert html.index("<hr ") < html.index('aria-label="Исходные значения для расчета"')

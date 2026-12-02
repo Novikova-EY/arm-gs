@@ -1,5 +1,5 @@
 {% set _fuel_wo_eg = request.endpoint == 'fuel_bp.stations_without_equipment_group' %}
-{% set station_header_company_colspan = 3 if _fuel_wo_eg else 5 %}
+{% set station_header_company_colspan = (3 if _fuel_wo_eg else 5) + (1 if request.endpoint == 'station_bp.station_list' else 0) %}
 <tr>
     <td class="text-center" colspan="4" style="vertical-align: middle; font-weight: bold;">
         {{ station.regional_district.name }}
@@ -95,6 +95,12 @@
                     &ndash;
                 {% endif %}
             </td>
+
+            {% if request.endpoint == 'station_bp.station_list' %}
+            <td class="rowspan-td" rowspan="{{ machine.total_rows }}" data-machine-base-rowspan="{{ machine.base_rows or 1 }}">
+                {{ machine.equipment_group.name if machine.equipment_group else '–' }}
+            </td>
+            {% endif %}
 
             {% if _fuel_wo_eg %}
             {% set fuel_eg = machine.machine_fuel_param.equipment_group if machine.machine_fuel_param else None %}
@@ -279,6 +285,12 @@
                     &ndash;
                 {% endif %}
             </td>
+
+            {% if request.endpoint == 'station_bp.station_list' %}
+            <td class="rowspan-td" rowspan="{{ machine.total_rows }}" data-machine-base-rowspan="{{ machine.base_rows or 1 }}">
+                {{ machine.equipment_group.name if machine.equipment_group else '–' }}
+            </td>
+            {% endif %}
 
             {% if _fuel_wo_eg %}
             {% set fuel_eg = machine.machine_fuel_param.equipment_group if machine.machine_fuel_param else None %}

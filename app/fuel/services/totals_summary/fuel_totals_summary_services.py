@@ -106,7 +106,11 @@ def _fo_sa_ids_for_equipment_group(eg) -> tuple[int | None, int | None]:
     )
 
 
-def _load_fuel_param_rows(start_year: int, end_year: int) -> list[tuple[Any, Any]]:
+def _load_fuel_param_rows(
+    start_year: int,
+    end_year: int,
+    database_version_id: int | None = None,
+) -> list[tuple[Any, Any]]:
     from sqlalchemy import and_, or_
     from sqlalchemy.orm import selectinload
 
@@ -127,7 +131,11 @@ def _load_fuel_param_rows(start_year: int, end_year: int) -> list[tuple[Any, Any
     )
     from app.refdata.models.territories.regional_district_model import RegionalDistrict
 
-    current_version_id = get_current_db_version_id()
+    current_version_id = (
+        database_version_id
+        if database_version_id is not None
+        else get_current_db_version_id()
+    )
     version_match = or_(
         and_(
             EquipmentGroupFuelParam.database_version_id

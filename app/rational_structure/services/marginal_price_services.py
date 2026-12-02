@@ -10,6 +10,7 @@ from app.common.models.database_version_model import DatabaseVersion
 from app.common.services.help_services import parse_decimal_from_display
 from app.common.services.get_services.years.years_get_services import normalize_start_end_years
 from app.extensions import db
+from app.rational_structure.services.rational_structure_logging_services import queue_workbook_import
 from app.rational_structure.models.calculation_workbook_model import CalculationWorkbook
 from app.rational_structure.services.marginal_price_matching_services import match_marginal_price_tables
 from app.rational_structure.services.calculation_workbook_services import (
@@ -78,10 +79,11 @@ def import_marginal_price_workbook(raw, version_id, username, filename):
             workbook = CalculationWorkbook(database_version_id=version_id, kind="marginal_price",
                                            created_by=username)
             db.session.add(workbook)
-        workbook.source_filename = filename
-        workbook.source_sha256 = hashlib.sha256(raw).hexdigest()
-        workbook.data = data
         workbook.modified_by = username
+        queue_workbook_import(
+            username, workbook, data=data, filename=filename,
+            source_sha256=hashlib.sha256(raw).hexdigest(), title="замыкающей цены",
+        )
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()

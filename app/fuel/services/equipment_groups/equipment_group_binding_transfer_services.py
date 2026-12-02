@@ -44,7 +44,7 @@ def load_transfer_snapshot(source, target, *, lock=False):
     validate_transfer_versions(source, target)
     tables = {**TABLES, **_reference_tables()}
     if lock:
-        # This admin-only operation is infrequent. Table locks protect absent rows and
+        # This superadmin-only operation is infrequent. Table locks protect absent rows and
         # shared station/type links as well as existing bindings; row locks cannot do that.
         preparer = db.engine.dialect.identifier_preparer
         names = sorted({preparer.format_table(t) for t in tables.values()})

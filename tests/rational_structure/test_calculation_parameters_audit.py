@@ -3,6 +3,8 @@ import re
 import pytest
 from flask.templating import render_template
 
+from app.extensions import db
+from app.logs.models.log_model import Log
 from app.rational_structure.routes import calculation_parameters_routes as routes
 from app.rational_structure.services.calculation_parameters_services import build_calculation_parameters_context
 from test_calculation_pages import calculation_database, database, http_client
@@ -20,6 +22,17 @@ def calculation_page(monkeypatch, http_client):
     token = re.search(r'name="csrf_token" type="hidden" value="([^"]+)"', response.get_data(as_text=True))
     assert token is not None
     return client, context, token.group(1)
+
+
+def test_initial_calculation_is_audited_once(calculation_database, calculation_page):
+    client, context, _ = calculation_page
+    query = db.select(Log).where(Log.action == "Создан начальный расчет рациональной структуры")
+    entry = db.session.scalars(query).one()
+    assert entry.username == "Система"
+    assert entry.database_version_id == 1 and entry.entity_id == context['calculation'].id
+    assert "gsOptimisationMainParametersDelta" in entry.details
+    assert client.get("/rational_structure/calculation_parameters").status_code == 200
+    assert db.session.scalars(query).one().id == entry.id
 
 
 def test_autosave_logs_previous_and_new_parameter_values(calculation_database, calculation_page, monkeypatch):

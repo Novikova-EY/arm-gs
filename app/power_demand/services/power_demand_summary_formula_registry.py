@@ -163,6 +163,39 @@ PD_SUMMARY_FORMULA_REGISTRY: tuple[PdSummaryFormulaDef, ...] = (
             "/ Максимальное потребление мощности энергозоны"
         ),
     ),
+    _def(
+        "coeff_res_max_power_from_subject_combined_on_es",
+        pages=ALL_COEFF_PAGES,
+        aggregation_level="Многосубъектная РЭС",
+        cell_name="Максимальное потребление мощности, МВт",
+        default_text=(
+            "Максимальное потребление мощности, МВт для плановых годов = сумма значений "
+            "«Совмещенное потребление мощности на час прохождения максимума ЭС, МВт» "
+            "всех субъектов, входящих в данную РЭС."
+        ),
+    ),
+    _def(
+        "oes_ues_max_power_from_res_combined_on_oes",
+        pages=frozenset({PAGE_COEFF_OES}),
+        aggregation_level="ОЭС",
+        cell_name="Максимальное потребление мощности, МВт",
+        default_text=(
+            "Максимальное потребление мощности, МВт для плановых годов = сумма значений "
+            "«Совмещенное потребление мощности на час прохождения максимума ОЭС, МВт» "
+            "по всем РЭС, входящим в данную ОЭС."
+        ),
+    ),
+    _def(
+        "oes_ees_max_power_from_oes_combined_on_ees",
+        pages=frozenset({PAGE_COEFF_OES}),
+        aggregation_level="ЕЭС",
+        cell_name="Максимальное потребление мощности, МВт",
+        default_text=(
+            "Максимальное потребление мощности, МВт для плановых годов = сумма значений "
+            "«Совмещенное потребление мощности на час прохождения максимума ЕЭС, МВт» "
+            "всех ОЭС, входящих в ЕЭС."
+        ),
+    ),
     *_def_nt_pair(
         "oes_ues_calc_max_oes_mw",
         pages=frozenset({PAGE_OES, PAGE_COEFF_OES}),

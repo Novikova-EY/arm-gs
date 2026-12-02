@@ -157,7 +157,7 @@ def test_unchanged_code_is_allowed(code_session, all_versions):
 
 
 @pytest.mark.parametrize("role, visible, editable", [
-    ("admin", True, True),
+    ("superadmin", True, True),
     ("fuel-admin", True, False),
     ("fuel-editor", True, False),
     ("generation-editor", True, False),
@@ -172,7 +172,7 @@ def test_external_code_field_permissions(role, visible, editable):
     template = Environment(autoescape=True).from_string(permissions + source[start:end])
     html = template.render(
         current_user=SimpleNamespace(
-            is_admin=role == "admin", has_admin=role in {"admin", "fuel-admin"}, role_names=[role],
+            is_admin=role == "superadmin", has_admin=role in {"superadmin", "fuel-admin"}, role_names=[role],
         ),
         equipment_group=SimpleNamespace(external_code='code"<value>'),
     )

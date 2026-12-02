@@ -16,6 +16,28 @@ def index():
     return render_template('home.html')
 
 
+def _tesfuel_export_year_bounds(version_row):
+    if not version_row:
+        return None, None
+
+    def as_year(value):
+        try:
+            year = int(value)
+        except (TypeError, ValueError):
+            return None
+        return year if year > 0 else None
+
+    current_year = as_year(version_row.get("current_year"))
+    period_start = as_year(version_row.get("period_start"))
+    period_end = as_year(version_row.get("period_end"))
+    years = []
+    if period_start is not None and period_end is not None:
+        years.extend(range(min(period_start, period_end), max(period_start, period_end) + 1))
+    if current_year is not None:
+        years.extend((current_year - 1, current_year))
+    return (min(years), max(years)) if years else (None, None)
+
+
 @start_bp.route('/output_documents_transfer')
 @login_required
 def output_documents_transfer():
@@ -38,10 +60,25 @@ def output_documents_transfer():
     elif versions:
         selected_version_id = int(versions[0]["database_version"])
 
+    selected_version = next(
+        (
+            row
+            for row in versions
+            if int(row["database_version"]) == selected_version_id
+        ),
+        None,
+    )
+    tesfuel_start_year, tesfuel_end_year = _tesfuel_export_year_bounds(
+        selected_version
+    )
+
     return render_template(
         "output_documents_transfer.html",
         versions=versions,
         selected_version_id=selected_version_id,
+        selected_version=selected_version,
+        tesfuel_start_year=tesfuel_start_year,
+        tesfuel_end_year=tesfuel_end_year,
         json_groups=build_output_document_groups(),
     )
 
@@ -51,9 +88,9 @@ def output_documents_transfer():
     methods=["GET"],
 )
 @login_required
-@roles_required(["admin"])
+@roles_required(["superadmin"])
 def export_output_document_excel(dataset: str):
-    """Выгрузка одного JSON-набора в Excel (только роль admin)."""
+    """Выгрузка одного JSON-набора в Excel (только роль superadmin)."""
     from app.api.services.database_versions_api_services import (
         UnknownDatabaseVersionError,
     )

@@ -2,7 +2,6 @@ from copy import deepcopy
 from decimal import Decimal
 
 from sqlalchemy import select
-from werkzeug.exceptions import Forbidden
 
 from app.extensions import db
 from app.rational_structure.models import TerritoryInput
@@ -13,7 +12,7 @@ from app.rational_structure.services.territory_input_services import (
 )
 
 
-def save_territory_cell(kind, data, version_id, username, *, prices_only=False):
+def save_territory_cell(kind, data, version_id, username):
     if kind != "inputs":
         raise ValueError("Тип ячейки больше не поддерживается.")
     if version_id is None or type(data.get("database_version_id")) is not int or data.get("database_version_id") != version_id:
@@ -29,8 +28,6 @@ def save_territory_cell(kind, data, version_id, username, *, prices_only=False):
         if type(zone_id) is not int:
             raise ValueError("Выберите энергозону.")
         if zone_id == 0:
-            if prices_only and data.get("row_key") == TERRITORY_DISCOUNT_RATE_ROW_KEY:
-                raise Forbidden()
             result = save_territory_discount_rate(data, version_id, username)
             return dict(result, row_key=TERRITORY_DISCOUNT_RATE_ROW_KEY,
                         row_label="Ставка дисконтирования", sheet_label=TERRITORY_INPUT_SHEETS["years"],
@@ -42,8 +39,6 @@ def save_territory_cell(kind, data, version_id, username, *, prices_only=False):
         ).with_for_update())
         context = build_territory_input_context(version_id, zone_id, sheet=data.get("sheet", "years"))
         row = next((row for row in context["rows"] if row["key"] == data.get("row_key")), None)
-        if prices_only and (field != "value" or not row or not row["price_input"]):
-            raise Forbidden()
         if row is None or row["section"]:
             raise ValueError("Ячейка недоступна для редактирования.")
         if field == "value" and not row["price_input"] and row["key"] in TERRITORY_LINKED_ROW_KEYS | territory_calculated_equipment_row_keys():

@@ -1,3 +1,4 @@
+import re
 from collections import defaultdict
 from decimal import Decimal
 
@@ -10,6 +11,10 @@ from app.refdata.services.year_management_services import get_current_year_info
 from app.common.perimeter_variant.constants import EES_UNIFIED_REF_NAME
 from app.generation.services.station_services.station_services import _station_res_placement_sql_filter
 from app.common.services.database_version_filter import filter_by_explicit_db_version
+from app.common.services.equipment_group_families import (
+    LCOE_EQUIPMENT_GROUP_DISPLAY_LABELS,
+    lcoe_equipment_group_family,
+)
 from app.rational_structure.services.territory_equipment_hierarchy_services import (
     build_equipment_hierarchy, build_equipment_verification_rows,
 )
@@ -25,6 +30,7 @@ from app.rational_structure.services.equipment_runtime_services import build_equ
 from app.rational_structure.services.territory_ungrouped_equipment_services import ungrouped_equipment_series
 from app.rational_structure.services.thermal_equipment_groups import (
     thermal_equipment_group_label, thermal_equipment_row_label, thermal_fuel_category,
+    thermal_machine_is_beyond_sipr_horizon,
 )
 from app.rational_structure.services.territory_input_services import (
     TERRITORY_STATION_POWER_LABELS, territory_nuclear_row_keys,
@@ -37,6 +43,9 @@ from app.refdata.models.energy_systems.union_energy_system_model import UnionEne
 from app.refdata.models.territories.regional_district_model import RegionalDistrict
 from app.refdata.models.refdata_for_stations.station.station_type_model import StationType
 from app.refdata.models.refdata_for_stations.technologies.equipment_group_model import EquipmentGroupType
+from app.refdata.models.refdata_for_stations.technologies.equipment_group_technology_model import (
+    EquipmentGroupTechnology,
+)
 from app.refdata.models.refdata_for_stations.technologies.technology_type_model import TechnologyType
 
 
@@ -46,6 +55,7 @@ BLOCKS = (
     ('second', 'Второй ресурс'),
     ('remaining', 'Всего за вычетом первого и второго ресурса'),
 )
+BLOCK_KEYS = tuple(block for block, _ in BLOCKS)
 
 
 def _ees_station_clause(version_id):
@@ -75,10 +85,23 @@ def load_territory_equipment_sources(version_id):
     ).where(
         EquipmentGroupType.database_version_id == version_id).order_by(
             EquipmentGroupType.display_order.asc().nullslast(), EquipmentGroupType.id)))
+    profiles = db.session.scalars(select(EquipmentGroupTechnology).options(
+        joinedload(EquipmentGroupTechnology.technology_availability),
+    ).where(
+        EquipmentGroupTechnology.database_version_id == version_id,
+        EquipmentGroupTechnology.source_equipment_group_type_id.in_([group.id for group in groups]),
+    )).all() if groups else []
+    profiles_by_group_id = {profile.source_equipment_group_type_id: profile for profile in profiles}
+    for group in groups:
+        group._territory_technology_profile = profiles_by_group_id.get(group.id)
     technologies = list(db.session.scalars(select(TechnologyType).where(
         TechnologyType.database_version_id == version_id).order_by(
             TechnologyType.display_order.asc().nullslast(), TechnologyType.id)))
-    rows = runtime['calculation_rows'] + load_territory_nuclear_rows(version_id)
+    rows = [row for row in runtime['calculation_rows'] if not thermal_machine_is_beyond_sipr_horizon(
+        row['date_exploitation_expected'], row['date_exploitation'],
+        runtime['current_year'], runtime['sipr_end_year'],
+    )]
+    rows.extend(load_territory_nuclear_rows(version_id))
     machine_ids = _territory_machine_ids(version_id)
     rows = [row for row in rows if row['machine_id'] in machine_ids]
     machine_ids = {row['machine_id'] for row in rows}
@@ -193,6 +216,112 @@ def load_territory_station_aggregate_details(version_id, zone_id, years):
     return _station_aggregate_details(db.session.execute(query).all())
 
 
+def _lcoe_fuel_key(value):
+    normalized = re.sub(r"[^0-9a-zа-я]+", "", (value or "").casefold().replace("\u0451", "е"))
+    if normalized.startswith("уг"):
+        return "уг"
+    if normalized.startswith("газ"):
+        return "газ"
+    return normalized
+
+
+def _thermal_profile_fuel(profile):
+    fuel = _lcoe_fuel_key(profile.main_fuel_type) if profile is not None else ""
+    if not fuel:
+        return None
+    return {"газ": "газ", "уг": "уголь"}.get(fuel, "прочие")
+
+
+def _collapse_thermal_equipment_families(data, groups):
+    grouped = defaultdict(list)
+    descriptors = {}
+    groups_by_id = {group.id: group for group in groups}
+    for item in data:
+        technology_id, fuel, group_id = item["key"]
+        group = groups_by_id.get(group_id)
+        profile = getattr(group, "_territory_technology_profile", None) if group is not None else None
+        availability_name = (
+            profile.technology_availability.name.strip()
+            if profile is not None and profile.technology_availability and profile.technology_availability.name
+            else ""
+        )
+        normalized_availability = re.sub(
+            r"[^0-9a-zа-я]+", "", availability_name.casefold().replace("\u0451", "е")
+        )
+        profile_fuel = profile.main_fuel_type if profile is not None else ""
+        family = lcoe_equipment_group_family(group.name) if group is not None else None
+        if (
+            not item["technology"].startswith("ТЭС")
+            or fuel == "атом"
+            or not family
+            or not normalized_availability
+            or normalized_availability == "прочерк"
+            or _lcoe_fuel_key(profile_fuel) != _lcoe_fuel_key(fuel)
+        ):
+            continue
+        availability = "open" if normalized_availability.startswith(("открыт", "open")) else "closed"
+        descriptor = fuel, family, availability
+        grouped[descriptor].append(item)
+        descriptors[item["key"]] = descriptor
+
+    collapsed = {}
+    for descriptor, items in grouped.items():
+        distinct_groups = {item["key"][2] for item in items}
+        if len(distinct_groups) < 2:
+            continue
+        fuel, family, availability = descriptor
+        first = items[0]
+        key = first["key"][0], fuel, f"lcoe:{family}:{availability}"
+        merged = dict(first, key=key)
+        merged["group"] = LCOE_EQUIPMENT_GROUP_DISPLAY_LABELS.get(family, first["group"])
+        merged["series"] = {
+            block: [sum((item["series"][block][index] for item in items), Decimal(0))
+                    for index in range(len(first["series"][block]))]
+            for block in BLOCK_KEYS
+        }
+        merged["counts"] = {
+            block: [sum((item["counts"][block][index] for item in items), 0)
+                    for index in range(len(first["counts"][block]))]
+            for block in BLOCK_KEYS
+        }
+        merged["contributors"] = {
+            metric: {
+                block: [
+                    [aggregate for item in items
+                     for aggregate in item["contributors"][metric][block][index]]
+                    for index in range(len(first["contributors"][metric][block]))
+                ]
+                for block in BLOCK_KEYS
+            }
+            for metric in ("series", "counts")
+        }
+        collapsed[descriptor] = merged
+
+    result = []
+    emitted = set()
+    for item in data:
+        descriptor = descriptors.get(item["key"])
+        if descriptor not in collapsed:
+            result.append(item)
+        elif descriptor not in emitted:
+            result.append(collapsed[descriptor])
+            emitted.add(descriptor)
+    availability_by_family = defaultdict(set)
+    for fuel, family, availability in grouped:
+        availability_by_family[fuel, family].add(availability)
+    for item in result:
+        key = item["key"]
+        descriptor = descriptors.get(key)
+        if descriptor is None and len(key) == 3 and isinstance(key[2], str) and key[2].startswith("lcoe:"):
+            _, family, availability = key[2].split(":", 2)
+            descriptor = key[1], family, availability
+        if descriptor is not None and len(availability_by_family[descriptor[:2]]) > 1:
+            item["availability_label"] = (
+                "открытая технология" if descriptor[2] == "open" else "закрытая технология"
+            )
+    return result
+
+
 def equipment_series(runtime_rows, groups, technologies, powers, years, base_year, zone_id, *, total_years=None):
     group_by_id = {group.id: group for group in groups}
     technology_by_id = {technology.id: technology for technology in technologies}
@@ -234,6 +363,7 @@ def equipment_series(runtime_rows, groups, technologies, powers, years, base_yea
             thermal_fuel_category(row['fuel_code']),
             {'NUCLEAR': 'атом'}.get(row['fuel_code'], 'прочие'),
         )
+        thermal_profile_fuel = None
         if nuclear:
             technology_id = None
         elif group is None:
@@ -241,7 +371,17 @@ def equipment_series(runtime_rows, groups, technologies, powers, years, base_yea
         else:
             station_type_name = (getattr(getattr(group, "station_type", None), "name", "") or "").strip().casefold()
             technology_id = station_type_to_technology_id.get(station_type_name, row["technology_type_id"])
-        key = (technology_id, fuel, group.id if group else None) if fuel != 'прочие' else (None, fuel, None)
+            if technology_id == thermal_technology_id:
+                thermal_profile_fuel = _thermal_profile_fuel(
+                    getattr(group, "_territory_technology_profile", None)
+                )
+                fuel = thermal_profile_fuel or fuel
+        if fuel == 'прочие' and (
+            group is None or technology_id != thermal_technology_id or thermal_profile_fuel is None
+        ):
+            key = (None, fuel, None)
+        else:
+            key = (technology_id, fuel, group.id if group else None)
         # Несколько кодов ТО одного агрегата не должны повторно учитывать его мощность и количество.
         identity = row['machine_id'], row['pgu_machine_id']
         events.setdefault(identity, (key, row))
@@ -304,7 +444,7 @@ def equipment_series(runtime_rows, groups, technologies, powers, years, base_yea
         result.append(dict(key=key, technology=label, group=group_label,
                            series=values[key], counts=counts[key],
                            contributors={metric: sources[key] for metric, sources in contributors.items()}))
-    return result
+    return _collapse_thermal_equipment_families(result, groups)
 
 
 def _calculated_row(key, label, cells, formula='', section=False, unit='МВт'):
@@ -322,11 +462,15 @@ def _equipment_rows(data, block, formula, *, metric='series', unit='МВт'):
         if fuel != 'прочие' and parent != previous:
             yield dict(_calculated_row(prefix, item['technology'], [], section=True), subsection=True)
         previous = parent
-        label = 'Прочие' if fuel == 'прочие' else item['group']
+        label = item['group']
+        if group_id is None and fuel == 'прочие':
+            label = 'Прочие'
         if group_id is not None and family == 'tes' and fuel in ('газ', 'уголь'):
             label = thermal_equipment_row_label(
                 label, {'газ': 'gas', 'уголь': 'coal'}[fuel],
             )
+        if item.get('availability_label'):
+            label = f"{label}, {item['availability_label']}"
         cells = [str(value) if value else '' for value in item[metric][block]]
         if block == 'remaining':
             cell_details = []

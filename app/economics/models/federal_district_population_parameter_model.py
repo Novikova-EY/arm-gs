@@ -42,7 +42,7 @@ class FederalDistrictPopulationParameter(db.Model, AuditMixin):
         back_populates="fd_population_parameters",
         lazy="noload",
     )
-    population_thousand_persons = db.Column(Numeric(25, 16), nullable=True)
+    population_thousand_persons = db.Column(Numeric(), nullable=True)
     note = db.Column(db.Text, nullable=True)
 
     created_at = db.Column(

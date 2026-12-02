@@ -707,6 +707,17 @@ def test_apply_machine_display_names_plan_and_fact_relabing_logic():
     assert "_split_tes_name" in ch_rows
 
 
+def test_station_list_machine_type_uses_display_name():
+    from pathlib import Path
+
+    source = Path("app/generation/services/station_services/station_services.py").read_text(
+        encoding="utf-8"
+    )
+    station_list_data = source.split("def get_station_list_data(", 1)[1]
+    assert station_list_data.count("_apply_machine_display_names(machines)") == 2
+    assert "use_machine_name_only=True" not in station_list_data
+
+
 def test_station_changes_rows_split_tes_name_on_modernization():
     """До/после модернизации разносится в «Тип агрегата», не в «Тип агрегата ТЭС»."""
     from pathlib import Path

@@ -2,15 +2,14 @@ from flask import Blueprint, render_template, request, url_for
 from flask_login import current_user, login_required
 from app.logs.models.log_model import Log
 from app.extensions import db
-from datetime import datetime, timezone, timedelta, time
-from zoneinfo import ZoneInfo
+from datetime import datetime, timezone, timedelta
 from sqlalchemy import text
 from urllib.parse import urlsplit
 
-from app.logs.services.logging_service import log_to_db
+from app.auth.routes.decorators import roles_required
+from app.logs.services.logging_service import PAGE_VIEW_ACTION_PREFIX, log_to_db
 from app.logs.services.module_labels import MODULE_LABELS, SYSTEM_MODULE
-
-MOSCOW = ZoneInfo("Europe/Moscow")
+from app.logs.services.user_activity import MOSCOW, log_period_filters, summarize_user_activity
 
 logs_bp = Blueprint('logs', __name__)
 
@@ -71,6 +70,39 @@ def log_ui_event():
     return "", 204
 
 
+@logs_bp.get('/logs/activity')
+@roles_required(['superadmin'])
+def user_activity():
+    date_from_raw = request.args.get('date_from', '').strip()
+    date_to_raw = request.args.get('date_to', '').strip()
+    if 'date_from' not in request.args and 'date_to' not in request.args:
+        today = datetime.now(MOSCOW).date()
+        date_from_raw = (today - timedelta(days=29)).isoformat()
+        date_to_raw = today.isoformat()
+
+    date_from = _parse_date_arg(date_from_raw)
+    date_to = _parse_date_arg(date_to_raw)
+    error = None
+    rows = []
+    if (date_from_raw and not date_from) or (date_to_raw and not date_to):
+        error = 'Укажите корректные даты.'
+    elif date_from and date_to and date_from > date_to:
+        error = 'Дата начала не может быть позже даты окончания.'
+    else:
+        try:
+            period_filters = log_period_filters(date_from, date_to)
+        except OverflowError:
+            error = 'Укажите даты в допустимом диапазоне.'
+        else:
+            rows = summarize_user_activity(period_filters)
+
+    return render_template(
+        'logs/user_activity.html', rows=rows, error=error,
+        date_from=date_from.isoformat() if date_from else '',
+        date_to=date_to.isoformat() if date_to else '',
+    ), 400 if error else 200, {'Cache-Control': 'no-store'}
+
+
 @logs_bp.route('/logs', methods=['GET'])
 def view_logs():
     username_filter = request.args.get('username', '').strip()
@@ -82,18 +114,8 @@ def view_logs():
     date_from = _parse_date_arg(date_from_raw)
     date_to = _parse_date_arg(date_to_raw)
 
-    # Доступ к чувствительным данным – строго только для роли admin
-    role_names = getattr(current_user, "role_names", []) or []
-    if not isinstance(role_names, (list, tuple, set)):
-        role_names = [role_names]
-    is_strict_admin = bool(
-        getattr(current_user, "is_authenticated", False)
-        and (
-            getattr(current_user, "username", None) == "admin"
-            or "admin" in role_names
-        )
-    )
-    # Столбец «Версия» и фильтр по версии доступны всем; ранее – только admin
+    is_strict_admin = current_user.is_authenticated and 'superadmin' in current_user.role_names
+    # Столбец «Версия» и фильтр по версии доступны всем; ранее – только superadmin
     database_version_filter = request.args.get('database_version_id', '').strip()
     sort_by = request.args.get('sort_by', 'timestamp')
     sort_dir = request.args.get('sort_dir', 'desc')
@@ -107,7 +129,7 @@ def view_logs():
     
     # Посещения видны по умолчанию; скрываем их только по выбору пользователя.
     if not show_page_events:
-        query = query.filter(~Log.action.ilike("Открыта страница%"))
+        query = query.filter(~Log.action.ilike(f"{PAGE_VIEW_ACTION_PREFIX}%"))
     
     if module_filter:
         query = query.filter(Log.module == module_filter)
@@ -125,13 +147,7 @@ def view_logs():
         if database_version_id:
             query = query.filter(Log.database_version_id == database_version_id)
 
-    # Фильтр по дате: границы в МСК, сравнение с timestamp (UTC-aware в БД)
-    if date_from:
-        start_msk = datetime.combine(date_from, time.min, tzinfo=MOSCOW)
-        query = query.filter(Log.timestamp >= start_msk.astimezone(timezone.utc))
-    if date_to:
-        end_exclusive_msk = datetime.combine(date_to + timedelta(days=1), time.min, tzinfo=MOSCOW)
-        query = query.filter(Log.timestamp < end_exclusive_msk.astimezone(timezone.utc))
+    query = query.filter(*log_period_filters(date_from, date_to))
 
     if sort_by not in {'timestamp', 'username', 'module', 'database_version_id', 'action', 'details'}:
         sort_by = 'timestamp'

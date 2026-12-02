@@ -42,7 +42,7 @@ class FederalDistrictAccumMonetaryIncomeParameter(db.Model, AuditMixin):
         back_populates="fd_accum_monetary_income_parameters",
         lazy="noload",
     )
-    accum_monetary_income_mln_rub = db.Column(Numeric(25, 16), nullable=True)
+    accum_monetary_income_mln_rub = db.Column(Numeric(), nullable=True)
     note = db.Column(db.Text, nullable=True)
 
     created_at = db.Column(

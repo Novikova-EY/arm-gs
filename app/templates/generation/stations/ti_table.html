@@ -3,15 +3,20 @@
 {% block title %}Данные Технической инспекции{% endblock %}
 
 {% block content %}
+{% if can_edit %}
 <div class="mb-3">
     <label for="excelFile" class="form-label">Выберите Excel-файл (.xlsx):</label>
     <input type="file" id="excelFile" name="excelFile" accept=".xlsx" class="form-control" />
 </div>
 
 <div class="mb-3">
+    {{ upload_form.hidden_tag() }}
     <button id="uploadAndUpdateBtn" class="btn btn-success">
         🛠 Загрузить и обновить агрегаты
     </button>
+</div>
+{% endif %}
+<div class="mb-3">
     <a href="{{ url_for('rational_structure_bp.export_machine_ti_subjects') }}"
         class="btn btn-outline-success my-3">
             📥 Экспорт в Excel
@@ -149,8 +154,10 @@ document.addEventListener("DOMContentLoaded", function () {
 
         const formData = new FormData();
         formData.append("file", file);
+        const csrf = document.querySelector('input[name="csrf_token"]');
+        if (csrf) formData.append("csrf_token", csrf.value);
 
-        fetch("/rational_structure/api/upload_and_update_machines", {
+        fetch("{{ url_for('rational_structure_bp.upload_and_update_machines') }}", {
             method: "POST",
             body: formData
         })

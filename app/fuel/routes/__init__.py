@@ -13,6 +13,7 @@ from .equipment_group_fuel_formula_routes import *  # noqa: F401,F403
 from .equipment_group_binding_transfer_routes import *  # noqa: F401,F403
 from .fuel_formulas_routes import *  # noqa: F401,F403
 from .fuel_totals_summary_routes import *  # noqa: F401,F403
+from .tesfuel_info_routes import *  # noqa: F401,F403
 from .ecology_summary_routes import *  # noqa: F401,F403
 from app.fuel.refdata.routes.fuel_routes import *  # noqa: F401,F403
 from app.fuel.refdata.routes.fuel_type_routes import *  # noqa: F401,F403

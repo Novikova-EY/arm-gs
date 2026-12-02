@@ -25,13 +25,14 @@ def load_ee_import_export_oes_values(
     *,
     version_id: int | None = None,
     years: list[int] | None = None,
+    sheet_slug: str = "",
 ) -> dict[tuple[int, int, int], Decimal | None]:
     """Сохраненные значения по ключу (ОЭС, страна, год) для текущей версии БД."""
     query = filter_by_explicit_db_version(
         EeImportExportOesValue.query,
         EeImportExportOesValue,
         get_current_db_version_id() if version_id is None else version_id,
-    )
+    ).filter_by(sheet_slug=sheet_slug)
     if years:
         query = query.filter(EeImportExportOesValue.year_number.in_([int(year) for year in years]))
     return {
@@ -52,6 +53,7 @@ def update_ee_import_export_value(
     direction: str = "import",
     raw_value: Any,
     user: Any = None,
+    sheet_slug: str = "",
 ) -> dict[str, Any]:
     try:
         year_number = int(year)
@@ -98,25 +100,13 @@ def update_ee_import_export_value(
             id_union_energy_system=ues_id,
             id_foreign_border_country=country_id,
             year_number=year_number,
+            sheet_slug=sheet_slug,
         )
         .first()
     )
     previous_value = None if existing is None else existing.transfer_value
 
-    if value is None:
-        if existing is None:
-            db.session.add(
-                EeImportExportOesValue(
-                    id_union_energy_system=ues_id,
-                    id_foreign_border_country=country_id,
-                    year_number=year_number,
-                    transfer_value=None,
-                    database_version_id=version_id,
-                )
-            )
-        else:
-            existing.transfer_value = None
-    elif existing is None:
+    if existing is None:
         db.session.add(
             EeImportExportOesValue(
                 id_union_energy_system=ues_id,
@@ -124,6 +114,7 @@ def update_ee_import_export_value(
                 year_number=year_number,
                 transfer_value=value,
                 database_version_id=version_id,
+                sheet_slug=sheet_slug,
             )
         )
     else:
@@ -137,6 +128,6 @@ def update_ee_import_export_value(
         f"{year_number} г., {'импорт' if direction == 'import' else 'экспорт'}",
         previous_value,
         value,
-        context=f"Лист: импорт/экспорт ЭЭ по ОЭС; ОЭС: {oes.name}; страна: {country.name}",
+        context=f"Лист: {sheet_slug or 'импорт/экспорт ЭЭ по ОЭС'}; ОЭС: {oes.name}; страна: {country.name}",
     )
     return {"year": year_number, "value": value}

@@ -15,8 +15,8 @@ from flask import request
 from app.common.services.database_version_filter import get_current_db_version_id
 from app.generation.services.station_services.aggregation_cache import get_redis_client
 
-# v43: кэш full-build зависит от pd_page / pd_page_size для предварительной пагинации.
-PD_SUMMARY_PAGE_CACHE_KEY_VERSION = 59
+# v60: обновлен расчет k для строки combined_on_es субъектов, инвалидируем прежний кэш.
+PD_SUMMARY_PAGE_CACHE_KEY_VERSION = 60
 _CACHE_TIMEOUT = timedelta(minutes=30)
 _memory_cache: dict[str, tuple[int, Any, datetime]] = {}
 # Поколение кэша: отсекает «опоздавшие» записи после clear (threaded/gunicorn).

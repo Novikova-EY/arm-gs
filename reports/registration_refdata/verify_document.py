@@ -6,6 +6,7 @@ import re
 import zipfile
 
 from docx import Document
+from docx.oxml.ns import qn
 import pymupdf
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,6 +20,9 @@ assert not any(character in text for character in '\u0451\u0401\u2014')
 assert len(word.inline_shapes) == manifest['figures'] == 7
 assert len(manifest['pages']) == 25
 assert len(word.tables[0].rows) == 13
+assert all(item['last'] - item['first'] + 1 <= 10 for item in manifest['excerpts'])
+assert 'Технологические характеристики хранятся отдельно в версионном профиле' in text
+assert 'Страница «Список технологий» показывает профиль группы оборудования' in text
 
 expected = set()
 for route in (ROOT / 'app/refdata/routes').rglob('*routes.py'):
@@ -47,6 +51,22 @@ for excerpt in manifest['excerpts']:
 with zipfile.ZipFile(path) as archive:
     assert archive.testzip() is None
 
+style_record = json.loads((OUT / 'qa' / 'report_styles_applied.json').read_text(encoding='utf-8'))
+assert style_record['reference_sha256'] == '9a1ab8fc392ae908ad4993842cd015e1fbdbaef82d5e3b0c9596831a802d1198'
+style_source_path = OUT.parent / 'registration_ecology' / 'qa' / 'before_ecology.docx'
+style_source = Document(style_source_path)
+
+def structure(element):
+    if element is None:
+        return None
+    return element.tag, dict(element.attrib), [structure(child) for child in element]
+
+for name in ['7.32 Основной текст', 'Heading 1', 'Heading 2', 'Heading 3', 'SourceCode',
+             '7.32 Таблица. 13 Заголовки ГРАФ+основной части таблицы',
+             '7.32 Иллюстрация. Расположение иллюстрации', '7.32 Иллюстрация. Подпись к иллюстрации']:
+    for prop in ['pPr', 'rPr']:
+        assert structure(getattr(word.styles[name].element, prop)) == structure(getattr(style_source.styles[name].element, prop)), (name, prop)
+
 pdf = pymupdf.open(path.with_suffix('.pdf'))
 errors = []
 blank_pages = []
@@ -68,6 +88,7 @@ result = {
     'word_document': path.name,
     'word_bytes': path.stat().st_size,
     'pdf_pages': len(pdf),
+    'pages_reduced_percent': round((1 - len(pdf) / 133) * 100, 1),
     'catalogs': 25,
     'standalone_html_pages': 51,
     'route_coverage': '50 of 50 list/add routes plus the main page',
@@ -75,6 +96,8 @@ result = {
     'embedded_screenshots': len(word.inline_shapes),
     'source_excerpts': len(manifest['excerpts']),
     'source_files_sha256_checked': len(manifest['source_sha256']),
+    'report_style_reference_sha256_checked': style_record['reference_sha256'],
+    'report_styles_preserved': True,
     'field_errors': errors,
     'blank_pages': blank_pages,
     'text_outside_page': overflows,

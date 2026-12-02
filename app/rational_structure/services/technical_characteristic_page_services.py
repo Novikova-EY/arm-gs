@@ -15,6 +15,15 @@ from app.refdata.models.years.year_model import Year
 from config import END_YEAR, START_YEAR
 
 
+MATCH_STATUS_LABELS = {
+    "matched": "Совпало",
+    "partial": "Частично",
+    "ambiguous": "Неоднозначно",
+    "unmatched": "Не найдено",
+    "not_checked": "Не проверялось",
+}
+
+
 def _filter_token(value):
     if isinstance(value, Decimal):
         value = format(value.normalize(), "f")
@@ -68,16 +77,9 @@ def build_technical_characteristic_context(args: MultiDict, version_id: int | No
     if equipment_code_col:
         attr, label, kind = equipment_code_col
         header_columns.append({"key": attr, "label": label, "kind": kind, "field": getattr(model, attr), "extra": False})
-    match_status_labels = {
-        "matched": "Совпало",
-        "partial": "Частично",
-        "ambiguous": "Неоднозначно",
-        "unmatched": "Не найдено",
-        "not_checked": "Не проверялось",
-    }
     if matchable:
         header_columns += [
-            {"key": "match_status", "label": "Статус сопоставления", "kind": "text", "field": model.match_status, "extra": False, "filter_labels": match_status_labels},
+            {"key": "match_status", "label": "Статус сопоставления", "kind": "text", "field": model.match_status, "extra": False, "filter_labels": MATCH_STATUS_LABELS},
             {"key": "machine_id", "label": "ID агрегата", "kind": "number", "field": model.machine_id, "extra": False},
         ]
     header_columns += [
@@ -97,7 +99,7 @@ def build_technical_characteristic_context(args: MultiDict, version_id: int | No
             elif column["key"] == "turbine_type":
                 label = TURBINE_TYPES[value]
             elif column["key"] == "match_status":
-                label = match_status_labels.get(value, str(value))
+                label = MATCH_STATUS_LABELS.get(value, str(value))
             elif column["kind"] == "number":
                 label = format_decimal_for_display(value, 0)
             else:
@@ -113,7 +115,7 @@ def build_technical_characteristic_context(args: MultiDict, version_id: int | No
             item[1][0] if column["kind"] == "text" else item[1][1],
         ))
         column.update(param=param, selected=selected, options=[
-            (token, label) for token, (label, value) in sorted_options
+            {"value": token, "label": label} for token, (label, _) in sorted_options
         ])
         if selected:
             header_filter_args[param] = selected

@@ -621,6 +621,10 @@ def generate_excel_export_with_all_totals(data, rows, start_year, end_year, roun
         row_ust = {
             "ID  электростанции": machine.machine_station.id if machine.machine_station else "",
             "ID агрегата": machine.id,
+            "station_external_code": (
+                machine.machine_station.external_code if machine.machine_station else ""
+            ),
+            "machine_external_code": machine.external_code or "",
             "Группа агрегата": machine.machine_group or "–",
             "Электростанция": machine.machine_number if machine.machine_number else "–",
             " ": machine.machine_name,
@@ -1616,6 +1620,8 @@ def generate_excel_export_with_all_totals(data, rows, start_year, end_year, roun
     columns = [
         "ID  электростанции",
         "ID агрегата",
+        "station_external_code",
+        "machine_external_code",
         "Группа агрегата",
         "Электростанция", " ", "Генерирующая компания",
         "Год ввода", "Тип мощности"

@@ -46,7 +46,7 @@ def refdata():
 
 @refdata_bp.route("/update_current_year", methods=["POST"])
 @login_required
-@roles_required(["admin"])
+@roles_required(["superadmin"])
 def update_current_year_refdata():
     """Обновление текущего года из формы на странице справочников."""
     version_id = get_current_version()
@@ -72,7 +72,7 @@ def update_current_year_refdata():
 
 @refdata_bp.route("/update_sipr_dates", methods=["POST"])
 @login_required
-@roles_required(["admin"])
+@roles_required(["superadmin"])
 def update_sipr_dates_refdata():
     """Обновление дат СиПР из формы на странице справочников."""
     version_id = get_current_version()

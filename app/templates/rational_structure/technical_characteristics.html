@@ -448,8 +448,10 @@
             row.machine_id is not none else '') %} {% set station_id =
             row.match_details.get('station_id') if row.match_details else none
             %}
+            {% if can_edit_machine_ids %}
             <input
               type="text"
+              data-log-ignore
               class="form-control form-control-sm machine-id-input"
               value="{{ id_display }}"
               data-original="{{ id_display }}"
@@ -460,6 +462,7 @@
               autocomplete="off"
               style="width: 110px"
             />
+            {% else %}{{ id_display or "–" }}{% endif %}
           </td>
           {% endif %} {% for attr, label, kind in columns if attr !=
           'equipment_code' %} {% set value = row|attr(attr) %}

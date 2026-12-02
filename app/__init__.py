@@ -8,7 +8,7 @@ from app.generation.models.boiler import boiler_model
 from app.generation.models.machine import machine_tes_type_model
 from app.refdata.models.refdata_for_stations.machine import machine_type_model, pgu_tes_machine_type_model, tes_machine_type_model, tes_type_model
 from app.refdata.models.refdata_for_stations.station import station_type_model
-from app.refdata.models.refdata_for_stations.technologies import equipment_group_model, technology_availability_model, technology_type_model
+from app.refdata.models.refdata_for_stations.technologies import equipment_group_model, equipment_group_technology_model, technology_availability_model, technology_type_model
 from app.refdata.models.economic_activity import economic_activity_type_model
 from app.refdata.models.electricity_production_cost import electricity_production_cost_type_model
 from app.common.models.database_version_model import DatabaseVersion
@@ -825,6 +825,13 @@ def create_app():
     app.register_blueprint(station_bp, url_prefix="/generation/stations")
     app.register_blueprint(rational_structure_bp, url_prefix="/rational_structure")
     app.register_blueprint(rational_structure_module_bp, url_prefix="/rational_structure")
+    from app.rational_structure.routes.daily_graph_routes import daily_graphs_mock_export
+    app.add_url_rule(
+        "/static/mocks/rational_struct_load_graf_import_to_java.json",
+        endpoint="daily_graphs_mock_export",
+        view_func=daily_graphs_mock_export,
+        methods=["GET"],
+    )
     app.register_blueprint(prospective_places_bp, url_prefix="/prospective_places")
     app.register_blueprint(station_changes_bp, url_prefix="/generation/station_changes")
     app.register_blueprint(fuel_bp, url_prefix="/fuel")

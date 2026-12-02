@@ -1,15 +1,16 @@
 {% extends 'hub_base.html' %}
 {% from 'includes/hub_macros.html' import hub_tile, hub_tile_disabled %}
-{% block title %}Рациональная структура{% endblock %}
+{% block title %}Рациональная структура генерации{% endblock %}
 {% block content %}
 <div class="home-outline">
     <div class="home-outline__title-row">
-        <h1 class="home-outline__title">Модуль «Рациональная структура»</h1>
+        <h1 class="home-outline__title">Модуль «Рациональная структура генерации»</h1>
     </div>
     <section class="home-outline__section" aria-label="Анализ данных">
         <h2 class="home-outline__section-title">Анализ данных</h2>
         <div class="home-outline__tiles">
             {{ hub_tile(url_for('rational_structure_module_bp.equipment_runtime'), 'Расчет наработки ЕГО', 'is-accent') }}
+            {{ hub_tile(url_for('rational_structure_module_bp.daily_graphs'), 'Суточные графики') }}
             {{ hub_tile(url_for('rational_structure_module_bp.marginal_price'), 'Расчет замыкающей цены', 'is-accent') }}
             {{ hub_tile(url_for('rational_structure_module_bp.territory_inputs'), 'Данные по территориям', 'is-accent') }}
         </div>

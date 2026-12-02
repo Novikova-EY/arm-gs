@@ -1,18 +1,16 @@
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from types import SimpleNamespace
 import re
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, inspect, select
 
 from app.common.models.database_version_model import DatabaseVersion
 from app.common.services.database_version_filter import filter_by_explicit_db_version
-from app.common.services.equipment_group_families import (
-    EQUIPMENT_GROUP_DISPLAY_LABELS,
-    equipment_group_family,
-)
+from app.common.services.equipment_group_families import EQUIPMENT_GROUP_DISPLAY_LABELS
 from app.common.services.get_services.years.years_get_services import _planning_scheme_from_version_number
 from app.extensions import db
+from app.logs.services.audit_helpers import snapshot_columns
 from app.common.services.help_services import format_decimal_for_display
 from app.refdata.models.energy_systems.energy_zone_model import EnergyZone
 from app.refdata.models.refdata_for_stations.technologies.equipment_group_model import EquipmentGroupType
@@ -32,8 +30,10 @@ from app.rational_structure.services.calculation_technology_columns import (
     TECHNOLOGY_COLUMNS,
     TECHNOLOGY_DISPLAY_DIGITS,
 )
+from app.rational_structure.services.rational_structure_logging_services import queue_rational_change
 from app.rational_structure.services.thermal_equipment_groups import (
     thermal_equipment_group_label, thermal_equipment_row_label, thermal_fuel_category,
+    thermal_machine_is_beyond_sipr_horizon,
 )
 
 
@@ -165,6 +165,21 @@ def _technology_columns_for_year(year):
     )
 
 
+def _technology_availability_sort_key(group):
+    availability = getattr(group, "technology_availability", None)
+    name = _normalized_technology_name(getattr(availability, "name", None))
+    return {"открытая": 0, "закрытая": 1, "–": 2}.get(name, 2)
+
+
+def _thermal_group_availability_key(group):
+    availability = getattr(group, "technology_availability", None)
+    name = _normalized_technology_name(getattr(availability, "name", None))
+    normalized = re.sub(r"[^0-9a-zа-я]+", "", name)
+    if not normalized or normalized == "прочерк":
+        return None
+    return "open" if normalized.startswith(("открыт", "open")) else "closed"
+
+
 def _closed_equipment_group_ids(groups, version_id):
     availability_ids = {
         group.id_technology_availability
@@ -173,11 +188,20 @@ def _closed_equipment_group_ids(groups, version_id):
     }
     if not availability_ids:
         return set()
+    availability_query = db.session.query(TechnologyAvailability).filter(
+        TechnologyAvailability.id.in_(availability_ids)
+    )
+    if version_id is None:
+        availability_query = availability_query.filter(
+            TechnologyAvailability.database_version_id.is_(None)
+        )
+    else:
+        availability_query = availability_query.filter(
+            TechnologyAvailability.database_version_id == version_id
+        )
     closed_availability_ids = {
         availability.id
-        for availability in db.session.query(TechnologyAvailability).filter(
-            TechnologyAvailability.id.in_(availability_ids)
-        ).all()
+        for availability in availability_query.all()
         if (availability.name or "").strip().casefold() == "закрытая"
     }
     return {
@@ -213,7 +237,9 @@ def _technology_row_has_zero_capital_and_modernization_cost(
     row, technology_type_name, closed_group_ids, machine_details=(),
 ):
     technology_type = _normalized_technology_name(technology_type_name)
-    return technology_type == "гэс" or (
+    return (
+        technology_type == "гэс" and getattr(row, "planned_station_id", None) is None
+    ) or (
         technology_type == "аэс"
         and _technology_row_is_closed(
             row, technology_type_name, closed_group_ids, machine_details,
@@ -338,14 +364,74 @@ def _store_technologies(calculation, rows, username):
         ))
 
 
-TECHNOLOGY_POPULATION_VERSION = 25
+TECHNOLOGY_POPULATION_VERSION = 30
+
+
+def _machine_fuel_type_category(fuel_type_name):
+    normalized_fuel_type = _normalized_technology_name(fuel_type_name)
+    if normalized_fuel_type == "газ":
+        return "gas"
+    if normalized_fuel_type == "уголь":
+        return "coal"
+    return "other"
+
+
+def _thermal_runtime_source_by_machine(runtime_rows, groups):
+    groups_by_id = {group.id: group for group in groups}
+    group_labels = {
+        group.id: thermal_equipment_group_label(group.name) for group in groups
+    }
+    canonical_groups = {group.name.strip(): group for group in groups}
+    for group in sorted(groups, key=lambda item: (
+        getattr(item, "display_order", None) is None,
+        getattr(item, "display_order", None) or 0,
+        item.id,
+    )):
+        canonical_groups.setdefault(group_labels[group.id], group)
+
+    sources_by_machine = {}
+    for runtime_row in runtime_rows:
+        if runtime_row["fuel_code"] == "NUCLEAR":
+            continue
+        group = groups_by_id.get(runtime_row["equipment_group_type_id"])
+        if group is not None and (
+            group.id <= 0 or (group.name or "").strip().casefold() in {
+                "", "не указано", "без группы оборудования",
+            }
+        ):
+            group = None
+        if group is not None:
+            group = canonical_groups.get(group_labels[group.id], group)
+
+        fuel_category = thermal_fuel_category(runtime_row["fuel_code"]) or "other"
+        profile = getattr(group, "_territory_technology_profile", None) if group else None
+        is_thermal_group = _normalized_technology_name(
+            getattr(getattr(group, "station_type", None), "name", None)
+        ) == "тэс"
+        if is_thermal_group and profile is not None and profile.main_fuel_type:
+            fuel_category = _machine_fuel_type_category(profile.main_fuel_type)
+        elif is_thermal_group and fuel_category == "other":
+            group = None
+
+        sources_by_machine.setdefault(runtime_row["machine_id"], {
+            "fuel_category": fuel_category,
+            "equipment_group_type_id": group.id if group is not None else None,
+        })
+    return sources_by_machine
+
+
+def _unclassified_thermal_group_label(tes_type_name):
+    return f"{tes_type_name or 'ТЭС'} – группа оборудования не определена"
 
 
 def _technology_fuel_categories(version_id):
     """Возвращает категорию топлива ТЭС по текущей классификации оборудования."""
     from app.fuel.models.fue_equipment_group_fuel_param_model import EquipmentGroupFuelParam
     from app.fuel.models.fue_machine_fuel_param_model import MachineFuelParam
+    from app.generation.models.machine.machine_fuel_model import MachineFuel
     from app.generation.models.machine.machine_model import Machine
+    from app.refdata.models.fuels.fuel_model import Fuel
+    from app.refdata.models.fuels.fuel_type_model import FuelType
     from app.rational_structure.models import EquipmentTechnicalCharacteristic
     from app.rational_structure.services.equipment_runtime_machine_services import _group_data, main_fuel
     from app.rational_structure.services.equipment_runtime_services import START_YEAR
@@ -382,6 +468,42 @@ def _technology_fuel_categories(version_id):
             candidates = groups_by_station_type.get((station_id, equipment_type_id), set())
             group_id = next(iter(candidates)) if len(candidates) == 1 else None
         categories[machine_id] = thermal_fuel_category(fuel_codes.get(group_id)) or "other"
+
+    from sqlalchemy import inspect
+
+    if not hasattr(FuelType, "__table__"):
+        return categories
+    fuel_schema = None if db.engine.dialect.name == "sqlite" else Fuel.__table__.schema
+    fuel_type_schema = None if db.engine.dialect.name == "sqlite" else FuelType.__table__.schema
+    machine_fuel_schema = None if db.engine.dialect.name == "sqlite" else MachineFuel.__table__.schema
+    has_machine_fuel_tables = (
+        inspect(db.engine).has_table(MachineFuel.__tablename__, schema=machine_fuel_schema)
+        and inspect(db.engine).has_table(Fuel.__tablename__, schema=fuel_schema)
+        and inspect(db.engine).has_table(FuelType.__tablename__, schema=fuel_type_schema)
+    )
+    if has_machine_fuel_tables:
+        machine_fuels = db.session.query(
+            MachineFuel.id_machine, MachineFuel.year_number, FuelType.name,
+        ).join(Fuel, Fuel.id == MachineFuel.id_fuel).join(
+            FuelType, FuelType.id == Fuel.id_fuel_type,
+        ).filter(MachineFuel.database_version_id == version_id)
+        for model in (Fuel, FuelType):
+            machine_fuels = filter_by_explicit_db_version(machine_fuels, model, version_id)
+        fuel_categories_by_machine = {}
+        for machine_id, year_number, fuel_type_name in machine_fuels.all():
+            fuel_category = _machine_fuel_type_category(fuel_type_name)
+            fuel_categories_by_machine.setdefault(machine_id, []).append((year_number, fuel_category))
+        for machine_id, fuel_rows in fuel_categories_by_machine.items():
+            if categories.get(machine_id) in {"gas", "coal"}:
+                continue
+            relevant_rows = [
+                row for row in fuel_rows
+                if row[0] is not None and row[0] <= report_year
+            ]
+            selected_row = max(relevant_rows, key=lambda row: row[0]) if relevant_rows else min(
+                fuel_rows, key=lambda row: row[0] if row[0] is not None else float("inf"),
+            )
+            categories[machine_id] = selected_row[1]
     return categories
 
 
@@ -565,6 +687,7 @@ def _ensure_technology_rows(calculation, version_id, zones, username=None, *, re
     if not rebuild or calculation.technology_population_version >= TECHNOLOGY_POPULATION_VERSION:
         return False
     from app.generation.models.machine.machine_model import Machine
+    from app.refdata.models.refdata_for_stations.machine.tes_machine_type_model import TesMachineType
     from app.generation.models.machine.machine_power_model import MachinePower
     from app.generation.models.station.station_model import Station
     from app.generation.services.station_services.station_power_aggregation import machine_not_archived_clause
@@ -583,6 +706,7 @@ def _ensure_technology_rows(calculation, version_id, zones, username=None, *, re
         for row in calculation.technologies
     }
     preserved_values_by_group = {}
+    preserved_values_by_group_identity = {}
     preserved_planned_values_by_type = {}
     preserved_planned_values_by_station = {}
     for row in calculation.technologies:
@@ -605,16 +729,21 @@ def _ensure_technology_rows(calculation, version_id, zones, username=None, *, re
                 ), []).append(preserved_values)
         if row.equipment_group_type_id is None:
             continue
-        preserved_values_by_group[(
+        preserved_group_values = {
+            field: value for field, value in (row.numeric_values or {}).items()
+            if field not in {"unit_power", "quantity_min", "quantity_mod", "quantity_max"}
+        }
+        group_key = (
             row.energy_zone_id,
             row.technology_type_id,
             row.equipment_group_type_id,
             row.fuel_category,
             planned,
-        )] = {
-            field: value for field, value in (row.numeric_values or {}).items()
-            if field not in {"unit_power", "quantity_min", "quantity_mod", "quantity_max"}
-        }
+        )
+        preserved_values_by_group[group_key] = preserved_group_values
+        preserved_values_by_group_identity.setdefault(group_key[:3] + (planned,), []).append(
+            preserved_group_values
+        )
     calculation_id = getattr(calculation, "id", None)
     existing_technologies = list(calculation.technologies)
     new_technologies = []
@@ -642,11 +771,7 @@ def _ensure_technology_rows(calculation, version_id, zones, username=None, *, re
         return True
     groups_by_id = {group.id: group for group in groups}
     thermal_group_labels = {
-        group.id: (
-            group.name.strip()
-            if equipment_group_family(group.name)
-            else thermal_equipment_group_label(group.name)
-        )
+        group.id: thermal_equipment_group_label(group.name)
         for group in groups
     }
     thermal_groups_by_label = {}
@@ -731,8 +856,37 @@ def _ensure_technology_rows(calculation, version_id, zones, username=None, *, re
     )
 
     machine_records = machine_query.all()
+    machine_tes_type_ids = dict(db.session.query(
+        Machine.id, Machine.id_tes_machine_type,
+    ).filter(
+        Machine.database_version_id == version_id,
+        Machine.id_tes_machine_type.isnot(None),
+    ).all())
+    tes_type_ids = set(machine_tes_type_ids.values())
+    tes_type_names = {
+        item.id: item.name
+        for item in filter_by_explicit_db_version(
+            TesMachineType.query, TesMachineType, version_id,
+        ).filter(TesMachineType.id.in_(tes_type_ids)).all()
+    } if tes_type_ids else {}
     year_info = get_current_year_info(version_id)
     current_year = year_info.get("current_year") or None
+    sipr_end = year_info.get("sipr_end") or None
+    general_scheme_end = get_general_scheme_end_year(current_year)
+    from app.rational_structure.services.territory_equipment_services import (
+        equipment_series, load_territory_equipment_sources,
+    )
+
+    runtime_rows, runtime_groups, runtime_technologies, runtime_powers, runtime_base_year = (
+        load_territory_equipment_sources(version_id)
+    )
+    runtime_rows_by_zone_and_machine = {
+        (row["energy_zone_id"], row["machine_id"]): row for row in runtime_rows
+    }
+    profiles_by_group_id = {
+        group.id: getattr(group, "_territory_technology_profile", None)
+        for group in runtime_groups
+    }
     machine_station_names = {}
     station_names_by_id = {}
     station_row_candidates_by_station = {}
@@ -766,13 +920,14 @@ def _ensure_technology_rows(calculation, version_id, zones, username=None, *, re
             station_row_candidates_by_station.setdefault(station_id, set()).add(machine_id)
             station_row_candidate_machine_ids.add(machine_id)
     machine_ids_by_zone_row = {}
+    unclassified_thermal_group_labels = set()
     machine_group_by_id = {}
     machine_type_by_id = {}
     station_type_orders_by_name = {}
     fuel_categories_by_machine = _technology_fuel_categories(version_id)
     for (
         machine_id, _, equipment_group_id, station_id, _, zone_id,
-        station_type_name, station_type_order, _, _,
+        station_type_name, station_type_order, expected_year, exploitation_year,
     ) in machine_records:
         station_name = (station_type_name or "").strip().casefold()
         if station_type_order is not None:
@@ -785,20 +940,54 @@ def _ensure_technology_rows(calculation, version_id, zones, username=None, *, re
             continue
 
         technology_name = type_names_by_id[technology_type_id]
+        if technology_name == "тэс" and thermal_machine_is_beyond_sipr_horizon(
+            expected_year, exploitation_year, current_year, sipr_end,
+        ):
+            continue
         fuel_category = None
         subtype_id = None
         block_type_key = None
         if technology_name == "тэс":
+            runtime_row = runtime_rows_by_zone_and_machine.get((zone_id, machine_id))
+            if runtime_row is None:
+                continue
+            equipment_group_id = runtime_row["equipment_group_type_id"]
+            group = groups_by_id.get(equipment_group_id)
             group_station_name = group_station_names_by_id.get(group.id_station_type) if group else None
             valid_station_names = {
                 name.casefold() for name in station_names_by_type[technology_type_id]
             }
-            if group is None or group_station_name not in valid_station_names:
+            if group is not None and group_station_name not in valid_station_names:
                 continue
-            fuel_category = fuel_categories_by_machine.get(machine_id)
-            if fuel_category not in {"gas", "coal"}:
+            profile_group = (
+                thermal_groups_by_label.get(thermal_group_labels[group.id], group)
+                if group is not None else None
+            )
+            profile = profiles_by_group_id.get(profile_group.id) if profile_group is not None else None
+            if profile is not None and profile.main_fuel_type:
+                fuel_category = _machine_fuel_type_category(profile.main_fuel_type)
+            elif runtime_row["fuel_code"] is not None:
+                fuel_category = thermal_fuel_category(runtime_row["fuel_code"]) or "other"
+            elif group is not None:
+                fuel_category = fuel_categories_by_machine.get(machine_id) or "other"
+            else:
+                fuel_category = "other"
+            if fuel_category == "other":
+                if profile is None or not profile.main_fuel_type:
+                    equipment_group_id = None
+                    group = None
+            elif fuel_category not in {"gas", "coal"}:
                 continue
-            thermal_group_label = thermal_group_labels[group.id]
+            if group is None:
+                if fuel_category == "other":
+                    thermal_group_label = "Прочие"
+                    unclassified_thermal_group_labels.add(thermal_group_label)
+                else:
+                    tes_type_name = tes_type_names.get(machine_tes_type_ids.get(machine_id))
+                    thermal_group_label = _unclassified_thermal_group_label(tes_type_name)
+                    unclassified_thermal_group_labels.add(thermal_group_label)
+            else:
+                thermal_group_label = thermal_group_labels[group.id]
 
         planned_station_id = station_id if machine_id in station_row_candidate_machine_ids else None
         row_key = (
@@ -840,8 +1029,6 @@ def _ensure_technology_rows(calculation, version_id, zones, username=None, *, re
         technology_type.id or 0,
     ))
 
-    sipr_end = year_info.get("sipr_end") or None
-    general_scheme_end = get_general_scheme_end_year(current_year)
     version_power_years = filter_by_explicit_db_version(
         MachinePower.query, MachinePower, version_id
     ).with_entities(MachinePower.year_number).filter(
@@ -865,6 +1052,21 @@ def _ensure_technology_rows(calculation, version_id, zones, username=None, *, re
     for machine_id, year, power in power_query.all():
         if year is not None and power is not None:
             powers_by_machine.setdefault(machine_id, {})[year] = Decimal(str(power))
+
+    resource_power_by_machine = {}
+    if sipr_end is not None and technology_quantity_year is not None and runtime_rows:
+        territory_rows = equipment_series(
+            runtime_rows, runtime_groups, runtime_technologies, runtime_powers,
+            [technology_quantity_year], runtime_base_year, None,
+        )
+        # Одна строка «Без группы оборудования» на листе может соответствовать нескольким подтипам ТЭС.
+        for item in territory_rows:
+            for block in ("first", "second"):
+                for aggregate in item["contributors"]["series"][block][0]:
+                    machine_id = aggregate["machine_id"]
+                    resource_power_by_machine[machine_id] = (
+                        resource_power_by_machine.get(machine_id, Decimal(0)) + aggregate["power"]
+                    )
 
     planned_station_ids = set()
     aes_new_machine_ids_by_station = {}
@@ -943,6 +1145,7 @@ def _ensure_technology_rows(calculation, version_id, zones, username=None, *, re
                 group = thermal_groups_by_label.get(group_label)
                 return (
                     group is None,
+                    _technology_availability_sort_key(group) if group is not None else 2,
                     group.display_order is None if group is not None else True,
                     group.display_order if group is not None and group.display_order is not None else 0,
                     group.id if group is not None else 0,
@@ -970,10 +1173,13 @@ def _ensure_technology_rows(calculation, version_id, zones, username=None, *, re
             if technology_name == "тэс":
                 subtype_id, fuel_category, block_type_key, planned_station_id, thermal_group_label = row_spec
                 equipment_group = thermal_groups_by_label.get(thermal_group_label)
-                if equipment_group is None:
+                if equipment_group is None and thermal_group_label not in unclassified_thermal_group_labels:
                     continue
-                block_type_key = (equipment_group.technology_block_type or "").strip().casefold()
-                equipment_group_id = equipment_group.id
+                block_type_key = (
+                    (equipment_group.technology_block_type or "").strip().casefold()
+                    if equipment_group is not None else None
+                )
+                equipment_group_id = equipment_group.id if equipment_group is not None else None
             else:
                 subtype_id, fuel_category, block_type_key, planned_station_id = row_spec
                 equipment_group_id = None
@@ -1007,6 +1213,7 @@ def _ensure_technology_rows(calculation, version_id, zones, username=None, *, re
                     key=lambda group: (
                         group_station_orders_by_id.get(group.id_station_type) is None,
                         group_station_orders_by_id.get(group.id_station_type) or 0,
+                        _technology_availability_sort_key(group),
                         group.display_order is None,
                         group.display_order or 0,
                         group.id,
@@ -1078,7 +1285,13 @@ def _ensure_technology_rows(calculation, version_id, zones, username=None, *, re
                             if uses_one_mw
                             else sum(1 for power in sipr_powers if power > 0)
                         )
-                        numeric_values["quantity_mod"] = float(sipr_quantity - target_year_quantity)
+                        resource_machine_ids = group_machine_ids & resource_power_by_machine.keys()
+                        resource_quantity = (
+                            sum((resource_power_by_machine[machine_id] for machine_id in resource_machine_ids),
+                                Decimal(0))
+                            if uses_one_mw else len(resource_machine_ids)
+                        )
+                        numeric_values["quantity_mod"] = float(sipr_quantity - resource_quantity)
                 elif technology_name == "аэс" and technology_quantity_year is not None:
                     numeric_values["quantity_min"] = 0 if is_planned else len(surviving_machine_ids)
                     numeric_values["quantity_max"] = sum(
@@ -1090,6 +1303,11 @@ def _ensure_technology_rows(calculation, version_id, zones, username=None, *, re
                         if uses_one_mw else len(surviving_machine_ids)
                     )
                     numeric_values["quantity_min"] = 0 if is_planned else float(surviving_quantity)
+                    if technology_name in {"гэс", "гаэс", "накопитель (гаэс)", "виэ"}:
+                        numeric_values["quantity_max"] = float(sum(
+                            (power for power in year_powers_by_machine.values() if power > 0),
+                            Decimal(0),
+                        ))
                 elif technology_quantity_year is not None:
                     year_powers = list(year_powers_by_machine.values())
                     quantity = (
@@ -1116,6 +1334,7 @@ def _ensure_technology_rows(calculation, version_id, zones, username=None, *, re
                 if (
                     closed_group_ids
                     and "quantity_min" in numeric_values
+                    and technology_name not in {"гэс", "гаэс", "накопитель (гаэс)", "виэ"}
                     and not (technology_name == "аэс" and is_planned)
                 ):
                     numeric_values["quantity_max"] = (
@@ -1171,6 +1390,16 @@ def _ensure_technology_rows(calculation, version_id, zones, username=None, *, re
                         zone.id, technology_type.id, group_id, fuel_category, is_planned
                     )) in preserved_values_by_group
                 ]
+                if not matching_old_values:
+                    group_value_candidates = [
+                        values
+                        for group_id in zone_group_ids
+                        for values in preserved_values_by_group_identity.get((
+                            zone.id, technology_type.id, group_id, is_planned,
+                        ), ())
+                    ]
+                    if len(group_value_candidates) == 1:
+                        matching_old_values = group_value_candidates
                 if planned_station_id is not None:
                     matching_old_values.extend(preserved_planned_values_by_station.get((
                         zone.id, technology_type.id, planned_station_id, fuel_category,
@@ -1239,7 +1468,21 @@ def _ensure_technology_rows(calculation, version_id, zones, username=None, *, re
     return True
 
 
+def _calculation_table_state(calculation):
+    tables = {
+        "Функционалы": calculation.functionals,
+        "Энергозоны": calculation.zones,
+        "Технологии": calculation.technologies,
+        "Матрица МСК": [cell for section in calculation.transfer_sections for cell in section.cells],
+    }
+    return {
+        title: {str(row.id): snapshot_columns(inspect(row).mapper, row) for row in rows}
+        for title, rows in tables.items()
+    }
+
+
 def _ensure_editable_tables(calculation, version_id, username=None, *, refresh_automatic_values=False):
+    before = _calculation_table_state(calculation)
     changed = False
     if not calculation.functionals:
         _store_functionals(calculation, FUNCTIONAL_ROWS, username)
@@ -1257,7 +1500,8 @@ def _ensure_editable_tables(calculation, version_id, username=None, *, refresh_a
     if refresh_automatic_values and rebuild_technologies:
         if not technologies_rebuilt:
             changed = _refresh_automatic_technology_values(calculation, version_id) or changed
-        changed = _refresh_automatic_capital_costs(calculation, version_id) or changed
+        with db.session.no_autoflush:
+            changed = _refresh_automatic_capital_costs(calculation, version_id) or changed
     for section in calculation.transfer_sections:
         existing_zone_ids = {cell.energy_zone_id for cell in section.cells}
         for zone in zones:
@@ -1269,6 +1513,13 @@ def _ensure_editable_tables(calculation, version_id, username=None, *, refresh_a
                 ))
                 changed = True
     if changed:
+        db.session.flush()
+        for title, rows in _calculation_table_state(calculation).items():
+            queue_rational_change(
+                username or "Система", "Автоматически обновлена таблица расчета",
+                before=before[title], after=rows, version_id=version_id, entity_id=calculation.id,
+                context=f"Расчет №{calculation.number}; таблица {title}",
+            )
         db.session.commit()
 
 
@@ -1352,6 +1603,7 @@ def _technology_aggregate_details(technologies, version_id, quantity_year, type_
     from app.generation.models.machine.machine_power_model import MachinePower
     from app.generation.models.station.station_model import Station
     from app.generation.services.station_services.station_power_aggregation import machine_not_archived_clause
+    from app.refdata.models.refdata_for_stations.machine.tes_machine_type_model import TesMachineType
     from app.refdata.models.refdata_for_stations.station.station_type_model import StationType
     from app.refdata.models.territories.regional_district_model import RegionalDistrict
     from app.refdata.services.year_management_services import (
@@ -1359,9 +1611,6 @@ def _technology_aggregate_details(technologies, version_id, quantity_year, type_
         get_general_scheme_end_year,
     )
 
-    row_type_ids = {
-        row.technology_type_id for row in technologies if row.technology_type_id is not None
-    }
     groups = filter_by_explicit_db_version(
         EquipmentGroupType.query, EquipmentGroupType, version_id
     ).filter(EquipmentGroupType.id > 0).all()
@@ -1386,44 +1635,61 @@ def _technology_aggregate_details(technologies, version_id, quantity_year, type_
         station_type_id: (station_type.name or "").strip()
         for station_type_id, station_type in station_types_by_id.items()
     }
-    untyped_group_labels = {
-        group_labels_by_id[row.equipment_group_type_id]
-        for row in technologies
-        if row.technology_type_id is None
-        and row.equipment_group_type_id in group_labels_by_id
-    }
-    untyped_station_names = {
-        group_station_names_original_by_id[group.id_station_type]
-        for group in groups
-        if group_labels_by_id[group.id] in untyped_group_labels
-        and group.id_station_type in group_station_names_original_by_id
-    }
-    technology_types = filter_by_explicit_db_version(
-        TechnologyType.query, TechnologyType, version_id
-    ).filter(TechnologyType.id.in_(row_type_ids)).all() if row_type_ids else []
-    station_names_by_type = {
-        technology_type.id: _technology_station_type_names(technology_type)
-        for technology_type in technology_types
-    }
-    if untyped_station_names:
-        station_names_by_type[None] = untyped_station_names
-    station_name_to_type = {
-        station_name.casefold(): technology_type_id
-        for technology_type_id, names in station_names_by_type.items()
-        for station_name in names
-    }
+    station_names_by_row = {}
+    for row in technologies:
+        group = groups_by_id.get(getattr(row, "equipment_group_type_id", None))
+        if group and group.id_station_type in group_station_names_original_by_id:
+            station_names = {group_station_names_original_by_id[group.id_station_type]}
+        else:
+            technology_type_name = type_names.get(getattr(row, "technology_type_id", None), "")
+            if not technology_type_name and (
+                " – группа оборудования не определена" in (row.name or "")
+                or (row.name == "Прочие" and getattr(row, "fuel_category", None) == "other")
+            ):
+                technology_type_name = "ТЭС"
+            if not technology_type_name:
+                technology_type_name = _lcoe_technology_type_name(row, "") or row.name
+            station_names = _technology_station_type_names(
+                SimpleNamespace(name=technology_type_name)
+            )
+        station_names_by_row[row.id] = {name for name in station_names if name}
+
     station_names = {
-        station_name for names in station_names_by_type.values() for station_name in names
+        name for names in station_names_by_row.values() for name in names
     }
     if not station_names:
         return {}
 
     fuel_categories = _technology_fuel_categories(version_id)
-    current_year = get_current_year_info(version_id).get("current_year")
+    thermal_sources_by_machine = {}
+    needs_thermal_runtime_details = any(
+        _normalized_technology_name(_lcoe_technology_type_name(
+            row, type_names.get(getattr(row, "technology_type_id", None), "")
+        )) == "тэс"
+        for row in technologies
+    )
+    if needs_thermal_runtime_details:
+        from sqlalchemy import inspect
+        from app.rational_structure.services.territory_equipment_services import (
+            load_territory_equipment_sources,
+        )
+
+        technology_schema = (
+            None if db.engine.dialect.name == "sqlite" else TechnologyType.__table__.schema
+        )
+        if inspect(db.engine).has_table(TechnologyType.__tablename__, schema=technology_schema):
+            runtime_rows, runtime_groups, _, _, _ = load_territory_equipment_sources(version_id)
+            thermal_sources_by_machine = _thermal_runtime_source_by_machine(
+                runtime_rows, runtime_groups,
+            )
+    year_info = get_current_year_info(version_id)
+    current_year = year_info.get("current_year")
+    sipr_end = year_info.get("sipr_end") or None
     general_scheme_end = get_general_scheme_end_year(current_year)
 
     machine_query = db.session.query(
         Machine.id, Machine.machine_number, Machine.machine_name, Machine.id_equipment_group,
+        Machine.id_tes_machine_type,
         Station.id, Station.name, StationType.name, RegionalDistrict.id_energy_zone,
         Machine.date_exploitation_expected,
         Machine.date_exploitation, MachinePower.p_ust,
@@ -1445,7 +1711,17 @@ def _technology_aggregate_details(technologies, version_id, quantity_year, type_
     for model in (Machine, Station, StationType, RegionalDistrict):
         machine_query = filter_by_explicit_db_version(machine_query, model, version_id)
 
+    station_name_keys = {name.casefold() for name in station_names}
     machine_records = machine_query.all()
+    tes_type_ids = {
+        record[4] for record in machine_records if record[4] is not None
+    }
+    tes_type_names = {
+        item.id: item.name
+        for item in filter_by_explicit_db_version(
+            TesMachineType.query, TesMachineType, version_id,
+        ).filter(TesMachineType.id.in_(tes_type_ids)).all()
+    } if tes_type_ids else {}
     powers_by_machine_and_year = {}
     relevant_years = {year for year in (current_year, general_scheme_end) if year is not None}
     machine_ids_for_power = {record[0] for record in machine_records}
@@ -1460,32 +1736,35 @@ def _technology_aggregate_details(technologies, version_id, quantity_year, type_
         for machine_id, year_number, power in power_rows:
             powers_by_machine_and_year.setdefault(machine_id, {})[year_number] = Decimal(str(power))
 
-    machines_by_zone_type = {}
+    machines_by_zone_station_type = {}
     station_row_candidates_by_station = {}
     for record in machine_records:
-        (machine_id, machine_number, machine_name, group_id, station_id, station_name,
-         station_type_name, zone_id, expected_year, exploitation_year, power) = record
+        (machine_id, machine_number, machine_name, group_id, tes_machine_type_id,
+         station_id, station_name, station_type_name, zone_id, expected_year,
+         exploitation_year, power) = record
         station_name_key = (station_type_name or "").strip().casefold()
-        if station_name_key not in station_name_to_type:
+        if station_name_key not in station_name_keys:
             continue
-        technology_type_id = station_name_to_type[station_name_key]
         group = groups_by_id.get(group_id)
-        if _is_excluded_technology(station_type_name) or (group and _is_excluded_technology(group.name)):
-            continue
-        type_name = (type_names.get(technology_type_id) or "").strip().casefold()
-        if technology_type_id is None:
-            if group is None or group_labels_by_id.get(group.id) not in untyped_group_labels:
-                continue
-            type_name = "тэс"
+        type_name = station_name_key
         fuel_category = fuel_categories.get(machine_id)
         if type_name == "тэс":
-            valid_station_names = {
-                name.casefold() for name in station_names_by_type[technology_type_id]
-            }
-            if group is None or group_station_names_by_id.get(group.id_station_type) not in valid_station_names:
+            if thermal_machine_is_beyond_sipr_horizon(
+                expected_year, exploitation_year, current_year, sipr_end,
+            ):
                 continue
-            if fuel_category not in {"gas", "coal"}:
+            thermal_source = thermal_sources_by_machine.get(machine_id)
+            if thermal_source is not None:
+                group_id = thermal_source["equipment_group_type_id"]
+                group = groups_by_id.get(group_id)
+                fuel_category = thermal_source["fuel_category"]
+            if (
+                group is not None
+                and group_station_names_by_id.get(group.id_station_type) != station_name_key
+            ) or fuel_category not in {"gas", "coal", "other"}:
                 continue
+        if _is_excluded_technology(station_type_name) or (group and _is_excluded_technology(group.name)):
+            continue
         planned_by_year = expected_year is not None or (
             current_year is not None and exploitation_year is not None
             and exploitation_year > current_year
@@ -1511,11 +1790,11 @@ def _technology_aggregate_details(technologies, version_id, quantity_year, type_
             "name": machine_name,
             "group_id": group_id,
             "group_label": group_labels_by_id.get(group_id),
+            "tes_machine_type_name": tes_type_names.get(tes_machine_type_id),
             "station_id": station_id,
             "station": station_name,
             "station_type": station_name_key,
             "zone_id": zone_id,
-            "technology_type_id": technology_type_id,
             "type_name": type_name,
             "fuel_category": fuel_category,
             "power": Decimal(str(power)) if power is not None else None,
@@ -1523,7 +1802,7 @@ def _technology_aggregate_details(technologies, version_id, quantity_year, type_
             "planned_candidate": is_planned_candidate,
             "station_row_candidate": is_station_row_candidate,
         }
-        machines_by_zone_type.setdefault((zone_id, technology_type_id), []).append(machine)
+        machines_by_zone_station_type.setdefault((zone_id, station_name_key), []).append(machine)
         if is_station_row_candidate:
             station_row_candidates_by_station.setdefault(station_id, []).append(machine)
 
@@ -1539,7 +1818,14 @@ def _technology_aggregate_details(technologies, version_id, quantity_year, type_
     }
     details_by_row = {}
     for row in technologies:
-        candidates = machines_by_zone_type.get((row.energy_zone_id, row.technology_type_id), ())
+        candidates = [
+            machine
+            for station_type_name in station_names_by_row.get(row.id, ())
+            for machine in machines_by_zone_station_type.get(
+                (row.energy_zone_id, station_type_name.casefold()),
+                (),
+            )
+        ]
         row_group_id = getattr(row, "equipment_group_type_id", None)
         row_group_label = group_labels_by_id.get(row_group_id)
         row_fuel_category = getattr(row, "fuel_category", None)
@@ -1560,7 +1846,18 @@ def _technology_aggregate_details(technologies, version_id, quantity_year, type_
                 elif machine["group_id"] != row_group_id:
                     continue
             elif machine["type_name"] == "тэс":
-                continue
+                if row_fuel_category == "other":
+                    if row.name != "Прочие" or machine["fuel_category"] != "other":
+                        continue
+                else:
+                    if machine["group_id"] is not None:
+                        continue
+                    expected_label = thermal_equipment_row_label(
+                        _unclassified_thermal_group_label(machine["tes_machine_type_name"]),
+                        row_fuel_category,
+                    )
+                    if row.name != expected_label:
+                        continue
             if row_fuel_category in {"gas", "coal"} and machine["fuel_category"] != row_fuel_category:
                 continue
             if machine["power"] is None or machine["power"] <= 0:
@@ -1591,7 +1888,139 @@ def _technology_value_display_digits(field, numeric_values):
     return TECHNOLOGY_DISPLAY_DIGITS.get(field, 0)
 
 
+def _thermal_minimum_power_from_territory(version_id, technologies, type_names):
+    thermal_rows = [
+        row for row in technologies
+        if _normalized_technology_name(_lcoe_technology_type_name(
+            row, type_names.get(getattr(row, "technology_type_id", None), "")
+        )) == "тэс"
+        and getattr(row, "fuel_category", None) in {"gas", "coal"}
+    ]
+    if version_id is None or not thermal_rows:
+        return {}
+
+    from sqlalchemy import inspect
+
+    from app.rational_structure.models.territory_input_model import TerritoryInput
+    schema = None if db.engine.dialect.name == "sqlite" else TerritoryInput.__table__.schema
+    if not inspect(db.engine).has_table(TerritoryInput.__tablename__, schema=schema):
+        return {}
+
+    from app.rational_structure.services.territory_equipment_services import (
+        equipment_series, load_territory_equipment_sources,
+    )
+    from app.rational_structure.services.territory_input_services import build_territory_input_context
+    from app.rational_structure.services.territory_input_page_services import territory_reference_years
+    from app.refdata.services.year_management_services import get_current_year_info
+    from app.generation.services.lcoe_calculation_parameters import _lcoe_equipment_group_family
+
+    territory_context = build_territory_input_context(version_id, None, sheet="equipment")
+    years = territory_context["years"]
+    if not years:
+        return {}
+    end_year = max(years)
+    year_features = territory_reference_years(version_id)[1]
+    sipr_end = get_current_year_info(version_id).get("sipr_end") or None
+    total_source_year = (
+        sipr_end
+        if sipr_end is not None and end_year > sipr_end and year_features.get(end_year) == "план"
+        else end_year
+    )
+
+    runtime_rows, groups, source_technologies, powers, base_year = load_territory_equipment_sources(version_id)
+    values_by_row_id = {row.id: (None, None) for row in thermal_rows}
+    if not runtime_rows:
+        return values_by_row_id
+    groups_by_id = {group.id: group for group in groups}
+    source_thermal_type_ids = {
+        technology.id for technology in source_technologies
+        if _normalized_technology_name(technology.name) == "тэс"
+    } or {None}
+    source_group_ids = {
+        row.equipment_group_type_id for row in thermal_rows
+        if getattr(row, "equipment_group_type_id", None) is not None
+    }
+    missing_groups = source_group_ids - groups_by_id.keys()
+    if missing_groups:
+        extra_groups = filter_by_explicit_db_version(
+            EquipmentGroupType.query, EquipmentGroupType, version_id,
+        ).filter(EquipmentGroupType.id.in_(missing_groups)).all()
+        groups_by_id.update({group.id: group for group in extra_groups})
+        groups.extend(extra_groups)
+    closed_group_ids = _closed_equipment_group_ids(list(groups_by_id.values()), version_id)
+    zone_ids = {row.energy_zone_id for row in thermal_rows}
+
+    for zone_id in zone_ids:
+        equipment_rows = equipment_series(
+            runtime_rows,
+            groups,
+            source_technologies,
+            powers,
+            [end_year],
+            base_year,
+            zone_id,
+            total_years={end_year: total_source_year},
+        )
+        zone_thermal_rows = [row for row in thermal_rows if row.energy_zone_id == zone_id]
+        for row in zone_thermal_rows:
+            matches = []
+            group_id = getattr(row, "equipment_group_type_id", None)
+            group = groups_by_id.get(group_id)
+            family = _lcoe_equipment_group_family(group.name) if group is not None else None
+            is_closed = group_id in closed_group_ids
+            for item in equipment_rows:
+                technology_id, fuel, item_group_id = item["key"]
+                fuel_category = {"газ": "gas", "уголь": "coal"}.get(
+                    _normalized_technology_name(fuel), fuel,
+                )
+                if technology_id not in source_thermal_type_ids or fuel_category != row.fuel_category:
+                    continue
+                if isinstance(item_group_id, str) and item_group_id.startswith("lcoe:"):
+                    _, item_family, availability = item_group_id.split(":", 2)
+                    if family == item_family and (availability == "closed") == is_closed:
+                        matches.append(item)
+                elif group_id is None:
+                    if item_group_id is None:
+                        matches.append(item)
+                elif item_group_id == group_id:
+                    matches.append(item)
+                elif isinstance(item_group_id, int):
+                    item_group = groups_by_id.get(item_group_id)
+                    if (
+                        item_group is not None and group is not None
+                        and thermal_equipment_group_label(item_group.name)
+                        == thermal_equipment_group_label(group.name)
+                    ):
+                        matches.append(item)
+            if matches:
+                remaining = sum(
+                    (item["series"]["remaining"][0] for item in matches), Decimal("0")
+                )
+                source_identity = tuple(sorted(
+                    (type(item["key"][2]).__name__, str(item["key"][2]))
+                    for item in matches
+                ))
+                if remaining > 0:
+                    minimum_power = remaining
+                elif remaining < 0:
+                    minimum_power = _technology_minimum_power(
+                        SimpleNamespace(name=type_names.get(row.technology_type_id, "ТЭС")),
+                        getattr(row, "name", ""),
+                        row.fuel_category,
+                    )
+                else:
+                    minimum_power = None
+                values_by_row_id[row.id] = (minimum_power, source_identity)
+
+    return values_by_row_id
+
+
 def _collapse_thermal_equipment_rows(rows, equipment_groups_by_id):
+    from app.generation.services.lcoe_calculation_parameters import (
+        _LCOE_EQUIPMENT_GROUP_DISPLAY_LABELS,
+        _lcoe_equipment_group_family,
+    )
+
     result = []
     grouped_rows = {}
     for row in rows:
@@ -1600,9 +2029,12 @@ def _collapse_thermal_equipment_rows(rows, equipment_groups_by_id):
             continue
 
         equipment_group = equipment_groups_by_id.get(row.get("equipment_group_type_id"))
-        family = equipment_group_family(equipment_group.name if equipment_group else None)
+        family = _lcoe_equipment_group_family(
+            equipment_group.name if equipment_group else None
+        )
         fuel_category = row.get("fuel_category")
-        if family is None or fuel_category not in {"gas", "coal"}:
+        availability = _thermal_group_availability_key(equipment_group) if equipment_group else None
+        if family is None or fuel_category not in {"gas", "coal", "other"} or availability is None:
             result.append(row)
             continue
 
@@ -1610,7 +2042,7 @@ def _collapse_thermal_equipment_rows(rows, equipment_groups_by_id):
             row["energy_zone_id"],
             family,
             fuel_category,
-            row.get("is_closed", False),
+            availability,
             row.get("planned_station_id"),
         )
         aggregate = grouped_rows.get(group_key)
@@ -1629,10 +2061,13 @@ def _collapse_thermal_equipment_rows(rows, equipment_groups_by_id):
         row["member_ids"] = [member["id"] for member, _group in members]
         group_names = list(dict.fromkeys(group.name.strip() for _member, group in members if group.name))
         row["group_names"] = group_names
-        display_label = EQUIPMENT_GROUP_DISPLAY_LABELS.get(family)
+        display_label = (
+            _LCOE_EQUIPMENT_GROUP_DISPLAY_LABELS.get(family)
+            or EQUIPMENT_GROUP_DISPLAY_LABELS.get(family)
+        )
         if display_label:
-            fuel_label = {"gas": "газ", "coal": "уголь"}[row["fuel_category"]]
-            row["name"] = f"{display_label} ({fuel_label})"
+            fuel_label = {"gas": "газ", "coal": "уголь"}.get(row["fuel_category"])
+            row["name"] = f"{display_label} ({fuel_label})" if fuel_label else display_label
         row["aggregates"] = list({
             aggregate.get("machine_id"): aggregate
             for member, _group in members
@@ -1666,6 +2101,24 @@ def _collapse_thermal_equipment_rows(rows, equipment_groups_by_id):
                     total, digits=_technology_value_display_digits(field, {})
                 ).replace(" ", "").replace("\u00a0", "").replace("\u202f", "").replace(",", ".")
                 row["audit_numeric_values"][field] = format(total.normalize(), "f")
+        if any(member.get("minimum_power_from_equipment") for member, _group in members):
+            values_by_source = {}
+            for member, _group in members:
+                audit_value = member.get("audit_numeric_values", {}).get("minimum_power")
+                if not member.get("minimum_power_from_equipment") or audit_value in (None, ""):
+                    continue
+                source_identity = member.get("minimum_power_source_identity") or (member["id"],)
+                values_by_source.setdefault(source_identity, Decimal(audit_value))
+            total = sum(values_by_source.values(), Decimal(0))
+            row["minimum_power_from_equipment"] = True
+            if total:
+                row["numeric_values"]["minimum_power"] = format_decimal_for_display(
+                    total, digits=1,
+                ).replace(" ", "").replace("\u00a0", "").replace("\u202f", "").replace(",", ".")
+                row["audit_numeric_values"]["minimum_power"] = format(total.normalize(), "f")
+            else:
+                row["numeric_values"]["minimum_power"] = ""
+                row["audit_numeric_values"]["minimum_power"] = ""
 
     for row in result:
         row.pop("technology_type_name", None)
@@ -1680,6 +2133,7 @@ def _technology_context_rows(calculation, version_id, energy_zones, quantity_yea
         if getattr(row, "equipment_group_type_id", None) is not None
     }
     equipment_group_orders = {}
+    equipment_group_availability_orders = {}
     equipment_groups_by_id = {}
     closed_equipment_group_ids = set()
     if equipment_group_ids:
@@ -1689,6 +2143,10 @@ def _technology_context_rows(calculation, version_id, energy_zones, quantity_yea
         equipment_groups_by_id = {group.id: group for group in equipment_groups}
         equipment_group_orders = {
             group.id: group.display_order for group in equipment_groups
+        }
+        equipment_group_availability_orders = {
+            group.id: _technology_availability_sort_key(group)
+            for group in equipment_groups
         }
         closed_equipment_group_ids = _closed_equipment_group_ids(
             equipment_groups, version_id
@@ -1701,6 +2159,7 @@ def _technology_context_rows(calculation, version_id, energy_zones, quantity_yea
         ),
         key=lambda row: (
             *_energy_zone_sort_key(energy_zones_by_id[row.energy_zone_id].number),
+            " – группа оборудования не определена" in (row.name or ""),
             getattr(row, "technology_number", None) is None,
             getattr(row, "technology_number", None) or 0,
             getattr(row, "planned_station_id", None) is not None,
@@ -1719,6 +2178,7 @@ def _technology_context_rows(calculation, version_id, energy_zones, quantity_yea
         ordered_group_rows = sorted(
             (technologies[index] for index in equipment_group_positions),
             key=lambda row: (
+                equipment_group_availability_orders.get(row.equipment_group_type_id, 2),
                 equipment_group_orders[row.equipment_group_type_id] is None,
                 equipment_group_orders[row.equipment_group_type_id] or 0,
                 getattr(row, "fuel_category", None) != "gas",
@@ -1732,6 +2192,9 @@ def _technology_context_rows(calculation, version_id, energy_zones, quantity_yea
     rows = []
     fallback_suffix = " (без группы оборудования)"
     type_names = _technology_type_names(version_id, technologies)
+    territory_minimum_power_by_row = _thermal_minimum_power_from_territory(
+        version_id, technologies, type_names,
+    )
     lcoe_parameters = _lcoe_parameters_for_fuel_cost() if technologies else {}
     aes_rows = [
         row for row in technologies
@@ -1779,8 +2242,9 @@ def _technology_context_rows(calculation, version_id, energy_zones, quantity_yea
         version_id, technologies, type_names,
     )
     needs_renewable_station_types = any(
-        _normalized_technology_name(type_names.get(getattr(row, "technology_type_id", None)))
-        in {"вэс", "сэс", "виэ"}
+        _normalized_technology_name(_technology_type_name_for_row(
+            row, type_names, equipment_groups_by_id,
+        )) in {"вэс", "сэс", "виэ"}
         or _normalized_technology_name(row.name).startswith(("вэс", "сэс", "виэ"))
         for row in technologies
     )
@@ -1795,17 +2259,31 @@ def _technology_context_rows(calculation, version_id, energy_zones, quantity_yea
         "fixed_cost_manual",
         "fuel_cost_winter_manual",
         "fuel_cost_summer_manual",
+        "co2_per_fuel_manual",
+        "co2_per_energy_manual",
         *(f"{field}_manual" for field in CAPACITY_FACTOR_FIELDS),
     }
     for row in technologies:
         if _is_excluded_technology(row.name):
             continue
+        technology_type_name = _lcoe_technology_type_name(
+            row, _technology_type_name_for_row(row, type_names, equipment_groups_by_id)
+        )
+        if (
+            not technology_type_name
+            and row.name == "Прочие"
+            and getattr(row, "fuel_category", None) == "other"
+        ):
+            technology_type_name = "ТЭС"
+        if (
+            _normalized_technology_name(row.name) == "прочие"
+            and getattr(row, "fuel_category", None) == "other"
+            and _normalized_technology_name(technology_type_name) == "тэс"
+        ):
+            continue
         aggregates = aggregate_details_by_row.get(row.id, [])
         if aggregate_details_available and not aggregates:
             continue
-        technology_type_name = _lcoe_technology_type_name(
-            row, type_names.get(getattr(row, "technology_type_id", None), "")
-        )
         hydro_row = (
             _normalized_technology_name(technology_type_name) == "гэс"
             or _normalized_technology_name(row.name).startswith("гэс")
@@ -1823,6 +2301,14 @@ def _technology_context_rows(calculation, version_id, energy_zones, quantity_yea
         if is_fallback and has_fallback_suffix:
             name = name[:-len(fallback_suffix)]
         numeric_values = dict(row.numeric_values or {})
+        minimum_power_from_equipment = row.id in territory_minimum_power_by_row
+        minimum_power_source_identity = None
+        if minimum_power_from_equipment:
+            minimum_power, minimum_power_source_identity = territory_minimum_power_by_row[row.id]
+            numeric_values["minimum_power"] = minimum_power
+        stored_minimum_power = numeric_values.get("minimum_power")
+        if stored_minimum_power is not None and Decimal(str(stored_minimum_power)) < 0:
+            numeric_values["minimum_power"] = Decimal("0")
         row_machine_details = aggregate_details_by_row.get(row.id, ())
         row_is_closed = _technology_row_is_closed(
             row, technology_type_name, closed_equipment_group_ids, row_machine_details,
@@ -1860,7 +2346,7 @@ def _technology_context_rows(calculation, version_id, energy_zones, quantity_yea
         else:
             numeric_values["modernization_cost"] = modernization_cost
         capacity_factor = _technology_capacity_factor(
-            row, type_names.get(getattr(row, "technology_type_id", None), ""),
+            row, _technology_type_name_for_row(row, type_names, equipment_groups_by_id),
             renewable_station_types_by_zone,
         )
         if capacity_factor is not None:
@@ -1892,6 +2378,21 @@ def _technology_context_rows(calculation, version_id, energy_zones, quantity_yea
                 numeric_values[field] = prospective_values[field]
         if "fixed_cost" in hydro_values and not numeric_values.get("fixed_cost_manual"):
             numeric_values["fixed_cost"] = hydro_values["fixed_cost"]
+        planned_technology_type = _normalized_technology_name(technology_type_name)
+        if (
+            getattr(row, "planned_station_id", None) is not None
+            and (
+                planned_technology_type in {"аэс", "гэс"}
+                or _is_gaes_technology(planned_technology_type)
+            )
+            and not numeric_values.get("fixed_cost_manual")
+        ):
+            fixed_cost_from_tep = prospective_values.get("fixed_cost")
+            if fixed_cost_from_tep is None:
+                fixed_cost_from_tep = hydro_values.get("fixed_cost")
+            numeric_values["fixed_cost"] = (
+                Decimal("0") if fixed_cost_from_tep is None else fixed_cost_from_tep
+            )
         is_planned_aes = (
             getattr(row, "planned_station_id", None) is not None
             and _normalized_technology_name(technology_type_name) == "аэс"
@@ -1919,21 +2420,19 @@ def _technology_context_rows(calculation, version_id, energy_zones, quantity_yea
                 numeric_values.pop(field, None)
             else:
                 numeric_values[field] = value
-        energy_zone_number = energy_zones_by_id[row.energy_zone_id].number
-        co2_per_energy = _lcoe_co2_per_energy_value(
+        co2_per_fuel, co2_per_energy = _lcoe_thermal_co2_values(
             row,
             technology_type_name,
-            energy_zone_number,
             lcoe_parameters,
-            aes_group_names=aes_group_names,
             average_unit_power=average_unit_power_by_row.get(row.id),
-            aggregate_details=aggregates,
-            renewable_station_types=renewable_station_types_by_zone.get(row.energy_zone_id, set()),
         )
-        if co2_per_energy is None:
-            numeric_values.pop("co2_per_energy", None)
-        else:
-            numeric_values["co2_per_energy"] = co2_per_energy
+        if not numeric_values.get("co2_per_fuel_manual"):
+            numeric_values["co2_per_fuel"] = co2_per_fuel
+        if not numeric_values.get("co2_per_energy_manual"):
+            if co2_per_energy is None:
+                numeric_values.pop("co2_per_energy", None)
+            else:
+                numeric_values["co2_per_energy"] = co2_per_energy
         if (
             getattr(row, "planned_station_id", None) is not None
             and _normalized_technology_name(technology_type_name) == "аэс"
@@ -1946,6 +2445,8 @@ def _technology_context_rows(calculation, version_id, energy_zones, quantity_yea
                     numeric_values[field] = card_value
         context_row = {
             "id": row.id,
+            "minimum_power_from_equipment": minimum_power_from_equipment,
+            "minimum_power_source_identity": minimum_power_source_identity,
             "energy_zone_id": row.energy_zone_id,
             "zone_number": energy_zones_by_id[row.energy_zone_id].number,
             "zone_name": energy_zones_by_id[row.energy_zone_id].name,
@@ -1968,7 +2469,10 @@ def _technology_context_rows(calculation, version_id, energy_zones, quantity_yea
                             "fixed_cost",
                         }
                         or value == 1 and field in CAPACITY_FACTOR_FIELDS
-                    ) else _technology_value_display_digits(field, numeric_values)
+                    ) else (
+                        1 if field == "minimum_power" and minimum_power_from_equipment
+                        else _technology_value_display_digits(field, numeric_values)
+                    )
                 ).replace(" ", "").replace("\u00a0", "").replace("\u202f", "").replace(",", "."))
                 if value is not None else ""
                 for field, value in numeric_values.items()
@@ -2009,6 +2513,12 @@ def ensure_calculation(version_id):
     _store_values(calculation, defaults, None)
     _store_functionals(calculation, FUNCTIONAL_ROWS, None)
     _store_zones(calculation, _default_zone_rows(version_id), None)
+    db.session.flush()
+    queue_rational_change(
+        "Система", "Создан начальный расчет рациональной структуры",
+        before={}, after={"Параметры оптимизации": defaults, **_calculation_table_state(calculation)},
+        version_id=version_id, entity_id=calculation.id, context=f"Расчет №{calculation.number}",
+    )
     db.session.commit()
     return calculation
 
@@ -2524,7 +3034,6 @@ _LCOE_SOURCE_ROWS = {
     "capital_cost": 1023,
     "emergency_outage": 1037,
     "planned_outage": 1038,
-    "emissions": 1040,
 }
 
 
@@ -2579,7 +3088,7 @@ def _lcoe_capital_cost_column(
     return value if value.is_finite() else None
 
 
-def _lcoe_renewable_column_cost(row, label, zone_number, parameters):
+def _lcoe_renewable_cost_row(row, label, parameters):
     matching_group_ids = {
         equipment_column.get("group_id")
         for column in parameters.get("columns", ())
@@ -2591,18 +3100,22 @@ def _lcoe_renewable_column_cost(row, label, zone_number, parameters):
         ) == _normalized_technology_name(label)
         and equipment_column.get("availability", column.get("availability")) == "open"
     }
-    cost_row = row
-    if len(matching_group_ids) == 1:
-        cost_row = SimpleNamespace(
-            name=label,
-            equipment_group_type_id=next(iter(matching_group_ids)),
-            energy_zone_id=getattr(row, "energy_zone_id", None),
-            numeric_values=getattr(row, "numeric_values", {}),
-        )
+    if len(matching_group_ids) != 1:
+        return row
+    return SimpleNamespace(
+        name=label,
+        equipment_group_type_id=next(iter(matching_group_ids)),
+        energy_zone_id=getattr(row, "energy_zone_id", None),
+        numeric_values=getattr(row, "numeric_values", {}),
+    )
+
+
+def _lcoe_renewable_column_cost(row, label, zone_number, parameters):
+    cost_row = _lcoe_renewable_cost_row(row, label, parameters)
     return _lcoe_capital_cost_column(cost_row, label, zone_number, parameters)
 
 
-def _lcoe_renewable_capital_cost(row, zone_number, parameters, aggregate_details):
+def _renewable_installed_capacities(aggregate_details):
     capacities = {"вэс": Decimal("0"), "сэс": Decimal("0")}
     for detail in aggregate_details:
         station_type = _normalized_technology_name(detail.get("station_type"))
@@ -2614,7 +3127,10 @@ def _lcoe_renewable_capital_cost(row, zone_number, parameters, aggregate_details
             continue
         if power.is_finite() and power > 0:
             capacities[station_type] += power
+    return capacities
 
+
+def _weighted_renewable_cost(capacities, cost_for_label):
     total_capacity = sum(capacities.values(), Decimal("0"))
     if total_capacity <= 0:
         return None
@@ -2624,11 +3140,30 @@ def _lcoe_renewable_capital_cost(row, zone_number, parameters, aggregate_details
         capacity = capacities[station_type]
         if capacity == 0:
             continue
-        cost = _lcoe_renewable_column_cost(row, label, zone_number, parameters)
+        cost = cost_for_label(label)
         if cost is None:
             return None
         weighted_cost += capacity * cost
     return weighted_cost / total_capacity
+
+
+def _lcoe_renewable_capital_cost(row, zone_number, parameters, aggregate_details):
+    return _weighted_renewable_cost(
+        _renewable_installed_capacities(aggregate_details),
+        lambda label: _lcoe_renewable_column_cost(row, label, zone_number, parameters),
+    )
+
+
+def _lcoe_renewable_fixed_cost_column(row, label, parameters):
+    cost_row = _lcoe_renewable_cost_row(row, label, parameters)
+    return _lcoe_fixed_cost(cost_row, label, parameters)
+
+
+def _lcoe_renewable_fixed_cost(row, parameters, aggregate_details):
+    return _weighted_renewable_cost(
+        _renewable_installed_capacities(aggregate_details),
+        lambda label: _lcoe_renewable_fixed_cost_column(row, label, parameters),
+    )
 
 
 def _lcoe_technology_source_value(source_row, fallback_column, technology, parameters):
@@ -2953,86 +3488,54 @@ def _lcoe_parameter_value_for_column(row, source_row, column, parameters):
     return _lcoe_source_value(parameters, source_row, column["key"])
 
 
-def _lcoe_co2_per_energy_value(
-    row, technology_type_name, zone_number, parameters, *, aes_group_names=(),
-    average_unit_power=None, aggregate_details=(), renewable_station_types=(),
-):
-    if not parameters:
-        return None
-    source_row = _lcoe_row_by_source_row(
-        parameters, _LCOE_SOURCE_ROWS["emissions"]
-    )
-    if source_row is None:
-        return None
+def _lcoe_thermal_co2_values(row, technology_type_name, parameters, *, average_unit_power=None):
+    if _normalized_technology_name(technology_type_name) != "тэс":
+        return Decimal("0"), Decimal("0")
 
-    technology_type = _normalized_technology_name(technology_type_name)
-    if technology_type == "аэс":
-        column = _lcoe_aes_column(row, parameters, aes_group_names)
-        return _lcoe_parameter_value_for_column(row, source_row, column, parameters)
-    if technology_type == "тэс":
-        column = _lcoe_thermal_column(row, parameters, average_unit_power)
-        return _lcoe_parameter_value_for_column(row, source_row, column, parameters)
-    if technology_type == "гэс":
-        column = _lcoe_emission_column(parameters, f"ГЭС {str(zone_number).strip()}")
-        return _lcoe_parameter_value_for_column(row, source_row, column, parameters)
-
-    if technology_type in {"вэс", "сэс"}:
-        column = _lcoe_emission_column(parameters, technology_type.upper())
-        return _lcoe_parameter_value_for_column(row, source_row, column, parameters)
-
-    if technology_type == "виэ":
+    fuel = getattr(row, "fuel_category", None)
+    if fuel not in {"gas", "coal"}:
         row_name = _normalized_technology_name(getattr(row, "name", None))
-        row_station_type = next(
-            (station_type for station_type in ("вэс", "сэс") if row_name.startswith(station_type)),
-            None,
-        )
-        if row_station_type is not None:
-            column = _lcoe_emission_column(parameters, row_station_type.upper())
-            return _lcoe_parameter_value_for_column(row, source_row, column, parameters)
+        fuel = "coal" if "уголь" in row_name else "gas" if "газ" in row_name else None
+    co2_per_fuel = {"gas": Decimal("1590"), "coal": Decimal("2760")}.get(fuel)
+    if co2_per_fuel is None:
+        return Decimal("0"), Decimal("0")
 
-        weighted_total = Decimal("0")
-        total_power = Decimal("0")
-        for detail in aggregate_details:
-            station_type = _normalized_technology_name(detail.get("station_type"))
-            if station_type not in {"вэс", "сэс"} or detail.get("power") in (None, ""):
-                continue
-            try:
-                power = Decimal(str(detail["power"]))
-            except (InvalidOperation, TypeError, ValueError):
-                continue
-            if not power.is_finite() or power <= 0:
-                continue
-            detail_row = SimpleNamespace(
-                equipment_group_type_id=detail.get("equipment_group_type_id"),
-                energy_zone_id=getattr(row, "energy_zone_id", None),
-            )
-            column = _lcoe_group_source_column(detail_row, parameters)
-            if column is None:
-                column = _lcoe_emission_column(parameters, station_type.upper())
-            emission = _lcoe_parameter_value_for_column(
-                detail_row, source_row, column, parameters,
-            )
-            if emission is None:
-                return None
-            weighted_total += power * emission
-            total_power += power
-        if total_power > 0:
-            return weighted_total / total_power
-
-        station_types = {
-            _normalized_technology_name(station_type)
-            for station_type in renewable_station_types
-        } & {"вэс", "сэс"}
-        if len(station_types) == 1:
-            station_type = next(iter(station_types))
-            column = _lcoe_emission_column(parameters, station_type.upper())
-            return _lcoe_parameter_value_for_column(row, source_row, column, parameters)
-        return None
-
-    column = _lcoe_group_source_column(row, parameters)
+    if not parameters:
+        return co2_per_fuel, None
+    column = _lcoe_thermal_column(row, parameters, average_unit_power)
     if column is None:
-        column = _lcoe_emission_column(parameters, technology_type_name)
-    return _lcoe_parameter_value_for_column(row, source_row, column, parameters)
+        return co2_per_fuel, None
+
+    condensing_row = _lcoe_row_by_source_row(
+        parameters, _LCOE_SOURCE_ROWS["thermal_condensing_fuel"]
+    )
+    if condensing_row is None:
+        return co2_per_fuel, None
+    condensing_consumption = _lcoe_parameter_value_for_column(
+        row, condensing_row, column, parameters,
+    )
+    if condensing_consumption is None:
+        return co2_per_fuel, None
+
+    column_label = _normalized_technology_name(column.get("label"))
+    is_cogeneration = column_label.startswith("тэц") or re.match(r"^(пгу|гту)-т", column_label)
+    total_consumption = condensing_consumption
+    if is_cogeneration:
+        cogeneration_row = _lcoe_row_by_source_row(
+            parameters, _LCOE_SOURCE_ROWS["thermal_cogeneration_fuel"]
+        )
+        if cogeneration_row is None:
+            return co2_per_fuel, None
+        cogeneration_consumption = _lcoe_parameter_value_for_column(
+            row, cogeneration_row, column, parameters,
+        )
+        if cogeneration_consumption is None:
+            return co2_per_fuel, None
+        total_consumption += cogeneration_consumption
+
+    co2_per_energy = total_consumption * co2_per_fuel / Decimal("1000")
+    return co2_per_fuel, co2_per_energy.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+
 
 
 def _technology_outage_probabilities(
@@ -3247,13 +3750,20 @@ def _automatic_fuel_cost_values(
         technology_type_name = _lcoe_technology_type_name(
             row, technology_type_names.get(getattr(row, "technology_type_id", None), "")
         )
-        fixed_cost = _lcoe_fixed_cost(
-            row,
-            technology_type_name,
-            parameters,
-            aes_group_names_by_zone.get(getattr(row, "energy_zone_id", None), ()),
-            (average_unit_power_by_row or {}).get(getattr(row, "id", None)),
-        )
+        if _normalized_technology_name(technology_type_name) == "виэ":
+            fixed_cost = _lcoe_renewable_fixed_cost(
+                row,
+                parameters,
+                (aggregate_details_by_row or {}).get(getattr(row, "id", None), ()),
+            )
+        else:
+            fixed_cost = _lcoe_fixed_cost(
+                row,
+                technology_type_name,
+                parameters,
+                aes_group_names_by_zone.get(getattr(row, "energy_zone_id", None), ()),
+                (average_unit_power_by_row or {}).get(getattr(row, "id", None)),
+            )
         if fixed_cost is not None:
             values_by_row.setdefault(id(row), {})["fixed_cost"] = fixed_cost
     return values_by_row
@@ -3310,6 +3820,8 @@ def _apply_lcoe_territorial_coefficient(value, technology_type_name, fuel_catego
 
 
 def _technology_type_names(version_id, technologies):
+    from app.refdata.models.refdata_for_stations.station.station_type_model import StationType
+
     type_ids = {
         row.technology_type_id
         for row in technologies
@@ -3317,10 +3829,92 @@ def _technology_type_names(version_id, technologies):
     }
     if not type_ids:
         return {}
+
     types = filter_by_explicit_db_version(
         TechnologyType.query, TechnologyType, version_id
     ).filter(TechnologyType.id.in_(type_ids)).all()
-    return {technology_type.id: technology_type.name for technology_type in types}
+    names = {technology_type.id: technology_type.name for technology_type in types}
+    if not names:
+        return names
+
+    equipment_group_ids = {
+        row.equipment_group_type_id
+        for row in technologies
+        if getattr(row, "equipment_group_type_id", None) is not None
+    }
+    if not equipment_group_ids:
+        return names
+
+    groups = filter_by_explicit_db_version(
+        EquipmentGroupType.query, EquipmentGroupType, version_id
+    ).filter(EquipmentGroupType.id.in_(equipment_group_ids)).all()
+    group_station_type_ids = {
+        group.id_station_type for group in groups if group.id_station_type is not None
+    }
+    station_types = filter_by_explicit_db_version(
+        StationType.query, StationType, version_id
+    ).filter(StationType.id.in_(group_station_type_ids)).all() if group_station_type_ids else []
+    station_names_by_id = {station_type.id: station_type.name for station_type in station_types}
+    groups_by_id = {group.id: group for group in groups}
+    type_objects_by_id = {technology_type.id: technology_type for technology_type in types}
+    current_types = filter_by_explicit_db_version(
+        TechnologyType.query, TechnologyType, version_id
+    ).all()
+
+    # Старый расчет может хранить ID типа технологии из прежней версии справочника.
+    station_names_by_type_id = {}
+    for row in technologies:
+        technology_type_id = getattr(row, "technology_type_id", None)
+        group = groups_by_id.get(getattr(row, "equipment_group_type_id", None))
+        station_type_name = station_names_by_id.get(group.id_station_type) if group else None
+        if technology_type_id in names and station_type_name:
+            station_names_by_type_id.setdefault(technology_type_id, set()).add(station_type_name)
+
+    for technology_type_id, station_type_names in station_names_by_type_id.items():
+        current_type = type_objects_by_id[technology_type_id]
+        current_station_names = {
+            name.casefold() for name in _technology_station_type_names(current_type)
+        }
+        expected_station_names = {name.casefold() for name in station_type_names}
+        if expected_station_names.issubset(current_station_names):
+            continue
+
+        matching_types = [
+            candidate for candidate in current_types
+            if expected_station_names.issubset({
+                name.casefold() for name in _technology_station_type_names(candidate)
+            })
+        ]
+        if len(matching_types) == 1:
+            names[technology_type_id] = matching_types[0].name
+        elif len(station_type_names) == 1:
+            names[technology_type_id] = next(iter(station_type_names))
+
+    return names
+
+
+def _technology_type_name_for_row(row, type_names, equipment_groups_by_id):
+    technology_type_id = getattr(row, "technology_type_id", None)
+    technology_type_name = type_names.get(technology_type_id, "")
+    equipment_group = equipment_groups_by_id.get(
+        getattr(row, "equipment_group_type_id", None)
+    )
+    station_type_name = (
+        equipment_group.station_type.name
+        if equipment_group and equipment_group.station_type
+        else None
+    )
+    if not station_type_name:
+        return technology_type_name
+
+    known_station_names = {
+        name.casefold() for name in _technology_station_type_names(
+            SimpleNamespace(name=technology_type_name)
+        )
+    }
+    if station_type_name.casefold() not in known_station_names:
+        return station_type_name
+    return technology_type_name
 
 
 def _technology_modernization_cost_for_row(version_id, row):
@@ -3651,6 +4245,15 @@ def _refresh_automatic_capital_costs(calculation, version_id):
     from app.generation.services.lcoe_territorial_coefficients import get_lcoe_territorial_coefficient_rows
     from config import SCHEMA_GENERATION
 
+    table_schema = None if db.engine.dialect.name == "sqlite" else SCHEMA_GENERATION
+    inspector = inspect(db.engine)
+    has_lcoe_parameters = inspector.has_table(
+        "gs_gen_lcoe_calculation_parameters", schema=table_schema
+    )
+    has_lcoe_coefficients = inspector.has_table(
+        "gs_gen_lcoe_territorial_coefficients", schema=table_schema
+    )
+
     technologies = calculation.technologies
     if not any(
         row.technology_type_id is not None or _lcoe_technology_type_name(row, "")
@@ -3784,11 +4387,7 @@ def _refresh_automatic_capital_costs(calculation, version_id):
             row.numeric_values = numeric_values
             changed = True
 
-    table_schema = None if db.engine.dialect.name == "sqlite" else SCHEMA_GENERATION
-    inspector = inspect(db.engine)
-    if not inspector.has_table("gs_gen_lcoe_calculation_parameters", schema=table_schema):
-        return changed
-    if not inspector.has_table("gs_gen_lcoe_territorial_coefficients", schema=table_schema):
+    if not (has_lcoe_parameters and has_lcoe_coefficients):
         return changed
 
     lcoe_parameters = get_lcoe_calculation_parameters()
@@ -3973,7 +4572,12 @@ def _refresh_automatic_technology_values(calculation, version_id):
             row.technology_number = technology_number
             changed = True
         source_numeric_values = source_values["numeric_values"]
-        for field in ("minimum_power", "standard_deviation", "transmission_cost"):
+        if "minimum_power" in source_numeric_values:
+            value = source_numeric_values["minimum_power"]
+            if numeric_values.get("minimum_power") != value:
+                numeric_values["minimum_power"] = value
+                row_changed = True
+        for field in ("standard_deviation", "transmission_cost"):
             if field not in numeric_values and field in source_numeric_values:
                 numeric_values[field] = source_numeric_values[field]
                 row_changed = True
@@ -4014,7 +4618,8 @@ def populate_calculation_technology_field(version_id, calculation_id, field, use
     for row in calculation.technologies:
         key = _automatic_technology_selection(row)
         value = source_values.get(key)
-        numeric_values = dict(row.numeric_values or {})
+        old_values = row.numeric_values or {}
+        numeric_values = dict(old_values)
         if value is None:
             numeric_values.pop(field, None)
             values[str(row.id)] = ""
@@ -4023,6 +4628,14 @@ def populate_calculation_technology_field(version_id, calculation_id, field, use
             values[str(row.id)] = _decimal_text(Decimal(str(value)))
         row.numeric_values = numeric_values
         row.modified_by = username
+        label = dict(TECHNOLOGY_COLUMNS)[field]
+        queue_rational_change(
+            username, "Автоматически заполнено значение технологии",
+            before={label: old_values[field]} if field in old_values else {},
+            after={label: numeric_values[field]} if field in numeric_values else {},
+            version_id=version_id, entity_id=row.id,
+            context=f"Расчет №{calculation.number}; технология {row.id}",
+        )
 
     db.session.commit()
     return values
@@ -4050,11 +4663,13 @@ def _thermal_equipment_family_members(calculation, row, version_id):
     ):
         return [row]
 
-    family = equipment_group_family(source_group.name)
-    if family is None or row.fuel_category not in {"gas", "coal"}:
+    from app.generation.services.lcoe_calculation_parameters import _lcoe_equipment_group_family
+
+    family = _lcoe_equipment_group_family(source_group.name)
+    availability = _thermal_group_availability_key(source_group)
+    if family is None or availability is None or row.fuel_category not in {"gas", "coal", "other"}:
         return [row]
 
-    closed_group_ids = _closed_equipment_group_ids(equipment_groups, version_id)
     return [
         item for item in calculation.technologies
         if item.energy_zone_id == row.energy_zone_id
@@ -4065,9 +4680,10 @@ def _thermal_equipment_family_members(calculation, row, version_id):
             groups_by_id[item.equipment_group_type_id].station_type.name
             if groups_by_id[item.equipment_group_type_id].station_type else ""
         ) == "тэс"
-        and equipment_group_family(groups_by_id[item.equipment_group_type_id].name) == family
-        and (item.equipment_group_type_id in closed_group_ids)
-        == (row.equipment_group_type_id in closed_group_ids)
+        and _lcoe_equipment_group_family(groups_by_id[item.equipment_group_type_id].name) == family
+        and _thermal_group_availability_key(
+            groups_by_id[item.equipment_group_type_id]
+        ) == availability
     ] or [row]
 
 
@@ -4132,6 +4748,38 @@ def save_calculation_table_cell(version_id, calculation_id, table, row_id, field
         if field in {"technology_number", "unit_power", "minimum_power", "quantity_min", "quantity_mod"}:
             raise ValueError("Это поле технологии заполняется автоматически и недоступно для редактирования.")
         if field in {key for key, _ in TECHNOLOGY_COLUMNS}:
+            co2_fields = {"co2_per_fuel", "co2_per_energy"}
+            target_rows = (
+                [row] if field in co2_fields
+                else _thermal_equipment_family_members(calculation, row, version_id)
+            )
+            if field == "modernization_cost":
+                equipment_group_ids = {
+                    target.equipment_group_type_id
+                    for target in target_rows
+                    if target.equipment_group_type_id is not None
+                }
+                equipment_groups = (
+                    filter_by_explicit_db_version(
+                        EquipmentGroupType.query, EquipmentGroupType, version_id,
+                    ).filter(EquipmentGroupType.id.in_(equipment_group_ids)).all()
+                    if equipment_group_ids else []
+                )
+                closed_group_ids = _closed_equipment_group_ids(equipment_groups, version_id)
+                type_names = _technology_type_names(version_id, target_rows)
+                for target in target_rows:
+                    if (target.numeric_values or {}).get("modernization_cost_manual"):
+                        continue
+                    technology_type_name = _lcoe_technology_type_name(
+                        target,
+                        type_names.get(target.technology_type_id, ""),
+                    )
+                    if _technology_row_has_zero_capital_and_modernization_cost(
+                        target, technology_type_name, closed_group_ids,
+                    ):
+                        raise ValueError(
+                            "Затраты на модернизацию для этой технологии заполняются автоматически."
+                        )
             if raw_value in (None, ""):
                 field_value = None
                 saved_value = ""
@@ -4139,25 +4787,43 @@ def save_calculation_table_cell(version_id, calculation_id, table, row_id, field
                 value = _parse_table_decimal(
                     raw_value,
                     dict(TECHNOLOGY_COLUMNS)[field],
-                    nonnegative=field in {"capital_cost", "modernization_cost"},
+                    nonnegative=field in {"capital_cost", "modernization_cost", "co2_per_fuel", "co2_per_energy"},
                 )
+                if field in co2_fields and value != value.to_integral_value():
+                    raise ValueError("Значение эмиссии CO2 должно быть целым числом.")
                 field_value = float(value)
                 saved_value = _decimal_text(Decimal(str(field_value)))
 
-            target_rows = _thermal_equipment_family_members(calculation, row, version_id)
             for target_row in target_rows:
-                numeric_values = dict(target_row.numeric_values or {})
+                old_values = target_row.numeric_values or {}
+                numeric_values = dict(old_values)
                 numeric_values[field] = field_value
                 if field == "capital_cost":
                     numeric_values["capital_cost_manual"] = True
                     numeric_values.pop("capital_cost_from_tep", None)
                     numeric_values.pop("capital_cost_from_prospective_place", None)
+                    if not numeric_values.get("modernization_cost_manual"):
+                        numeric_values.pop("modernization_cost", None)
                 elif field == "modernization_cost":
                     numeric_values["modernization_cost_manual"] = True
-                elif field in {"fixed_cost", "fuel_cost_winter", "fuel_cost_summer", *CAPACITY_FACTOR_FIELDS}:
+                elif field in {
+                    "fixed_cost", "fuel_cost_winter", "fuel_cost_summer", *CAPACITY_FACTOR_FIELDS,
+                    *co2_fields,
+                }:
                     numeric_values[f"{field}_manual"] = True
                 target_row.numeric_values = numeric_values
                 target_row.modified_by = username
+                # Основное изменение выбранной ячейки описывает маршрут; здесь фиксируем побочные изменения.
+                labels = dict(TECHNOLOGY_COLUMNS)
+                queue_rational_change(
+                    username, "Изменены связанные параметры технологии",
+                    before={labels.get(key, key): value for key, value in old_values.items()
+                            if target_row is not row or key != field},
+                    after={labels.get(key, key): value for key, value in numeric_values.items()
+                           if target_row is not row or key != field},
+                    version_id=version_id, entity_id=target_row.id,
+                    context=f"Расчет №{calculation.number}; технология {target_row.id}; исходная строка {row_id}",
+                )
         else:
             raise ValueError("Это поле технологии нельзя редактировать.")
     else:

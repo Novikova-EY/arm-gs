@@ -99,6 +99,58 @@ def test_input_width_grows_while_typing_without_blur(numeric_browser):
     assert result["focused"]
 
 
+def test_plan_max_power_sum_is_editable_and_uses_selected_mw_rounding(numeric_browser):
+    script = (
+        ROOT / "app/static/js/power_demand/demand_summary_coeff_max_power.js"
+    ).read_text(encoding="utf-8")
+    html = '''<select id="rounding_digits"><option value="1" selected>1</option><option value="2">2</option></select>
+    <table id="powerDemandSummaryTable" data-summary-route-variant="coeff" data-pd-rounding-digits="1">
+    <thead><tr><th data-summary-year="2026"></th></tr></thead><tbody>
+    <tr data-parameter-key="combined_on_es" data-demand-model-name="RegionalDistrictDemandParameter" data-id-regional-energy-system="7"><td data-summary-year="2026"><input class="fuel-param-input" value="100,1" data-initial="100,1" data-db-full="100.125"></td></tr>
+    <tr data-parameter-key="combined_on_es" data-demand-model-name="RegionalDistrictDemandParameter" data-id-regional-energy-system="7"><td data-summary-year="2026"><input class="fuel-param-input" value="200,1" data-initial="200,1" data-db-full="200.125"></td></tr>
+    <tr data-parameter-key="max_power" data-demand-model-name="RegionalEnergySystemDemandParameter" data-id-regional-energy-system="7" data-pd-coeff-max-power-formula-kind="res_subject_combined_on_es"><td data-summary-year="2026" data-pd-plan-derived-max-power="1"><input class="pd-coeff-display-mw fuel-param-input" data-pd-derived-max-power="1" value="0"></td></tr>
+    </tbody></table>'''
+    encoded_html = base64.b64encode(html.encode("utf-8")).decode("ascii")
+    numeric_browser.get("data:text/html;base64," + encoded_html)
+    numeric_browser.execute_script(script)
+    numeric_browser.execute_async_script("const done = arguments[0]; requestAnimationFrame(() => requestAnimationFrame(done));")
+    field = numeric_browser.find_element("css selector", "[data-pd-derived-max-power]")
+    assert field.get_attribute("value") == "300,3"
+
+    numeric_browser.execute_script('''
+        const select = document.getElementById('rounding_digits');
+        select.value = '2';
+        select.dispatchEvent(new Event('change', {bubbles: true}));
+    ''')
+    numeric_browser.execute_async_script("const done = arguments[0]; requestAnimationFrame(() => requestAnimationFrame(done));")
+    assert field.get_attribute("value") == "300,25"
+
+    numeric_browser.execute_script('''
+        const source = document.querySelector('tr[data-parameter-key="combined_on_es"] input');
+        source.value = '150,1';
+        source.dispatchEvent(new Event('input', {bubbles: true}));
+    ''')
+    numeric_browser.execute_async_script("const done = arguments[0]; requestAnimationFrame(() => requestAnimationFrame(done));")
+    assert field.get_attribute("value") == "350,23"
+
+    numeric_browser.execute_script('''
+        const field = document.querySelector('[data-pd-derived-max-power]');
+        field.value = '321,5';
+        field.dispatchEvent(new Event('input', {bubbles: true}));
+    ''')
+    assert field.get_attribute("value") == "321,5"
+    numeric_browser.execute_async_script("const done = arguments[0]; requestAnimationFrame(() => requestAnimationFrame(done));")
+    assert field.get_attribute("data-pd-user-override") == "1"
+
+    numeric_browser.execute_script('''
+        const source = document.querySelector('tr[data-parameter-key="combined_on_es"] input');
+        source.value = '160,1';
+        source.dispatchEvent(new Event('input', {bubbles: true}));
+    ''')
+    numeric_browser.execute_async_script("const done = arguments[0]; requestAnimationFrame(() => requestAnimationFrame(done));")
+    assert field.get_attribute("value") == "321,5"
+
+
 def test_non_coefficient_summary_keeps_existing_sizing(numeric_browser):
     open_summary(numeric_browser, "oes", coeff=False)
     result = numeric_browser.execute_script('''

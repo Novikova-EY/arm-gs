@@ -15,6 +15,7 @@ def test_list_exchange_datasets_known_names():
         "gentypes_info",
         "generation_stations",
         "generation_machines",
+        "generation_machines_changes",
         "daymonth_info",
         "hour_info",
         "line_capital_investments",
@@ -27,7 +28,10 @@ def test_list_exchange_datasets_known_names():
         "substations_transformer_info",
         "load_forecast",
         "rational_struct_base",
+        "rational_struct_functionals",
         "rational_struct_import_to_java",
+        "rational_struct_k0",
+        "rational_struct_zones",
         "import_gs_to_ee_zam_cena",
     ]
     assert "generation_objects" not in names
@@ -81,6 +85,7 @@ def test_config_datasets_match_page_enabled_buttons():
         "daymonth_info",
         "general_info",
         "generation_machines",
+        "generation_machines_changes",
         "generation_stations",
         "gentypes_info",
         "hour_info",
@@ -94,7 +99,10 @@ def test_config_datasets_match_page_enabled_buttons():
         "substations_overload_transformer",
         "substations_transformer_info",
         "import_gs_to_ee_zam_cena",
+        "rational_struct_functionals",
         "rational_struct_import_to_java",
+        "rational_struct_k0",
+        "rational_struct_zones",
         "rational_struct_base",
     ]
 
@@ -169,6 +177,7 @@ def test_list_exchange_datasets_for_version(monkeypatch):
         "gentypes_info",
         "generation_stations",
         "generation_machines",
+        "generation_machines_changes",
         "daymonth_info",
         "hour_info",
         "line_capital_investments",
@@ -181,7 +190,10 @@ def test_list_exchange_datasets_for_version(monkeypatch):
         "substations_transformer_info",
         "load_forecast",
         "rational_struct_base",
+        "rational_struct_functionals",
         "rational_struct_import_to_java",
+        "rational_struct_k0",
+        "rational_struct_zones",
         "import_gs_to_ee_zam_cena",
     ]
     assert payload["paths"] == [
@@ -189,6 +201,7 @@ def test_list_exchange_datasets_for_version(monkeypatch):
         "/api/datasets/37/gentypes_info",
         "/api/datasets/37/generation_stations",
         "/api/datasets/37/generation_machines",
+        "/api/datasets/37/generation_machines_changes",
         "/api/datasets/37/daymonth_info",
         "/api/datasets/37/hour_info",
         "/api/datasets/37/line_capital_investments",
@@ -201,7 +214,10 @@ def test_list_exchange_datasets_for_version(monkeypatch):
         "/api/datasets/37/substations_transformer_info",
         "/api/datasets/37/load_forecast",
         "/api/datasets/37/rational_struct_base",
+        "/api/datasets/37/rational_struct_functionals",
         "/api/datasets/37/rational_struct_import_to_java",
+        "/api/datasets/37/rational_struct_k0",
+        "/api/datasets/37/rational_struct_zones",
         "/api/datasets/37/import_gs_to_ee_zam_cena",
     ]
 
@@ -305,6 +321,12 @@ def test_output_document_groups_enable_only_public_api():
     assert by_name["substations_transformer_info"]["enabled"] is True
     assert by_name["load_forecast"]["enabled"] is True
     assert by_name["rational_struct_import_to_java"]["enabled"] is True
+    assert by_name["rational_struct_functionals"]["enabled"] is True
+    assert by_name["rational_struct_functionals"]["kind"] == "dataset"
+    assert by_name["rational_struct_k0"]["enabled"] is True
+    assert by_name["rational_struct_k0"]["kind"] == "dataset"
+    assert by_name["rational_struct_zones"]["enabled"] is True
+    assert by_name["rational_struct_zones"]["kind"] == "dataset"
     assert by_name["rational_struct_base"]["enabled"] is True
     assert by_name["rational_struct_base"]["filename"] == "rational_struct_base.json"
     assert by_name["database_versions"]["filename"] == "database_versions.json"

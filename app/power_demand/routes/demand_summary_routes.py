@@ -105,7 +105,11 @@ def _attach_pd_summary_formula_texts(context: dict) -> None:
     formula_texts = build_pd_formula_texts_map()
     context["pd_formula_texts"] = formula_texts
     inject_pd_formula_template_variables(context, formula_texts)
-    apply_row_formula_text_overrides(context.get("summary_rows"))
+    rows = context.get("summary_rows") or []
+    if context.get("summary_route_variant") != "coeff":
+        for row in rows:
+            row.pop("pd_coeff_max_power_formula_kind", None)
+    apply_row_formula_text_overrides(rows)
 
 
 def _attach_pd_summary_client_render(context: dict, *, scope: str, data_path: str) -> None:
@@ -939,6 +943,7 @@ def _apply_coeff_year_k_columns(context: dict) -> None:
         context.get("year_is_plan") or {},
         rounding_digits_k=rd_k,
         coeff_base_year=int(coeff_n),
+        active_summary=context.get("active_summary"),
     )
     attach_coefficient_origins(context["summary_rows"], context["years"])
 

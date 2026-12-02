@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-23T11:16:03.767Z",
+  "generatedAt": "2026-11-30T10:25:18.000Z",
   "generator": "scripts/editable-pptx/generate-editable-pptx.mjs",
   "output": {
     "pptx": "deck.pptx",
@@ -30,7 +30,13 @@
       "preview-slide-12.svg",
       "preview-slide-12.png",
       "preview-slide-13.svg",
-      "preview-slide-13.png"
+      "preview-slide-13.png",
+      "preview-slide-14.svg",
+      "preview-slide-14.png",
+      "preview-slide-15.svg",
+      "preview-slide-15.png",
+      "preview-slide-16.svg",
+      "preview-slide-16.png"
     ]
   },
   "deck": {
@@ -3537,6 +3543,1262 @@
       "index": 13,
       "id": "slide-13-custom",
       "kind": "custom",
+      "title": "КОДОВОЙ СРЕЗ: МОДУЛИ, МОДЕЛИ И ОБМЕН ДАННЫМИ",
+      "notes": "Срез вычислен по репозиторию приложения. 18 каталогов верхнего уровня: 11 предметных и 7 общих. Подсчет HTML-тегов формы: 393 тега в 174 шаблонах среди 522 HTML-файлов. В ORM коде найдено 183 объявления таблиц и 2 296 вызовов Column. 40 файлов-сервисов реализуют формирование XLSX (искались специализированные экспортные модули с признаками Excel в исходном коде). 12 направлений обмена перечислены в материалах ТЗ и презентации: генерация в экономику; топливо в балансы, экологию, рациональную структуру; нагрузки в балансы и спрос; спрос в балансы, долгосрочный прогноз и нагрузки; характеристики территорий в спрос и долгосрочный прогноз; долгосрочный прогноз в рациональную структуру. Число уникальных смысловых параметров и сквозных связей между ними нельзя честно вывести из одного исходного кода без словаря данных.",
+      "minObjects": 8,
+      "objectCount": 33,
+      "objectCountByType": {
+        "shape": 13,
+        "text": 20
+      },
+      "objectCountByRole": {
+        "background": 1,
+        "editable-text": 20,
+        "structure-shape": 12
+      },
+      "elements": [
+        {
+          "id": "s13-background",
+          "type": "shape",
+          "role": "background",
+          "x": 0,
+          "y": 0,
+          "w": 10,
+          "h": 5.625,
+          "zIndex": 0
+        },
+        {
+          "id": "custom-object-1",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.52,
+          "y": 1.02,
+          "w": 8.95,
+          "h": 0.32,
+          "zIndex": 62,
+          "content": "Срез по исходному коду: прикладные разделы, модели данных и экспортные сценарии."
+        },
+        {
+          "id": "custom-object-2",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.52,
+          "y": 1.5,
+          "w": 2.08,
+          "h": 1.16,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-3",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.52,
+          "y": 1.5,
+          "w": 0.055,
+          "h": 1.16,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-4",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.68,
+          "y": 1.61,
+          "w": 1.78,
+          "h": 0.4,
+          "zIndex": 62,
+          "content": "18"
+        },
+        {
+          "id": "custom-object-5",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.68,
+          "y": 2.04,
+          "w": 1.78,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "ПАКЕТОВ ПРИЛОЖЕНИЯ"
+        },
+        {
+          "id": "custom-object-6",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.68,
+          "y": 2.29,
+          "w": 1.78,
+          "h": 0.29999999999999993,
+          "zIndex": 62,
+          "content": "11 предметных + 7 общих"
+        },
+        {
+          "id": "custom-object-7",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 2.82,
+          "y": 1.5,
+          "w": 2.08,
+          "h": 1.16,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-8",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 2.82,
+          "y": 1.5,
+          "w": 0.055,
+          "h": 1.16,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-9",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.98,
+          "y": 1.61,
+          "w": 1.78,
+          "h": 0.4,
+          "zIndex": 62,
+          "content": "393"
+        },
+        {
+          "id": "custom-object-10",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.98,
+          "y": 2.04,
+          "w": 1.78,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "HTML-ФОРМЫ"
+        },
+        {
+          "id": "custom-object-11",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.98,
+          "y": 2.29,
+          "w": 1.78,
+          "h": 0.29999999999999993,
+          "zIndex": 62,
+          "content": "в 174 шаблонах страниц"
+        },
+        {
+          "id": "custom-object-12",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 5.12,
+          "y": 1.5,
+          "w": 2.08,
+          "h": 1.16,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-13",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 5.12,
+          "y": 1.5,
+          "w": 0.055,
+          "h": 1.16,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-14",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.28,
+          "y": 1.61,
+          "w": 1.78,
+          "h": 0.4,
+          "zIndex": 62,
+          "content": "183"
+        },
+        {
+          "id": "custom-object-15",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.28,
+          "y": 2.04,
+          "w": 1.78,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "ТАБЛИЧНЫЕ МОДЕЛИ"
+        },
+        {
+          "id": "custom-object-16",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.28,
+          "y": 2.29,
+          "w": 1.78,
+          "h": 0.29999999999999993,
+          "zIndex": 62,
+          "content": "объявления ORM"
+        },
+        {
+          "id": "custom-object-17",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 7.42,
+          "y": 1.5,
+          "w": 2.08,
+          "h": 1.16,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-18",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 7.42,
+          "y": 1.5,
+          "w": 0.055,
+          "h": 1.16,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-19",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.58,
+          "y": 1.61,
+          "w": 1.78,
+          "h": 0.4,
+          "zIndex": 62,
+          "content": "2 296"
+        },
+        {
+          "id": "custom-object-20",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.58,
+          "y": 2.04,
+          "w": 1.78,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "ПОЛЕЙ СХЕМЫ"
+        },
+        {
+          "id": "custom-object-21",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.58,
+          "y": 2.29,
+          "w": 1.78,
+          "h": 0.29999999999999993,
+          "zIndex": 62,
+          "content": "включая служебные"
+        },
+        {
+          "id": "custom-object-22",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.52,
+          "y": 2.88,
+          "w": 4.37,
+          "h": 1.18,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-23",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.52,
+          "y": 2.88,
+          "w": 0.055,
+          "h": 1.18,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-24",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.68,
+          "y": 2.9899999999999998,
+          "w": 4.07,
+          "h": 0.4,
+          "zIndex": 62,
+          "content": "40"
+        },
+        {
+          "id": "custom-object-25",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.68,
+          "y": 3.42,
+          "w": 4.07,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "XLSX-ЭКСПОРТ"
+        },
+        {
+          "id": "custom-object-26",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.68,
+          "y": 3.67,
+          "w": 4.07,
+          "h": 0.31999999999999995,
+          "zIndex": 62,
+          "content": "отдельных сервисных реализаций генерации Excel-файлов"
+        },
+        {
+          "id": "custom-object-27",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 5.12,
+          "y": 2.88,
+          "w": 4.37,
+          "h": 1.18,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-28",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 5.12,
+          "y": 2.88,
+          "w": 0.055,
+          "h": 1.18,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-29",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.28,
+          "y": 2.9899999999999998,
+          "w": 4.07,
+          "h": 0.4,
+          "zIndex": 62,
+          "content": "12"
+        },
+        {
+          "id": "custom-object-30",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.28,
+          "y": 3.42,
+          "w": 4.07,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "ОБМЕН МЕЖДУ МОДУЛЯМИ"
+        },
+        {
+          "id": "custom-object-31",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.28,
+          "y": 3.67,
+          "w": 4.07,
+          "h": 0.31999999999999995,
+          "zIndex": 62,
+          "content": "направлений передачи данных явно описаны в материалах проекта"
+        },
+        {
+          "id": "custom-object-32",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.55,
+          "y": 4.3,
+          "w": 8.95,
+          "h": 0.58,
+          "zIndex": 62,
+          "content": "Методика: формы посчитаны по HTML-тегам, таблицы и поля - по ORM-описаниям Python. 2 296 полей не равны числу уникальных предметных показателей. Для точного счета параметров и связей нужен единый словарь данных."
+        }
+      ]
+    },
+    {
+      "index": 14,
+      "id": "slide-14-custom",
+      "kind": "custom",
+      "title": "ЭФФЕКТ ЕДИНОЙ БАЗЫ: ЧАСЫ НУЖНО ПОДТВЕРДИТЬ ЗАМЕРОМ",
+      "notes": "Иллюстративная модель, а не измеренный результат: 10 специалистов умножить на 8 файлов в месяц, на 1 час ручной обработки одного файла и на 50 процентов операций, которые устраняются. Получается 40 часов в месяц, или четверть полной ставки при условных 160 часах в месяце. Заменить допущения результатами хронометража после внедрения. 36,6 млн рублей за трехлетний цикл приводятся в ТЗ в ценах 2021 года как стоимость договора на внешний объем работ, не как экономия внутреннего рабочего времени. Данные наполненности взяты из презентации по ТЗ, слайд «Оценка наполненности базы данных»: в 117 из 147 таблиц были данные; 77,8 процента заполненности ячеек остальных модулей и 95,3 процента заполненности строк Топлива по специальному критерию.",
+      "minObjects": 8,
+      "objectCount": 25,
+      "objectCountByType": {
+        "shape": 11,
+        "text": 14
+      },
+      "objectCountByRole": {
+        "background": 1,
+        "editable-text": 14,
+        "structure-shape": 10
+      },
+      "elements": [
+        {
+          "id": "s14-background",
+          "type": "shape",
+          "role": "background",
+          "x": 0,
+          "y": 0,
+          "w": 10,
+          "h": 5.625,
+          "zIndex": 0
+        },
+        {
+          "id": "custom-object-1",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.52,
+          "y": 1.02,
+          "w": 8.95,
+          "h": 0.34,
+          "zIndex": 62,
+          "content": "Переход от файлов к общей базе сокращает повторный ввод, сверку версий и ручную подготовку сводов."
+        },
+        {
+          "id": "custom-object-2",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.52,
+          "y": 1.52,
+          "w": 5.78,
+          "h": 1.55,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-3",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.52,
+          "y": 1.52,
+          "w": 0.06,
+          "h": 1.55,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-4",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.74,
+          "y": 1.68,
+          "w": 2.25,
+          "h": 0.48,
+          "zIndex": 62,
+          "content": "40 ч/мес."
+        },
+        {
+          "id": "custom-object-5",
+          "type": "text",
+          "role": "editable-text",
+          "x": 3.02,
+          "y": 1.72,
+          "w": 3,
+          "h": 0.34,
+          "zIndex": 62,
+          "content": "ИЛЛЮСТРАТИВНЫЙ СЦЕНАРИЙ"
+        },
+        {
+          "id": "custom-object-6",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.74,
+          "y": 2.22,
+          "w": 5.24,
+          "h": 0.7,
+          "zIndex": 62,
+          "content": "10 специалистов × 8 файлов в месяц × 1 ч ручной обработки × 50% устраненных операций. Это расчет по допущениям, не измеренный эффект."
+        },
+        {
+          "id": "custom-object-7",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 6.52,
+          "y": 1.52,
+          "w": 2.97,
+          "h": 1.55,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-8",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 6.52,
+          "y": 1.52,
+          "w": 0.06,
+          "h": 1.55,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-9",
+          "type": "text",
+          "role": "editable-text",
+          "x": 6.73,
+          "y": 1.67,
+          "w": 2.55,
+          "h": 0.46,
+          "zIndex": 62,
+          "content": "36,6 млн руб."
+        },
+        {
+          "id": "custom-object-10",
+          "type": "text",
+          "role": "editable-text",
+          "x": 6.73,
+          "y": 2.18,
+          "w": 2.54,
+          "h": 0.74,
+          "zIndex": 62,
+          "content": "Оценка ТЗ на цикл 3 года, в ценах 2021 года. Стоимость привлечения внешнего исполнителя, не экономия часов сотрудников."
+        },
+        {
+          "id": "custom-object-11",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.55,
+          "y": 3.29,
+          "w": 8.95,
+          "h": 0.24,
+          "zIndex": 62,
+          "content": "ФАКТИЧЕСКИЕ ПОКАЗАТЕЛИ НАПОЛНЕННОСТИ БАЗЫ ИЗ ПРЕЗЕНТАЦИИ ПО ТЗ"
+        },
+        {
+          "id": "custom-object-12",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.52,
+          "y": 3.6,
+          "w": 2.87,
+          "h": 0.83,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-13",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.52,
+          "y": 3.6,
+          "w": 0.045,
+          "h": 0.83,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-14",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.64,
+          "y": 3.69,
+          "w": 2.64,
+          "h": 0.24,
+          "zIndex": 62,
+          "content": "117 / 147"
+        },
+        {
+          "id": "custom-object-15",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.64,
+          "y": 3.98,
+          "w": 2.64,
+          "h": 0.39999999999999997,
+          "zIndex": 62,
+          "content": "таблиц с данными"
+        },
+        {
+          "id": "custom-object-16",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 3.55,
+          "y": 3.6,
+          "w": 2.87,
+          "h": 0.83,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-17",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 3.55,
+          "y": 3.6,
+          "w": 0.045,
+          "h": 0.83,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-18",
+          "type": "text",
+          "role": "editable-text",
+          "x": 3.67,
+          "y": 3.69,
+          "w": 2.64,
+          "h": 0.24,
+          "zIndex": 62,
+          "content": "77,8%"
+        },
+        {
+          "id": "custom-object-19",
+          "type": "text",
+          "role": "editable-text",
+          "x": 3.67,
+          "y": 3.98,
+          "w": 2.64,
+          "h": 0.39999999999999997,
+          "zIndex": 62,
+          "content": "заполненность ячеек модулей*"
+        },
+        {
+          "id": "custom-object-20",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 6.58,
+          "y": 3.6,
+          "w": 2.91,
+          "h": 0.83,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-21",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 6.58,
+          "y": 3.6,
+          "w": 0.045,
+          "h": 0.83,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-22",
+          "type": "text",
+          "role": "editable-text",
+          "x": 6.7,
+          "y": 3.69,
+          "w": 2.68,
+          "h": 0.24,
+          "zIndex": 62,
+          "content": "95,3%"
+        },
+        {
+          "id": "custom-object-23",
+          "type": "text",
+          "role": "editable-text",
+          "x": 6.7,
+          "y": 3.98,
+          "w": 2.68,
+          "h": 0.39999999999999997,
+          "zIndex": 62,
+          "content": "строк модуля «Топливо»*"
+        },
+        {
+          "id": "custom-object-24",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.55,
+          "y": 4.6,
+          "w": 8.95,
+          "h": 0.36,
+          "zIndex": 62,
+          "content": "Чтобы получить фактические сэкономленные часы: замерить время ввода, сверки, исправления и подготовки отчета до и после перехода. *Оценка технической наполненности, не качества данных."
+        }
+      ]
+    },
+    {
+      "index": 15,
+      "id": "slide-15-custom",
+      "kind": "custom",
+      "title": "ТЕХНИЧЕСКИЙ КОНТУР И МЕТРИКИ АРМ",
+      "notes": "Слайд заполнен конкретными определениями показателей и источниками. Данные наполненности базы уже приведены в приложенной презентации по ТЗ: 117 из 147 таблиц содержат данные, заполненность ячеек остальных модулей 77,8%, строк Топлива 95,3% по специальному критерию. Реальных эксплуатационных значений времени ответа, доступности, ошибок, CI, активности пользователей и экономии в исходных материалах нет. Их нужно собирать в работе: APM для p95, мониторинг для uptime, системные журналы для ошибок/MTTR, аудит для активности, CI для покрытия/сбоев, утвержденный шаблон хронометража для трудоемкости.",
+      "minObjects": 8,
+      "objectCount": 55,
+      "objectCountByType": {
+        "shape": 23,
+        "text": 32
+      },
+      "objectCountByRole": {
+        "background": 1,
+        "editable-text": 32,
+        "structure-shape": 22
+      },
+      "elements": [
+        {
+          "id": "s15-background",
+          "type": "shape",
+          "role": "background",
+          "x": 0,
+          "y": 0,
+          "w": 10,
+          "h": 5.625,
+          "zIndex": 0
+        },
+        {
+          "id": "custom-object-1",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.52,
+          "y": 1.02,
+          "w": 8.95,
+          "h": 0.32,
+          "zIndex": 62,
+          "content": "Веб-клиент, прикладные модули и PostgreSQL работают в едином контуре; обмен вынесен в API и форматы документов."
+        },
+        {
+          "id": "custom-object-2",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.52,
+          "y": 1.52,
+          "w": 2.08,
+          "h": 1.18,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-3",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.52,
+          "y": 1.52,
+          "w": 0.055,
+          "h": 1.18,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-4",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.67,
+          "y": 1.62,
+          "w": 0.31,
+          "h": 0.27,
+          "zIndex": 62,
+          "content": "1"
+        },
+        {
+          "id": "custom-object-5",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.67,
+          "y": 1.91,
+          "w": 1.78,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "БРАУЗЕР"
+        },
+        {
+          "id": "custom-object-6",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.67,
+          "y": 2.17,
+          "w": 1.78,
+          "h": 0.43,
+          "zIndex": 62,
+          "content": "Jinja2-шаблоны, HTML-формы и JavaScript."
+        },
+        {
+          "id": "custom-object-7",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 2.82,
+          "y": 1.52,
+          "w": 2.08,
+          "h": 1.18,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-8",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 2.82,
+          "y": 1.52,
+          "w": 0.055,
+          "h": 1.18,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-9",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.9699999999999998,
+          "y": 1.62,
+          "w": 0.31,
+          "h": 0.27,
+          "zIndex": 62,
+          "content": "2"
+        },
+        {
+          "id": "custom-object-10",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.9699999999999998,
+          "y": 1.91,
+          "w": 1.78,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "ПРИЛОЖЕНИЕ"
+        },
+        {
+          "id": "custom-object-11",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.9699999999999998,
+          "y": 2.17,
+          "w": 1.78,
+          "h": 0.43,
+          "zIndex": 62,
+          "content": "Python и Flask; предметные модули и проверки."
+        },
+        {
+          "id": "custom-object-12",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 5.12,
+          "y": 1.52,
+          "w": 2.08,
+          "h": 1.18,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-13",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 5.12,
+          "y": 1.52,
+          "w": 0.055,
+          "h": 1.18,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-14",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.2700000000000005,
+          "y": 1.62,
+          "w": 0.31,
+          "h": 0.27,
+          "zIndex": 62,
+          "content": "3"
+        },
+        {
+          "id": "custom-object-15",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.2700000000000005,
+          "y": 1.91,
+          "w": 1.78,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "ХРАНИЛИЩЕ"
+        },
+        {
+          "id": "custom-object-16",
+          "type": "text",
+          "role": "editable-text",
+          "x": 5.2700000000000005,
+          "y": 2.17,
+          "w": 1.78,
+          "h": 0.43,
+          "zIndex": 62,
+          "content": "PostgreSQL и SQLAlchemy; Redis для кэша и сессий."
+        },
+        {
+          "id": "custom-object-17",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 7.42,
+          "y": 1.52,
+          "w": 2.08,
+          "h": 1.18,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-18",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 7.42,
+          "y": 1.52,
+          "w": 0.055,
+          "h": 1.18,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-19",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.57,
+          "y": 1.62,
+          "w": 0.31,
+          "h": 0.27,
+          "zIndex": 62,
+          "content": "4"
+        },
+        {
+          "id": "custom-object-20",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.57,
+          "y": 1.91,
+          "w": 1.78,
+          "h": 0.22,
+          "zIndex": 62,
+          "content": "ОБМЕН"
+        },
+        {
+          "id": "custom-object-21",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.57,
+          "y": 2.17,
+          "w": 1.78,
+          "h": 0.43,
+          "zIndex": 62,
+          "content": "JSON API, Excel-выгрузки и интеграция с системами."
+        },
+        {
+          "id": "custom-object-22",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.59,
+          "y": 1.92,
+          "w": 0.19,
+          "h": 0.3,
+          "zIndex": 62,
+          "content": "›"
+        },
+        {
+          "id": "custom-object-23",
+          "type": "text",
+          "role": "editable-text",
+          "x": 4.89,
+          "y": 1.92,
+          "w": 0.19,
+          "h": 0.3,
+          "zIndex": 62,
+          "content": "›"
+        },
+        {
+          "id": "custom-object-24",
+          "type": "text",
+          "role": "editable-text",
+          "x": 7.19,
+          "y": 1.92,
+          "w": 0.19,
+          "h": 0.3,
+          "zIndex": 62,
+          "content": "›"
+        },
+        {
+          "id": "custom-object-25",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.52,
+          "y": 2.92,
+          "w": 8.98,
+          "h": 0.64,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-26",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.52,
+          "y": 2.92,
+          "w": 0.055,
+          "h": 0.64,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-27",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.72,
+          "y": 3.06,
+          "w": 1.6,
+          "h": 0.25,
+          "zIndex": 62,
+          "content": "КОНТРОЛЬ ДОСТУПА"
+        },
+        {
+          "id": "custom-object-28",
+          "type": "text",
+          "role": "editable-text",
+          "x": 2.28,
+          "y": 3.06,
+          "w": 6.95,
+          "h": 0.28,
+          "zIndex": 62,
+          "content": "Роли и права пользователей · версии БД · журналирование действий · проверки и миграции схемы"
+        },
+        {
+          "id": "custom-object-29",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.55,
+          "y": 3.72,
+          "w": 8.95,
+          "h": 0.23,
+          "zIndex": 62,
+          "content": "ПОКАЗАТЕЛИ: ЧТО СНИМАТЬ И ГДЕ БРАТЬ ДАННЫЕ"
+        },
+        {
+          "id": "custom-object-30",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.52,
+          "y": 4.02,
+          "w": 2.91,
+          "h": 0.57,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-31",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.52,
+          "y": 4.02,
+          "w": 0.05,
+          "h": 0.57,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-32",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.66,
+          "y": 4.074999999999999,
+          "w": 2.66,
+          "h": 0.19,
+          "zIndex": 62,
+          "content": "СКОРОСТЬ"
+        },
+        {
+          "id": "custom-object-33",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.66,
+          "y": 4.295,
+          "w": 2.66,
+          "h": 0.245,
+          "zIndex": 62,
+          "content": "p95, мс по страницам/API; APM"
+        },
+        {
+          "id": "custom-object-34",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 3.55,
+          "y": 4.02,
+          "w": 2.91,
+          "h": 0.57,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-35",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 3.55,
+          "y": 4.02,
+          "w": 0.05,
+          "h": 0.57,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-36",
+          "type": "text",
+          "role": "editable-text",
+          "x": 3.69,
+          "y": 4.074999999999999,
+          "w": 2.66,
+          "h": 0.19,
+          "zIndex": 62,
+          "content": "ДОСТУПНОСТЬ"
+        },
+        {
+          "id": "custom-object-37",
+          "type": "text",
+          "role": "editable-text",
+          "x": 3.69,
+          "y": 4.295,
+          "w": 2.66,
+          "h": 0.245,
+          "zIndex": 62,
+          "content": "доля времени работы; мониторинг"
+        },
+        {
+          "id": "custom-object-38",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 6.58,
+          "y": 4.02,
+          "w": 2.91,
+          "h": 0.57,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-39",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 6.58,
+          "y": 4.02,
+          "w": 0.05,
+          "h": 0.57,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-40",
+          "type": "text",
+          "role": "editable-text",
+          "x": 6.72,
+          "y": 4.074999999999999,
+          "w": 2.66,
+          "h": 0.19,
+          "zIndex": 62,
+          "content": "НАДЕЖНОСТЬ"
+        },
+        {
+          "id": "custom-object-41",
+          "type": "text",
+          "role": "editable-text",
+          "x": 6.72,
+          "y": 4.295,
+          "w": 2.66,
+          "h": 0.245,
+          "zIndex": 62,
+          "content": "ошибки и MTTR; журналы"
+        },
+        {
+          "id": "custom-object-42",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.52,
+          "y": 4.66,
+          "w": 2.91,
+          "h": 0.57,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-43",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 0.52,
+          "y": 4.66,
+          "w": 0.05,
+          "h": 0.57,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-44",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.66,
+          "y": 4.715,
+          "w": 2.66,
+          "h": 0.19,
+          "zIndex": 62,
+          "content": "КАЧЕСТВО КОДА"
+        },
+        {
+          "id": "custom-object-45",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.66,
+          "y": 4.9350000000000005,
+          "w": 2.66,
+          "h": 0.245,
+          "zIndex": 62,
+          "content": "покрытие тестами, сбои CI"
+        },
+        {
+          "id": "custom-object-46",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 3.55,
+          "y": 4.66,
+          "w": 2.91,
+          "h": 0.57,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-47",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 3.55,
+          "y": 4.66,
+          "w": 0.05,
+          "h": 0.57,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-48",
+          "type": "text",
+          "role": "editable-text",
+          "x": 3.69,
+          "y": 4.715,
+          "w": 2.66,
+          "h": 0.19,
+          "zIndex": 62,
+          "content": "ИСПОЛЬЗОВАНИЕ"
+        },
+        {
+          "id": "custom-object-49",
+          "type": "text",
+          "role": "editable-text",
+          "x": 3.69,
+          "y": 4.9350000000000005,
+          "w": 2.66,
+          "h": 0.245,
+          "zIndex": 62,
+          "content": "пользователи, модули, экспорты"
+        },
+        {
+          "id": "custom-object-50",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 6.58,
+          "y": 4.66,
+          "w": 2.91,
+          "h": 0.57,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-51",
+          "type": "shape",
+          "role": "structure-shape",
+          "x": 6.58,
+          "y": 4.66,
+          "w": 0.05,
+          "h": 0.57,
+          "zIndex": 22
+        },
+        {
+          "id": "custom-object-52",
+          "type": "text",
+          "role": "editable-text",
+          "x": 6.72,
+          "y": 4.715,
+          "w": 2.66,
+          "h": 0.19,
+          "zIndex": 62,
+          "content": "ТРУДОЕМКОСТЬ"
+        },
+        {
+          "id": "custom-object-53",
+          "type": "text",
+          "role": "editable-text",
+          "x": 6.72,
+          "y": 4.9350000000000005,
+          "w": 2.66,
+          "h": 0.245,
+          "zIndex": 62,
+          "content": "часы на операцию; шаблон замеров"
+        },
+        {
+          "id": "custom-object-54",
+          "type": "text",
+          "role": "editable-text",
+          "x": 0.55,
+          "y": 5.29,
+          "w": 8.95,
+          "h": 0.24,
+          "zIndex": 62,
+          "content": "Уже есть baseline наполненности БД: 117/147 таблиц, 77,8% ячеек, 95,3% строк Топлива (слайд 14). Прочие KPI собирайте через APM, мониторинг, журналы, CI и хронометраж."
+        }
+      ]
+    },
+    {
+      "index": 16,
+      "id": "slide-16-custom",
+      "kind": "custom",
       "title": "СПАСИБО ЗА ВНИМАНИЕ!",
       "notes": "Заключительный слайд в стиле шаблона; завершающее сообщение и элементы фирменных цветов редактируются отдельно.",
       "minObjects": 8,
@@ -3552,7 +4814,7 @@
       },
       "elements": [
         {
-          "id": "s13-background",
+          "id": "s16-background",
           "type": "shape",
           "role": "background",
           "x": 0,

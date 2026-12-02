@@ -8,6 +8,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from app.extensions import db
+from app.rational_structure.services.rational_structure_logging_services import queue_workbook_import
 from app.rational_structure.models import CalculationWorkbook
 from app.rational_structure.services.calculation_workbook_services import load_calculation_context
 from app.rational_structure.services.equipment_runtime_columns import runtime_columns
@@ -24,9 +25,10 @@ def import_equipment_runtime(raw, version_id, filename, username):
     if workbook is None:
         workbook = CalculationWorkbook(database_version_id=version_id, kind="equipment_runtime", created_by=username)
         db.session.add(workbook)
-    workbook.data = data
-    workbook.source_filename = filename
-    workbook.source_sha256 = hashlib.sha256(raw).hexdigest()
+    queue_workbook_import(
+        username, workbook, data=data, filename=filename,
+        source_sha256=hashlib.sha256(raw).hexdigest(), title="наработки оборудования",
+    )
     db.session.commit()
     return len(data["calculation"]["rows"])
 

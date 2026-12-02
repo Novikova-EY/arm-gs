@@ -85,8 +85,8 @@ from app.generation.services.station_services.station_access_services import (
     can_edit_decentralized_zone_machine_details,
 )
 
-_FUEL_MODULE_EDIT_ROLES = frozenset({"admin", "fuel-admin", "fuel-editor"})
-_GENERATION_MODULE_EDIT_ROLES = frozenset({"admin", "generation-admin", "generation-editor"})
+_FUEL_MODULE_EDIT_ROLES = frozenset({"superadmin", "fuel-admin", "fuel-editor"})
+_GENERATION_MODULE_EDIT_ROLES = frozenset({"superadmin", "generation-admin", "generation-editor"})
 _DZ_MACHINE_MAIN_FIELDS = frozenset(
     {
         "machine_group",
@@ -280,6 +280,49 @@ def _station_is_tes_or_ges(station) -> bool:
     return st_name in ("тэс", "гэс", "гаэс")
 
 
+def _machine_display_name_value(value):
+    name = str(value or "").strip()
+    if name.casefold() in {"", "-", "–", "не указано"}:
+        return None
+    return name
+
+
+def _planned_machine_type_name(machine):
+    condition_type = getattr(machine, "condition_type", None)
+    condition_name = (getattr(condition_type, "name", None) or "").strip().casefold()
+    if "план" not in condition_name:
+        return None
+
+    tes_machine_type = getattr(machine, "tes_machine_type", None)
+    return _machine_display_name_value(getattr(tes_machine_type, "name", None))
+
+
+def _fill_empty_planned_machine_names_from_display_name(
+    advanced_form, machine, names_by_year, year_features, version_year_start, version_year_end
+) -> None:
+    condition_type = getattr(machine, "condition_type", None)
+    condition_name = (getattr(condition_type, "name", None) or "").strip().casefold()
+    if condition_name != "планируемый":
+        return
+
+    # Учитываем и сохраненные названия вне диапазона, открытого в карточке.
+    if any(_machine_display_name_value(name) for name in names_by_year.values()):
+        return
+
+    display_name, _, _ = _build_machine_display_name(
+        names_by_year, year_features, version_year_start, version_year_end, machine=machine
+    )
+    display_name = _machine_display_name_value(display_name)
+    if not display_name:
+        return
+
+    for entry in advanced_form.machine_names.entries:
+        feature = str(year_features.get(entry.year.data, "")).strip().casefold()
+        if "план" in feature:
+            entry.year_name.data = display_name
+            entry.year_name.flags.from_station_list = True
+
+
 def _sync_main_machine_name_from_year_names(
     main_form,
     advanced_form,
@@ -287,24 +330,50 @@ def _sync_main_machine_name_from_year_names(
     year_features,
     version_year_start,
     version_year_end,
+    *,
+    machine=None,
+    names_by_year=None,
 ) -> None:
-    """Для ТЭС/ГЭС/ГАЭС: собрать обязательное поле machine_name из таблицы названий по годам."""
-    if not _station_is_tes_or_ges(station):
+    """Собрать отображаемое название из годовых записей или типа планируемого агрегата."""
+    is_tes_or_ges = _station_is_tes_or_ges(station)
+    if not is_tes_or_ges and _machine_display_name_value(main_form.machine_name.data):
         return
 
-    entries = list(getattr(advanced_form.machine_names, "entries", []) or [])
+    if names_by_year is None:
+        entries = list(getattr(advanced_form.machine_names, "entries", []) or [])
+        names_by_year = {
+            entry.year.data: entry.year_name.data
+            for entry in entries
+            if entry.year.data is not None
+        }
     names_by_year = {
-        entry.year.data: (entry.year_name.data or "").strip()
-        for entry in entries
-        if entry.year.data is not None and (entry.year_name.data or "").strip()
+        year: name
+        for year, raw_name in (names_by_year or {}).items()
+        if (name := _machine_display_name_value(raw_name))
     }
+    machine_for_display = machine
+    if machine is not None and not _machine_display_name_value(
+        getattr(machine, "machine_name", None)
+    ):
+        machine_for_display = None
+
     display_name, _, _ = _build_machine_display_name(
         names_by_year,
         year_features,
         version_year_start,
         version_year_end,
+        machine=machine_for_display,
     )
+    display_name = _machine_display_name_value(display_name)
+    if not display_name:
+        display_name = _machine_display_name_value(
+            getattr(machine, "display_name", None)
+        )
+    if not display_name:
+        display_name = _planned_machine_type_name(machine)
     if display_name:
+        if machine is not None:
+            machine.display_name = display_name
         main_form.machine_name.data = display_name
 
 
@@ -584,22 +653,20 @@ def handle_machine_get(station_id, machine_id, start_year, end_year, rounding_di
                 )
             except (InvalidOperation, ValueError):
                 pass
-    is_tes_or_ges = st_name in ("тэс", "гэс", "гаэс")
-    if is_tes_or_ges and machine is not None:
-        names_by_year = {
-            year: mn.name
-            for year, mn in machine_names.items()
-            if mn is not None and mn.name
-        }
-        display_name, _, _ = _build_machine_display_name(
-            names_by_year,
-            year_features,
-            version_year_start,
-            version_year_end,
-            machine=machine,
-        )
-        if display_name:
-            main_form.machine_name.data = display_name
+    names_by_year = {year: mn.name for year, mn in machine_names.items()}
+    _sync_main_machine_name_from_year_names(
+        main_form,
+        advanced_form,
+        station,
+        year_features,
+        version_year_start,
+        version_year_end,
+        machine=machine,
+        names_by_year=names_by_year,
+    )
+    _fill_empty_planned_machine_names_from_display_name(
+        advanced_form, machine, names_by_year, year_features, version_year_start, version_year_end
+    )
 
     # В GET не коммитим изменения – исключаем дорогостоящие записи и блокировки
 
@@ -1944,6 +2011,7 @@ def handle_machine_post(station_id, machine_id, form_data, user, start_year, end
         year_features,
         version_year_start,
         version_year_end,
+        machine=machine,
     )
 
     main_valid = main_form.validate()
@@ -2913,6 +2981,14 @@ def _fill_main_form_choices(form, machine=None, station=None):
         equipment_group_choices = _equipment_group_choices_for_station(
             equipment_group_choices, station, machine
         )
+        current_group = getattr(machine, "equipment_group", None)
+        canonical_group_id = getattr(current_group, "canonical_equipment_group_id", None)
+        if (
+            canonical_group_id is not None
+            and form.id_equipment_group.data == getattr(machine, "id_equipment_group", None)
+            and any(choice_id == canonical_group_id for choice_id, _ in equipment_group_choices)
+        ):
+            form.id_equipment_group.data = canonical_group_id
     else:
         current_group_id = getattr(machine, "id_equipment_group", None)
         current_group = getattr(machine, "equipment_group", None)
@@ -2949,7 +3025,8 @@ def _equipment_group_choices_for_station(choices, station, machine=None):
     matching_groups = {
         group.id: group
         for group in groups
-        if (getattr(getattr(group, "station_type", None), "name", None) or "")
+        if getattr(group, "canonical_equipment_group_id", None) is None
+        and (getattr(getattr(group, "station_type", None), "name", None) or "")
         .strip()
         .casefold() == station_type_name
     }
@@ -2960,6 +3037,7 @@ def _equipment_group_choices_for_station(choices, station, machine=None):
         current_group_id
         and current_group_id not in matching_groups
         and current_group is not None
+        and getattr(current_group, "canonical_equipment_group_id", None) is None
         and (getattr(getattr(current_group, "station_type", None), "name", None) or "")
         .strip()
         .casefold() == station_type_name
@@ -3594,5 +3672,3 @@ def recalculate_machine_years_by_p_ust(machine, changes, year_features):
         # Ранее тут было предупреждение про модернизацию; теперь оно не нужно,
         # чтобы не мешать логике взаимоисключаемости.
         pass
-
-

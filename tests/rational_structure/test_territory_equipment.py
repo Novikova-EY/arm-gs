@@ -52,6 +52,47 @@ def series(sources, years, zone=1):
     return services.equipment_series(rows, groups, technologies, powers, years, base, zone)
 
 
+@pytest.mark.parametrize(
+    ('second_availability', 'second_fuel', 'expected_groups'),
+    [('открытая', 'Газ', 1), ('закрытая', 'Газ', 2), ('открытая', 'Уголь', 2)],
+)
+def test_thermal_families_follow_lcoe_fuel_and_availability_aggregation(
+        second_availability, second_fuel, expected_groups):
+    def profile(availability, fuel):
+        return SimpleNamespace(
+            technology_availability=SimpleNamespace(name=availability), main_fuel_type=fuel)
+
+    groups = [
+        SimpleNamespace(id=1, name='ГПА КЭС', station_type=SimpleNamespace(name='ТЭС'),
+                        _territory_technology_profile=profile('открытая', 'Газ')),
+        SimpleNamespace(id=2, name='ГТУ-КЭС', station_type=SimpleNamespace(name='ТЭС'),
+                        _territory_technology_profile=profile(second_availability, second_fuel)),
+    ]
+    technologies = [SimpleNamespace(id=1, name='ТЭС')]
+    rows = [runtime_row(1, 1, fuel='MAZUT', power='100', first=0, second=0),
+            runtime_row(2, 2, fuel='TORF', power='200', first=0, second=0)]
+    powers = [(machine_id, None, 2024, Decimal(power))
+              for machine_id, power in ((1, 100), (2, 200))]
+
+    data = services.equipment_series(rows, groups, technologies, powers, [2024], 2024, 1)
+
+    assert len(data) == expected_groups
+    if expected_groups == 1:
+        assert data[0]['group'] == 'ГТУ-КЭС'
+        assert data[0]['series']['total'] == [Decimal(300)]
+        assert data[0]['counts']['total'] == [2]
+        assert len(data[0]['contributors']['series']['total'][0]) == 2
+        rows = list(services._equipment_rows(data, 'total', ''))
+        aggregate_row = next(row for row in rows if not row['section'])
+        assert aggregate_row['label'] == 'ГТУ-КЭС (газ)'
+        assert aggregate_row['cells'] == ['300']
+    else:
+        assert [item['series']['total'][0] for item in data] == [Decimal(100), Decimal(200)]
+        if second_fuel == 'Газ':
+            assert {item['availability_label'] for item in data} == {
+                'открытая технология', 'закрытая технология'}
+
+
 def test_grouping_merges_reconstructed_blocks_and_combines_other_fuels(sources):
     data = series(sources, [2025, 2026, 2028, 2030])
     assert [(item['technology'], item['group']) for item in data] == [
@@ -234,6 +275,8 @@ def test_first_resource_reads_runtime_calculated_sipr_value_for_machine_and_pgu(
     TechnologyType.__table__.create(db.engine)
     parent, card = planned_card
     parent.relabing_outcome = 'не указано'
+    if card is not parent:
+        parent.date_exploitation_expected = 2030
     card.date_exploitation_expected = 0
     card.date_modernization_power_change_expected = 2026
     card.date_modernization_no_power_change_expected = 2027
@@ -556,6 +599,37 @@ def test_sources_load_pgu_card_powers_without_counting_parent(calculation_databa
     detail = data['contributors']['series']['total'][1][0]
     assert detail['name'] == 'ГТ-45'
     assert (detail['station_id'], detail['machine_id'], detail['pgu_machine_id']) == (1, 1, 10)
+
+
+def test_territory_equipment_ignores_thermal_commissioning_after_sipr(calculation_database):
+    from test_equipment_runtime_modernization import set_current_year
+    from app.generation.models.machine.machine_model import Machine
+    from app.generation.models.machine.machine_power_model import MachinePower
+    from app.refdata.models.years.year_service_model import YearService
+
+    TechnologyType.__table__.create(db.engine)
+    set_current_year(2024)
+    db.session.add(YearService(database_version_id=1, year_sipr_end=2030))
+    db.session.get(Machine, 2).date_exploitation_expected = 2030
+    for machine_id, date_field in ((84686, 'date_exploitation_expected'), (84689, 'date_exploitation')):
+        db.session.execute(Machine.__table__.insert(), {
+            'id': machine_id, 'id_station': 2, 'machine_number': str(machine_id),
+            'external_code': f'future-{machine_id}', 'machine_name': 'ПСУ',
+            'database_version_id': 1, date_field: 2031,
+        })
+    db.session.add_all([
+        MachinePower(id_machine=machine_id, year_number=year, p_ust=power, database_version_id=1)
+        for machine_id, year, power in ((2, 2030, 100), (2, 2042, 100), (84686, 2042, 35), (84689, 2042, 25))
+    ])
+    db.session.commit()
+
+    rows, groups, technologies, powers, base_year = services.load_territory_equipment_sources(1)
+    assert {row['machine_id'] for row in rows if row['energy_zone_id'] == 2} == {2}
+    assert {power[0] for power in powers} == {1, 2}
+    data, = services.equipment_series(rows, groups, technologies, powers, [2030, 2042], base_year, 2,
+                                      total_years={2030: 2030, 2042: 2042})
+    assert data['series']['total'] == [100, 100]
+    assert data['counts']['total'] == [1, 1]
 
 
 def test_real_runtime_sources_use_version_and_zone_metadata(calculation_database):

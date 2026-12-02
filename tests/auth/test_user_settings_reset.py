@@ -20,7 +20,7 @@ class TestUser(UserMixin):
     def __init__(self, user_id, admin=False):
         self.id = user_id
         self.username = f"user-{user_id}"
-        self.roles = [SimpleNamespace(name="admin" if admin else "guest")]
+        self.roles = [SimpleNamespace(name="superadmin" if admin else "guest")]
 
 
 @pytest.fixture

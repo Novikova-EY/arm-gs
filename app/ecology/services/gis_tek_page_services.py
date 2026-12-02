@@ -87,11 +87,11 @@ NO_VALUE_PLACEHOLDER = "–"
 
 # Код группы оборудования видит только администратор.
 ADMIN_ONLY_IDENTITY_KEYS = frozenset({"station_numb"})
-ADMIN_ROLE_NAMES = frozenset({"admin", "админ"})
+ADMIN_ROLE_NAMES = frozenset({"superadmin", "админ"})
 
 
 def is_admin_user(user) -> bool:
-    """Пользователь с ролью «admin» / «Админ»."""
+    """Пользователь с ролью «superadmin» / «Админ»."""
     if not user or not getattr(user, "is_authenticated", False):
         return False
     names = {
@@ -113,7 +113,7 @@ def identity_columns_for(user) -> list[tuple[str, str, bool]]:
 
 
 ECOLOGY_EDIT_ROLE_NAMES = frozenset({
-    "admin",
+    "superadmin",
     "экология-админ",
     "экология-редактор",
     "ecology-admin",

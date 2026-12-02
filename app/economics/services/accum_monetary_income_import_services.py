@@ -12,15 +12,14 @@
 from __future__ import annotations
 
 import re
-from decimal import Decimal, InvalidOperation
-from io import BytesIO
+from decimal import Decimal
 from typing import Any
 
-from openpyxl import load_workbook
 from openpyxl.worksheet.worksheet import Worksheet
 from sqlalchemy import text
 
 from app.common.services.database_version_services import get_current_version
+from app.common.services.excel_decimal_reader import load_excel_decimal_workbook
 from app.extensions import db
 from config import SCHEMA_REFDATA
 from app.economics.services.accum_monetary_income_constants import IMPORT_ROW_LABEL
@@ -35,10 +34,7 @@ from app.economics.services.accum_monetary_income_services import (
     _username,
     federal_districts_for_accum_monetary_income_page,
 )
-from app.generation.services.machine_services.machine_services import (
-    is_same_decimal,
-    to_decimal,
-)
+from .excel_decimal_cells import parse_economics_excel_value
 
 _UPLOAD_SHEET_NAME_HINTS = ("таблица",)
 _UPLOAD_HEADER_HINTS = ("накопленн", "денежн", "доход")
@@ -66,21 +62,6 @@ def _parse_year_header(cell_value: Any) -> int | None:
     except (ValueError, TypeError):
         return None
     return None
-
-
-def _parse_cell_value(cell_value: Any) -> Decimal | None:
-    if cell_value is None or cell_value == "":
-        return None
-    if isinstance(cell_value, (int, float)):
-        return Decimal(str(cell_value))
-    s = str(cell_value).strip().replace("\u00a0", "").replace(" ", "")
-    if not s or s in ("–", "-", "–"):
-        return None
-    s = s.replace(",", ".")
-    try:
-        return Decimal(s)
-    except InvalidOperation:
-        return None
 
 
 def _build_fd_lookup() -> dict[str, int]:
@@ -255,7 +236,7 @@ def _parse_flat_sheet(
         for col_idx, year_n in year_by_col.items():
             if col_idx < first_year_col:
                 continue
-            val = _parse_cell_value(sheet.cell(row=row_idx, column=col_idx).value)
+            val = parse_economics_excel_value(sheet.cell(row=row_idx, column=col_idx).value)
             if val is not None:
                 cells.append((year_n, val))
             else:
@@ -326,7 +307,7 @@ def _parse_structured_upload_sheet(
         for col_idx, year_n in year_by_col.items():
             if col_idx < first_year_col:
                 continue
-            val = _parse_cell_value(sheet.cell(row=row_idx, column=col_idx).value)
+            val = parse_economics_excel_value(sheet.cell(row=row_idx, column=col_idx).value)
             if val is not None:
                 cells.append((year_n, val))
             else:
@@ -406,7 +387,7 @@ def import_accum_monetary_income_from_xlsx_bytes(raw: bytes) -> dict[str, Any]:
     fd_lookup = _build_fd_lookup()
     current_version_id = get_current_version()
 
-    wb = load_workbook(filename=BytesIO(raw), read_only=True, data_only=True)
+    wb = load_excel_decimal_workbook(raw)
     try:
         sheet = _pick_import_sheet(wb, fd_lookup)
         parsed_rows, parse_stats = _parse_accum_monetary_income_sheet(sheet, fd_lookup)
@@ -439,7 +420,7 @@ def import_accum_monetary_income_from_xlsx_bytes(raw: bytes) -> dict[str, Any]:
             for year_n, val in entry["cells"]:
                 row = _get_or_create_fd_row(version_id, fd_id, year_n, user)
                 old_val = row.accum_monetary_income_mln_rub
-                if is_same_decimal(to_decimal(old_val), to_decimal(val)):
+                if old_val == val:
                     stats["cells_skipped"] += 1
                     continue
                 row.accum_monetary_income_mln_rub = val

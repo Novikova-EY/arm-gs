@@ -1,0 +1,209 @@
+.daily-graphs-page {
+  padding: 1.25rem;
+}
+
+.daily-graphs-heading,
+.daily-graphs-toolbar {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.daily-graphs-heading h1 {
+  margin: 0.25rem 0;
+}
+
+.daily-graphs-back {
+  color: var(--bs-secondary-color, #6c757d);
+  text-decoration: none;
+}
+
+.daily-graphs-description,
+.daily-graphs-footnote {
+  color: var(--bs-secondary-color, #6c757d);
+  margin: 0.35rem 0 0;
+}
+
+.daily-graphs-toolbar {
+  align-items: center;
+  margin: 1rem 0 0.65rem;
+}
+
+.daily-graphs-count {
+  font-weight: 600;
+}
+
+.daily-graphs-export-link {
+  border: 1px solid #0d6efd;
+  border-radius: 0.3rem;
+  padding: 0.35rem 0.7rem;
+  color: #0d6efd;
+  text-decoration: none;
+}
+
+.daily-graphs-export-link:hover {
+  background: #0d6efd;
+  color: #fff;
+}
+
+.daily-graphs-save-status {
+  min-height: 1.5rem;
+  color: #52606d;
+}
+
+.daily-graphs-save-status.is-saving {
+  color: #806000;
+}
+
+.daily-graphs-save-status.is-saved {
+  color: #187343;
+}
+
+.daily-graphs-save-status.is-error {
+  color: #b02a37;
+}
+
+.daily-graphs-readonly {
+  border-radius: 999px;
+  background: #eef1f4;
+  color: #495057;
+  padding: 0.3rem 0.75rem;
+}
+
+.daily-graphs-table-wrap {
+  width: 100%;
+  max-height: calc(100vh - 15rem);
+  min-height: 20rem;
+  overflow: auto;
+  border: 1px solid #dee2e6;
+  border-radius: 0.35rem;
+}
+
+.daily-graphs-table {
+  width: max-content;
+  min-width: 100%;
+  margin: 0;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.daily-graphs-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: #f2f5f8;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.daily-graphs-table .daily-graphs-zone-number,
+.daily-graphs-table .daily-graphs-zone-name {
+  position: sticky;
+  background: #fff;
+  z-index: 2;
+  vertical-align: middle;
+}
+
+.daily-graphs-table .daily-graphs-zone-number {
+  left: 0;
+  width: 3.2rem;
+  min-width: 3.2rem;
+  text-align: center;
+}
+
+.daily-graphs-table .daily-graphs-zone-name {
+  left: 3.2rem;
+  width: 15rem;
+  min-width: 15rem;
+  max-width: 15rem;
+  white-space: normal;
+}
+
+.daily-graphs-table thead .daily-graphs-zone-number,
+.daily-graphs-table thead .daily-graphs-zone-name {
+  z-index: 4;
+  background: #f2f5f8;
+}
+
+.daily-graphs-table .daily-graphs-hour {
+  min-width: 3.65rem;
+}
+
+.daily-graphs-month-row th {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: #e7edf3;
+  text-align: left;
+  font-size: 1rem;
+}
+
+.daily-graphs-table td {
+  padding: 0.2rem;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.daily-graphs-value {
+  width: 100%;
+  min-width: 3.2rem;
+  border: 1px solid transparent;
+  border-radius: 0.2rem;
+  background: transparent;
+  padding: 0.25rem 0.15rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.daily-graphs-value:hover,
+.daily-graphs-value:focus {
+  border-color: #86b7fe;
+  outline: 0;
+  background: #fff;
+}
+
+.daily-graphs-value.is-saving {
+  background: #fff3cd;
+}
+
+.daily-graphs-value.is-saved {
+  background: #d1e7dd;
+}
+
+.daily-graphs-value.is-error {
+  background: #f8d7da;
+}
+
+.daily-graphs-value-readonly {
+  display: inline-block;
+  min-width: 3rem;
+  padding: 0.25rem 0.1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.daily-graphs-footnote {
+  margin-top: 0.6rem;
+  font-size: 0.9rem;
+}
+
+@media (max-width: 767.98px) {
+  .daily-graphs-page {
+    padding: 0.65rem;
+  }
+
+  .daily-graphs-table-wrap {
+    max-height: calc(100vh - 18rem);
+  }
+
+  .daily-graphs-table .daily-graphs-zone-name {
+    width: 11rem;
+    min-width: 11rem;
+    max-width: 11rem;
+  }
+
+  .daily-graphs-table .daily-graphs-hour {
+    min-width: 3.3rem;
+  }
+}

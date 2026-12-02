@@ -130,15 +130,21 @@
                 credentials: "same-origin", cache: "no-store", headers: {Accept: "application/json"}
             }));
             if (checkedRevision !== config.revision || saving || checkedSaveSequence !== saveSequence) return;
+            const databaseVersionChanged = result.revision.split(":", 1)[0] !== config.revision.split(":", 1)[0];
             const count = result.history?.count || 0;
             // Общий счетчик модуля меняется и при сохранении в других версиях БД.
-            const changed = result.revision !== config.revision &&
+            const dataChanged = result.revision !== config.revision &&
                 (result.history?.available !== true || count > 0);
+            const changed = databaseVersionChanged || dataChanged;
             button.classList.toggle("btn-warning", !changed);
             button.classList.toggle("text-dark", !changed);
             button.classList.toggle("btn-danger", changed);
             button.classList.toggle("text-white", changed);
-            label.textContent = changed ? "Версия базы данных изменилась. Обновите страницу." : "Обновить данные";
+            if (databaseVersionChanged) {
+                label.textContent = "Версия базы данных изменилась. Обновите страницу.";
+            } else {
+                label.textContent = dataChanged ? "Данные изменились. Обновить данные" : "Обновить данные";
+            }
             status.textContent = "";
         } catch (error) {
             status.textContent = "Не удалось проверить актуальность данных. Можно повторить обновление вручную.";

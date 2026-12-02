@@ -6,6 +6,19 @@ _RECONSTRUCTED_BLOCK_GROUP = re.compile(r"^(Блоки\s+\d+)Т\s*\(рек\)$", 
 _THERMAL_FUEL_LABELS = {"gas": "газ", "coal": "уголь"}
 
 
+def thermal_machine_is_beyond_sipr_horizon(
+    expected_year, exploitation_year, current_year, sipr_end,
+):
+    if sipr_end is None or (
+        current_year is not None
+        and exploitation_year is not None
+        and exploitation_year <= current_year
+    ):
+        return False
+    commissioning_year = expected_year if expected_year is not None else exploitation_year
+    return commissioning_year is not None and commissioning_year > sipr_end
+
+
 def thermal_fuel_category(fuel_code):
     return {"GAZ": "gas", "ISK_GAZ": "gas", "UGOL": "coal"}.get(fuel_code)
 

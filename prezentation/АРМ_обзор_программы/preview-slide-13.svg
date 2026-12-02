@@ -1,10 +1,35 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 10 5.625">
 <rect x="0" y="0" width="10" height="5.625" rx="0" fill="#FFFFFF" opacity="1" stroke="#FFFFFF" stroke-opacity="1" stroke-width="0.006"/>
-<rect x="0.62" y="2.02" width="1.25" height="0.05" rx="0" fill="#DBC273" opacity="1" stroke="#DBC273" stroke-opacity="1" stroke-width="0.006"/>
-<rect x="0.62" y="4.16" width="8.3" height="0.015" rx="0" fill="#C8D5D4" opacity="1" stroke="#C8D5D4" stroke-opacity="1" stroke-width="0.006"/>
-<text x="0.62" y="1.5883333333333332" font-size="0.20833333333333334" font-family="Century Gothic" font-weight="700" fill="#007976" text-anchor="start" textLength="8.68" lengthAdjust="spacingAndGlyphs">АРМ «ГЕНЕРАЛЬНАЯ СХЕМА»</text>
-<text x="0.62" y="2.4266666666666663" font-size="0.16666666666666666" font-family="Century Gothic" font-weight="700" fill="#003B8A" text-anchor="start" textLength="8.780000000000001" lengthAdjust="spacingAndGlyphs">ЕДИНАЯ МОДЕЛЬ ДАННЫХ</text>
-<text x="0.62" y="2.9966666666666666" font-size="0.16666666666666666" font-family="Century Gothic" font-weight="700" fill="#007976" text-anchor="start" textLength="8.780000000000001" lengthAdjust="spacingAndGlyphs">МОДУЛЬНЫЕ РАСЧЕТЫ</text>
-<text x="0.62" y="3.5666666666666664" font-size="0.16666666666666666" font-family="Century Gothic" font-weight="700" fill="#AF985D" text-anchor="start" textLength="8.780000000000001" lengthAdjust="spacingAndGlyphs">ПРОЗРАЧНЫЕ СВЯЗИ И РЕЗУЛЬТАТЫ</text>
-<text x="0.62" y="4.568888888888889" font-size="0.1388888888888889" font-family="Century Gothic" font-weight="400" fill="#566064" text-anchor="start" textLength="8.48" lengthAdjust="spacingAndGlyphs">Функциональный обзор по исходному коду проекта и предоставленным презентациям.</text>
+<rect x="0.52" y="1.5" width="2.08" height="1.16" rx="0" fill="#EFF5F4" opacity="1" stroke="#C8D5D4" stroke-opacity="1" stroke-width="0.006"/>
+<rect x="0.52" y="1.5" width="0.055" height="1.16" rx="0" fill="#007976" opacity="1" stroke="#007976" stroke-opacity="1" stroke-width="0.006"/>
+<rect x="2.82" y="1.5" width="2.08" height="1.16" rx="0" fill="#EEF3F8" opacity="1" stroke="#C8D5D4" stroke-opacity="1" stroke-width="0.006"/>
+<rect x="2.82" y="1.5" width="0.055" height="1.16" rx="0" fill="#0067BC" opacity="1" stroke="#0067BC" stroke-opacity="1" stroke-width="0.006"/>
+<rect x="5.12" y="1.5" width="2.08" height="1.16" rx="0" fill="#EFF5F4" opacity="1" stroke="#C8D5D4" stroke-opacity="1" stroke-width="0.006"/>
+<rect x="5.12" y="1.5" width="0.055" height="1.16" rx="0" fill="#AF985D" opacity="1" stroke="#AF985D" stroke-opacity="1" stroke-width="0.006"/>
+<rect x="7.42" y="1.5" width="2.08" height="1.16" rx="0" fill="#EEF3F8" opacity="1" stroke="#C8D5D4" stroke-opacity="1" stroke-width="0.006"/>
+<rect x="7.42" y="1.5" width="0.055" height="1.16" rx="0" fill="#003B8A" opacity="1" stroke="#003B8A" stroke-opacity="1" stroke-width="0.006"/>
+<rect x="0.52" y="2.88" width="4.37" height="1.18" rx="0" fill="#F8F5EC" opacity="1" stroke="#C8D5D4" stroke-opacity="1" stroke-width="0.006"/>
+<rect x="0.52" y="2.88" width="0.055" height="1.18" rx="0" fill="#AF985D" opacity="1" stroke="#AF985D" stroke-opacity="1" stroke-width="0.006"/>
+<rect x="5.12" y="2.88" width="4.37" height="1.18" rx="0" fill="#EEF3F8" opacity="1" stroke="#C8D5D4" stroke-opacity="1" stroke-width="0.006"/>
+<rect x="5.12" y="2.88" width="0.055" height="1.18" rx="0" fill="#0067BC" opacity="1" stroke="#0067BC" stroke-opacity="1" stroke-width="0.006"/>
+<text x="0.52" y="1.1727777777777777" font-size="0.1527777777777778" font-family="Century Gothic" font-weight="700" fill="#242424" text-anchor="start" textLength="8.93" lengthAdjust="spacingAndGlyphs">Срез по исходному коду: прикладные разделы, модели данных и экспортные сценарии.</text>
+<text x="0.68" y="1.9572222222222222" font-size="0.3472222222222222" font-family="Century Gothic" font-weight="700" fill="#007976" text-anchor="start" textLength="1.76" lengthAdjust="spacingAndGlyphs">18</text>
+<text x="0.68" y="2.1927777777777777" font-size="0.1527777777777778" font-family="Century Gothic" font-weight="700" fill="#007976" text-anchor="start" textLength="1.76" lengthAdjust="spacingAndGlyphs">ПАКЕТОВ ПРИЛОЖЕНИЯ</text>
+<text x="0.68" y="2.428888888888889" font-size="0.1388888888888889" font-family="Century Gothic" font-weight="400" fill="#242424" text-anchor="start" textLength="1.76" lengthAdjust="spacingAndGlyphs">11 предметных + 7 общих</text>
+<text x="2.98" y="1.9572222222222222" font-size="0.3472222222222222" font-family="Century Gothic" font-weight="700" fill="#0067BC" text-anchor="start" textLength="1.76" lengthAdjust="spacingAndGlyphs">393</text>
+<text x="2.98" y="2.1927777777777777" font-size="0.1527777777777778" font-family="Century Gothic" font-weight="700" fill="#0067BC" text-anchor="start" textLength="1.76" lengthAdjust="spacingAndGlyphs">HTML-ФОРМЫ</text>
+<text x="2.98" y="2.428888888888889" font-size="0.1388888888888889" font-family="Century Gothic" font-weight="400" fill="#242424" text-anchor="start" textLength="1.76" lengthAdjust="spacingAndGlyphs">в 174 шаблонах страниц</text>
+<text x="5.28" y="1.9572222222222222" font-size="0.3472222222222222" font-family="Century Gothic" font-weight="700" fill="#AF985D" text-anchor="start" textLength="1.76" lengthAdjust="spacingAndGlyphs">183</text>
+<text x="5.28" y="2.1927777777777777" font-size="0.1527777777777778" font-family="Century Gothic" font-weight="700" fill="#AF985D" text-anchor="start" textLength="1.76" lengthAdjust="spacingAndGlyphs">ТАБЛИЧНЫЕ МОДЕЛИ</text>
+<text x="5.28" y="2.428888888888889" font-size="0.1388888888888889" font-family="Century Gothic" font-weight="400" fill="#242424" text-anchor="start" textLength="1.76" lengthAdjust="spacingAndGlyphs">объявления ORM</text>
+<text x="7.58" y="1.9294444444444445" font-size="0.3194444444444444" font-family="Century Gothic" font-weight="700" fill="#003B8A" text-anchor="start" textLength="1.76" lengthAdjust="spacingAndGlyphs">2 296</text>
+<text x="7.58" y="2.1927777777777777" font-size="0.1527777777777778" font-family="Century Gothic" font-weight="700" fill="#003B8A" text-anchor="start" textLength="1.76" lengthAdjust="spacingAndGlyphs">ПОЛЕЙ СХЕМЫ</text>
+<text x="7.58" y="2.428888888888889" font-size="0.1388888888888889" font-family="Century Gothic" font-weight="400" fill="#242424" text-anchor="start" textLength="1.76" lengthAdjust="spacingAndGlyphs">включая служебные</text>
+<text x="0.68" y="3.3233333333333333" font-size="0.3333333333333333" font-family="Century Gothic" font-weight="700" fill="#AF985D" text-anchor="start" textLength="4.050000000000001" lengthAdjust="spacingAndGlyphs">40</text>
+<text x="0.68" y="3.5727777777777776" font-size="0.1527777777777778" font-family="Century Gothic" font-weight="700" fill="#AF985D" text-anchor="start" textLength="4.050000000000001" lengthAdjust="spacingAndGlyphs">XLSX-ЭКСПОРТ</text>
+<text x="0.68" y="3.8088888888888888" font-size="0.1388888888888889" font-family="Century Gothic" font-weight="400" fill="#242424" text-anchor="start" textLength="4.050000000000001" lengthAdjust="spacingAndGlyphs">отдельных сервисных реализаций генерации Excel-файлов</text>
+<text x="5.28" y="3.3233333333333333" font-size="0.3333333333333333" font-family="Century Gothic" font-weight="700" fill="#0067BC" text-anchor="start" textLength="4.050000000000001" lengthAdjust="spacingAndGlyphs">12</text>
+<text x="5.28" y="3.5727777777777776" font-size="0.1527777777777778" font-family="Century Gothic" font-weight="700" fill="#0067BC" text-anchor="start" textLength="4.050000000000001" lengthAdjust="spacingAndGlyphs">ОБМЕН МЕЖДУ МОДУЛЯМИ</text>
+<text x="5.28" y="3.8088888888888888" font-size="0.1388888888888889" font-family="Century Gothic" font-weight="400" fill="#242424" text-anchor="start" textLength="4.050000000000001" lengthAdjust="spacingAndGlyphs">направлений передачи данных явно описаны в материалах проекта</text>
+<text x="0.55" y="4.438888888888889" font-size="0.1388888888888889" font-family="Century Gothic" font-weight="400" fill="#566064" text-anchor="start" textLength="8.93" lengthAdjust="spacingAndGlyphs">Методика: формы посчитаны по HTML-тегам, таблицы и поля - по ORM-описаниям Python. 2 296 полей не равны числу уникальных предметных показателей. Для точного счета параметров и связей нужен единый словарь данных.</text>
 </svg>

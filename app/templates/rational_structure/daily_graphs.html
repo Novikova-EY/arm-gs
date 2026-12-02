@@ -1,0 +1,89 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ page_title }}{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/rational_structure/daily_graphs.css') }}?v=3">
+{% endblock %}
+
+{% block content %}
+{% if current_user.is_authenticated %}
+<div class="daily-graphs-page">
+  <div class="daily-graphs-heading">
+    <div>
+      <a class="daily-graphs-back" href="{{ url_for('rational_structure_module_bp.hub') }}">Модуль «Рациональная структура»</a>
+      <h1>{{ page_title }}</h1>
+      <p class="daily-graphs-description">
+        Средняя конфигурация суточного графика потребления мощности за 2017–2020 годы, о.е.; часы указаны по московскому времени.
+      </p>
+    </div>
+  </div>
+
+  <div class="daily-graphs-toolbar">
+    <span class="daily-graphs-count">Месяцев: {{ month_groups|length }} · энергозон: {{ month_groups[0].zones|length if month_groups else 0 }} · часов в сутках: 24</span>
+    <a class="daily-graphs-export-link" href="{{ url_for('daily_graphs_mock_export') }}" target="_blank" rel="noopener noreferrer">Выгрузить JSON</a>
+    {% if can_edit %}
+    <span id="dailyGraphSaveStatus" class="daily-graphs-save-status" role="status" aria-live="polite">
+      Изменения сохраняются автоматически
+    </span>
+    {% else %}
+    <span class="daily-graphs-readonly">Режим просмотра</span>
+    {% endif %}
+  </div>
+
+  <div class="daily-graphs-table-wrap">
+    <table class="table table-sm table-bordered daily-graphs-table" id="dailyGraphsTable">
+      <thead>
+        <tr>
+          <th class="daily-graphs-zone-number" scope="col">№</th>
+          <th class="daily-graphs-zone-name" scope="col">Энергозона</th>
+          {% for hour in range(1, 25) %}
+          <th class="daily-graphs-hour" scope="col" title="{{ hour }}-й час">{{ hour }}</th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for month in month_groups %}
+        <tr class="daily-graphs-month-row">
+          <th colspan="26" scope="rowgroup">{{ month.name }}</th>
+        </tr>
+        {% for zone in month.zones %}
+        <tr>
+          <th class="daily-graphs-zone-number" scope="row">{{ zone.number }}</th>
+          <th class="daily-graphs-zone-name" scope="row">{{ zone.name }}</th>
+          {% for value in zone["values"] %}
+          <td>
+            {% if can_edit %}
+            <input class="daily-graphs-value"
+                   type="text"
+                   inputmode="decimal"
+                   aria-label="{{ zone.name }}, {{ month.name }}, час {{ loop.index }}"
+                   value="{{ value }}"
+                   data-zone-number="{{ zone.number }}"
+                   data-month-number="{{ month.number }}"
+                   data-hour-number="{{ loop.index }}"
+                   data-original-value="{{ value }}">
+            {% else %}
+            <span class="daily-graphs-value-readonly">{{ value }}</span>
+            {% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="daily-graphs-footnote">Значения приведены в относительных единицах. Для сохранения измененного значения нажмите Enter или перейдите к другой ячейке.</p>
+</div>
+{% if can_edit %}
+<script>
+  window.dailyGraphsConfig = {
+    saveUrl: {{ url_for('rational_structure_module_bp.daily_graphs_update_value')|tojson }},
+    csrfToken: {% if csrf_token is string %}{{ csrf_token|tojson }}{% else %}{{ csrf_token()|tojson }}{% endif %}
+  };
+</script>
+{% endif %}
+<script src="{{ url_for('static', filename='js/rational_structure/daily_graphs.js') }}?v=2" defer></script>
+{% endif %}
+{% endblock %}

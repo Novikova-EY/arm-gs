@@ -1,4 +1,4 @@
-from flask import jsonify, render_template, request
+from flask import jsonify, render_template, request, send_file
 from flask_login import login_required
 
 from app.generation.routes import generation_bp
@@ -6,6 +6,21 @@ from app.generation.services.lcoe_calculation_parameters import (
     get_lcoe_calculation_parameters,
     save_lcoe_calculation_parameter,
 )
+from app.generation.services.lcoe_calculation_parameters_export_services import (
+    export_lcoe_calculation_parameters_to_excel,
+)
+
+
+@generation_bp.route("/lcoe/calculation-parameters/export", methods=["GET"])
+@login_required
+def export_lcoe_calculation_parameters():
+    excel_file = export_lcoe_calculation_parameters_to_excel(get_lcoe_calculation_parameters())
+    return send_file(
+        excel_file,
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        as_attachment=True,
+        download_name="Исходные_параметры_LCOE.xlsx",
+    )
 
 
 @generation_bp.route("/lcoe/calculation-parameters", methods=["GET", "POST"])

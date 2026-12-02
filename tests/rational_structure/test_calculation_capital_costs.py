@@ -21,6 +21,7 @@ from app.rational_structure.services.calculation_parameters_services import (
     _lcoe_thermal_column,
     _lcoe_thermal_fuel_cost,
     _lcoe_renewable_capital_cost,
+    _lcoe_renewable_fixed_cost,
     _thermal_capital_cost_factor,
     _technology_value_display_digits,
     _thermal_power_is_at_least,
@@ -481,6 +482,33 @@ def test_automatic_fixed_costs_use_lcoe_values_for_renewables_and_existing_hydro
     assert costs[id(wind)]["fixed_cost"] == Decimal("3.3968379040714285")
     assert costs[id(hydro)]["fixed_cost"] == Decimal("2.0534763599999997")
     assert "fixed_cost" not in costs[id(new_hydro)]
+
+
+def test_automatic_fixed_cost_for_vie_is_weighted_by_installed_wind_and_solar_power():
+    renewable = SimpleNamespace(
+        id=5,
+        name="ВИЭ",
+        energy_zone_id=1,
+        technology_type_id=4,
+    )
+    aggregate_details = [
+        {"station_type": "вэс", "power": Decimal("75")},
+        {"station_type": "сэс", "power": Decimal("25")},
+    ]
+
+    costs = _automatic_fuel_cost_values(
+        [renewable],
+        None,
+        {4: "ВИЭ"},
+        aggregate_details_by_row={renewable.id: aggregate_details},
+    )
+    expected = (
+        Decimal("3.3968379040714285") * Decimal("75")
+        + Decimal("1.5469510651363637") * Decimal("25")
+    ) / Decimal("100")
+
+    assert costs[id(renewable)]["fixed_cost"] == expected
+    assert _lcoe_renewable_fixed_cost(renewable, _DEFAULT_PARAMETERS, []) is None
 
 
 def test_automatic_fixed_cost_uses_edited_lcoe_cell_value():

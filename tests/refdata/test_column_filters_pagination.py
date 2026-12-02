@@ -117,6 +117,62 @@ def test_scalar_options_keep_display_order(reference_query):
     assert options == {"First": 4, "Second": 3, "Third": 2, "Fourth": 1, "": None}
 
 
+def test_unmapped_scalar_properties_are_filterable_values():
+    from types import SimpleNamespace
+
+    from app.refdata.services.column_filters import _column_values
+
+    row = SimpleNamespace(display_order=7)
+    mapper = SimpleNamespace(column_attrs=(), relationships={})
+
+    assert _column_values(row, "display_order", mapper) == [("7", 7)]
+
+
+def test_technology_availability_options_use_display_names():
+    from types import SimpleNamespace
+
+    from app.refdata.services.column_filters import _column_values
+
+    profile = SimpleNamespace(
+        technology_availability=SimpleNamespace(name="открытая"),
+        display_order=4,
+    )
+    mapper = SimpleNamespace(
+        column_attrs=(),
+        relationships={"technology_availability": SimpleNamespace(uselist=False)},
+    )
+
+    assert _column_values(profile, "technology_availability", mapper) == [("открытая", None)]
+
+
+def test_ordinal_and_nested_relation_columns_support_filters(reference_query):
+    import json
+
+    app, query = reference_query
+    rows = query.all()
+    for index, row in enumerate(rows, start=1):
+        row._refdata_display_number = index
+    with app.test_request_context(
+        "/refdata/example",
+        query_string={
+            "refdata_column_0": json.dumps(["3"]),
+            "refdata_column_1": json.dumps(["North"]),
+        },
+    ):
+        result = paginate_refdata(
+            query,
+            ("__row_number__", "first_district.name"),
+            page=1,
+            per_page=10,
+        )
+
+    assert [row.name for row in result.items] == ["Gamma"]
+    assert {option["value"] for option in result.refdata_filter_options[0]["options"]} == {
+        "1", "2", "3", "4", "5",
+    }
+    assert result.refdata_filter_options[1]["filterKey"] == "refdata_column_1"
+
+
 def test_computed_related_properties_use_names_not_object_representations(reference_query):
     app, query = reference_query
     with app.test_request_context("/refdata/energy_area", query_string={"refdata_column_1": '["North"]'}):

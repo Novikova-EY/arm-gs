@@ -9,7 +9,7 @@ from collections import defaultdict
 from io import BytesIO
 import time
 import pandas as pd
-from sqlalchemy import func
+from sqlalchemy import func, or_, update
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 
@@ -511,20 +511,454 @@ def _machine_requires_new_equipment_group(
     return _year_has_plan_feature(year_number, version_id)
 
 
-def _find_equipment_group_by_external_code(
-    external_code: str | None,
-    version_id: int | None,
-) -> EquipmentGroup | None:
-    """Ищет EquipmentGroup по стабильному external_code в пределах версии БД."""
+def _resolve_import_equipment_group_id_for_version(
+    source_group_id: int | None,
+    target_version_id: int | None,
+    source_version_id: int | None,
+) -> int | None:
+    """Переносит ID группы из исходной версии в целевую по external_code."""
+    if source_group_id is None:
+        return None
+    if source_version_id is None:
+        return source_group_id
+
+    source_group = load_by_id_with_version_or_anchor(
+        EquipmentGroup, source_group_id, source_version_id
+    )
+    if source_group is None:
+        return None
+    external_code = (getattr(source_group, "external_code", None) or "").strip()
     if not external_code:
         return None
 
     query = EquipmentGroup.query.filter(EquipmentGroup.external_code == external_code)
-    if version_id is None:
-        query = query.filter(EquipmentGroup.database_version_id.is_(None))
-    else:
-        query = query.filter(EquipmentGroup.database_version_id == version_id)
+    query = filter_by_explicit_db_version(
+        query, EquipmentGroup, target_version_id
+    )
+    target_group = query.order_by(EquipmentGroup.id.asc()).first()
+    return getattr(target_group, "id", None)
+
+
+def _find_equipment_group_by_external_code(
+    external_code: str,
+    version_id: int,
+    station_type_link_id: int,
+) -> EquipmentGroup | None:
+    # Старый external_code мог быть рассчитан по ref_uuid ошибочно назначенного типа.
+    query = EquipmentGroup.query.join(
+        EquipmentGroupSet, EquipmentGroupSet.equipment_group_id == EquipmentGroup.id
+    ).filter(
+        EquipmentGroup.external_code == external_code,
+        EquipmentGroupSet.equipment_group_set_station_id == station_type_link_id,
+    )
+    query = filter_by_explicit_db_version(query, EquipmentGroup, version_id)
     return query.order_by(EquipmentGroup.id.asc()).first()
+
+
+def _find_referenced_equipment_group_ids(
+    equipment_group_ids: set[int],
+    *,
+    excluded_table_fullnames: set[str] | None = None,
+) -> set[int]:
+    if not equipment_group_ids:
+        return set()
+
+    group_table = EquipmentGroup.__table__
+    target = f"{group_table.fullname}.id"
+    excluded_tables = set(excluded_table_fullnames or ())
+    referenced_ids = set()
+    for table in group_table.metadata.tables.values():
+        if table.fullname in excluded_tables:
+            continue
+        for foreign_key in table.foreign_keys:
+            if foreign_key.target_fullname != target:
+                continue
+            column = foreign_key.parent
+            rows = db.session.query(column).filter(column.in_(equipment_group_ids)).distinct()
+            referenced_ids.update(value for (value,) in rows.all())
+    return referenced_ids
+
+
+def _transfer_equipment_group_references_if_safe(
+    source_group_id: int,
+    target_group_id: int,
+) -> bool:
+    """Переносит неагрегатные ссылки, если в целевой группе нет конфликтующих строк."""
+    if MachineFuelParam.query.filter_by(equipment_group_id=source_group_id).first():
+        return False
+
+    group_table = EquipmentGroup.__table__
+    target = f"{group_table.fullname}.id"
+    excluded_tables = {
+        EquipmentGroupSet.__table__.fullname,
+        MachineFuelParam.__table__.fullname,
+    }
+    source_columns_by_table = defaultdict(list)
+
+    for table in group_table.metadata.tables.values():
+        if table.fullname in excluded_tables:
+            continue
+        for foreign_key in table.foreign_keys:
+            if foreign_key.target_fullname != target:
+                continue
+            column = foreign_key.parent
+            source_exists = db.session.query(column).filter(column == source_group_id).first()
+            if source_exists:
+                source_columns_by_table[table].append(column)
+
+    for table, columns in source_columns_by_table.items():
+        if len(columns) != 1:
+            return False
+        column = columns[0]
+        if db.session.query(column).filter(column == target_group_id).first():
+            return False
+
+    moved_rows = 0
+    for table, columns in source_columns_by_table.items():
+        column = columns[0]
+        result = db.session.execute(
+            update(table)
+            .where(column == source_group_id)
+            .values({column: target_group_id})
+        )
+        moved_rows += result.rowcount or 0
+
+    if moved_rows:
+        get_fuel_import_logger(__name__).info(
+            "[IMPORT_FUEL_DB] Перенесены ссылки с группы %s на группу %s: %s записей",
+            source_group_id,
+            target_group_id,
+            moved_rows,
+        )
+    return True
+
+
+def _reassign_machine_fuel_params_to_target_group(
+    source_group_id: int,
+    target_group_id: int,
+    station_id: int,
+    version_id: int | None,
+) -> bool:
+    if version_id is None:
+        return False
+
+    source_params = MachineFuelParam.query.filter_by(
+        equipment_group_id=source_group_id
+    ).all()
+    if not source_params:
+        return True
+
+    joined_params = db.session.query(MachineFuelParam, Machine).join(
+        Machine, Machine.id == MachineFuelParam.machine_id
+    ).filter(MachineFuelParam.equipment_group_id == source_group_id).all()
+    if len(joined_params) != len(source_params):
+        return False
+    if any(
+        machine.id_station != station_id
+        or machine.database_version_id != version_id
+        or getattr(fuel_param, "database_version_id", None) not in (None, version_id)
+        for fuel_param, machine in joined_params
+    ):
+        return False
+
+    for fuel_param, _ in joined_params:
+        fuel_param.equipment_group_id = target_group_id
+        db.session.add(fuel_param)
+    db.session.flush()
+    get_fuel_import_logger(__name__).info(
+        "[IMPORT_FUEL_DB] Перенесены MachineFuelParam с группы %s на группу %s: %s агрегатов",
+        source_group_id,
+        target_group_id,
+        len(joined_params),
+    )
+    return True
+
+
+def _delete_unreferenced_equipment_groups(equipment_group_ids: set[int]) -> tuple[int, int]:
+    if not equipment_group_ids:
+        return 0, 0
+
+    db.session.flush()
+    referenced_ids = _find_referenced_equipment_group_ids(equipment_group_ids)
+    groups = EquipmentGroup.query.filter(EquipmentGroup.id.in_(equipment_group_ids)).all()
+    deleted = 0
+    retained = 0
+    for group in groups:
+        if group.id in referenced_ids:
+            retained += 1
+            continue
+        db.session.delete(group)
+        deleted += 1
+    return deleted, retained
+
+
+def _remove_unreferenced_duplicate_numb_groups(
+    file_pair_numbs: dict[tuple[int, int, int | None], int],
+) -> tuple[int, int, int]:
+    """Удаляет дубли NUMB без агрегатов, только по связям строк текущего файла."""
+    duplicate_links_by_id = {}
+    unlinked_duplicate_group_ids = set()
+    unlinked_duplicate_targets = defaultdict(set)
+    duplicate_groups_by_numb_version = {}
+    linked_group_ids_by_numb_version = {}
+    for (station_id, equipment_group_type_id, version_id), numb in sorted(
+        file_pair_numbs.items(),
+        key=lambda item: (item[0][0], item[0][1], item[0][2] if item[0][2] is not None else -1),
+    ):
+        if numb is None:
+            continue
+
+        numb_version = (numb, version_id)
+        if numb_version not in duplicate_groups_by_numb_version:
+            duplicate_group_query = EquipmentGroup.query.filter(EquipmentGroup.numb == numb)
+            duplicate_group_query = filter_by_explicit_db_version(
+                duplicate_group_query, EquipmentGroup, version_id
+            )
+            duplicate_groups_by_numb_version[numb_version] = duplicate_group_query.all()
+        duplicate_groups = duplicate_groups_by_numb_version[numb_version]
+        duplicate_group_ids = {group.id for group in duplicate_groups}
+        if len(duplicate_group_ids) < 2:
+            continue
+
+        duplicate_query = (
+            EquipmentGroupSet.query
+            .join(EquipmentGroup, EquipmentGroupSet.equipment_group_id == EquipmentGroup.id)
+            .join(
+                EquipmentGroupSetStation,
+                EquipmentGroupSet.equipment_group_set_station_id == EquipmentGroupSetStation.id,
+            )
+            .filter(
+                EquipmentGroup.id.in_(duplicate_group_ids),
+                EquipmentGroupSetStation.station_id == station_id,
+                EquipmentGroupSetStation.equipment_group_type_id == equipment_group_type_id,
+            )
+        )
+        duplicate_query = filter_by_explicit_db_version(
+            duplicate_query, EquipmentGroupSetStation, version_id
+        )
+        pair_links = duplicate_query.all()
+        for link in pair_links:
+            duplicate_links_by_id[link.id] = link
+
+        linked_pair_group_ids = {link.equipment_group_id for link in pair_links}
+        if not linked_pair_group_ids:
+            continue
+
+        linked_group_names = {
+            group.id: group.name
+            for group in duplicate_groups
+            if group.id in linked_pair_group_ids and group.name
+        }
+        # У непривязанной группы название – единственный признак связи со строкой файла.
+        if numb_version not in linked_group_ids_by_numb_version:
+            linked_group_ids_by_numb_version[numb_version] = {
+                group_id
+                for (group_id,) in db.session.query(EquipmentGroupSet.equipment_group_id)
+                .filter(EquipmentGroupSet.equipment_group_id.in_(duplicate_group_ids))
+                .distinct()
+                .all()
+            }
+        all_linked_group_ids = linked_group_ids_by_numb_version[numb_version]
+        for group in duplicate_groups:
+            if group.id in all_linked_group_ids or not group.name:
+                continue
+            matching_target_ids = {
+                group_id
+                for group_id, name in linked_group_names.items()
+                if name == group.name
+            }
+            if matching_target_ids:
+                unlinked_duplicate_group_ids.add(group.id)
+                unlinked_duplicate_targets[group.id].update(matching_target_ids)
+
+    for source_group_id, target_group_ids in unlinked_duplicate_targets.items():
+        if len(target_group_ids) == 1:
+            _transfer_equipment_group_references_if_safe(
+                source_group_id, next(iter(target_group_ids))
+            )
+
+    duplicate_links = list(duplicate_links_by_id.values())
+    duplicate_group_ids = {
+        link.equipment_group_id for link in duplicate_links
+    } | unlinked_duplicate_group_ids
+    if not duplicate_group_ids:
+        return 0, 0, 0
+
+    machine_references = {
+        group_id
+        for (group_id,) in db.session.query(MachineFuelParam.equipment_group_id)
+        .filter(MachineFuelParam.equipment_group_id.in_(duplicate_group_ids))
+        .distinct()
+        .all()
+    }
+    other_references = _find_referenced_equipment_group_ids(
+        duplicate_group_ids,
+        excluded_table_fullnames={EquipmentGroupSet.__table__.fullname},
+    )
+
+    safe_to_remove = duplicate_group_ids - machine_references - other_references
+    retained = len(duplicate_group_ids - safe_to_remove)
+    if not safe_to_remove:
+        return 0, 0, retained
+
+    removed_links = 0
+    for link in duplicate_links:
+        if link.equipment_group_id in safe_to_remove:
+            db.session.delete(link)
+            removed_links += 1
+    db.session.flush()
+
+    deleted, still_referenced = _delete_unreferenced_equipment_groups(safe_to_remove)
+    return removed_links, deleted, retained + still_referenced
+
+
+def _remove_unused_mismatched_equipment_group_links(
+    station_id: int,
+    equipment_group_type_id: int,
+    version_id: int | None,
+    numb: int | None,
+    target_equipment_group_ids: set[int],
+    previous_equipment_group_ids: set[int] | None = None,
+    matching_target_group_ids: set[int] | None = None,
+) -> tuple[int, int, set[int]]:
+    """Удаляет связи неверного типа по строкам файла, не затрагивая используемые группы."""
+    if not target_equipment_group_ids:
+        return 0, 0, set()
+
+    previous_group_ids = set(previous_equipment_group_ids or ()) - target_equipment_group_ids
+    stale_conditions = []
+    if previous_group_ids:
+        stale_conditions.append(EquipmentGroup.id.in_(previous_group_ids))
+    if numb is not None:
+        stale_conditions.append(
+            (EquipmentGroup.numb == numb)
+            & (EquipmentGroupSetStation.equipment_group_type_id != equipment_group_type_id)
+        )
+    if not stale_conditions:
+        return 0, 0, set()
+
+    query = (
+        EquipmentGroupSet.query
+        .join(EquipmentGroup, EquipmentGroupSet.equipment_group_id == EquipmentGroup.id)
+        .join(
+            EquipmentGroupSetStation,
+            EquipmentGroupSet.equipment_group_set_station_id == EquipmentGroupSetStation.id,
+        )
+        .filter(
+            EquipmentGroupSetStation.station_id == station_id,
+            EquipmentGroup.id.notin_(target_equipment_group_ids),
+            or_(*stale_conditions),
+        )
+    )
+    query = filter_by_explicit_db_version(query, EquipmentGroup, version_id)
+    query = filter_by_explicit_db_version(query, EquipmentGroupSetStation, version_id)
+    links_by_id = {link.id: link for link in query.all()}
+    target_ids_by_identity = defaultdict(set)
+
+    # Межстанционную связь снимаем только при полном совпадении идентичности группы из файла.
+    if numb is not None and matching_target_group_ids:
+        target_query = EquipmentGroup.query.filter(
+            EquipmentGroup.id.in_(matching_target_group_ids),
+            EquipmentGroup.numb == numb,
+        )
+        target_query = filter_by_explicit_db_version(target_query, EquipmentGroup, version_id)
+        for target in target_query.all():
+            identity = (
+                target.name,
+                target.name_ext,
+                target.regional_district_id,
+                target.regional_energy_system_id,
+            )
+            if target.name:
+                target_ids_by_identity[identity].add(target.id)
+
+        if target_ids_by_identity:
+            duplicate_query = EquipmentGroup.query.filter(EquipmentGroup.numb == numb)
+            duplicate_query = filter_by_explicit_db_version(
+                duplicate_query, EquipmentGroup, version_id
+            )
+            matching_duplicate_ids = set()
+            for duplicate in duplicate_query.all():
+                identity = (
+                    duplicate.name,
+                    duplicate.name_ext,
+                    duplicate.regional_district_id,
+                    duplicate.regional_energy_system_id,
+                )
+                if duplicate.id not in matching_target_group_ids and identity in target_ids_by_identity:
+                    matching_duplicate_ids.add(duplicate.id)
+
+            if matching_duplicate_ids:
+                cross_station_query = (
+                    EquipmentGroupSet.query
+                    .join(
+                        EquipmentGroupSetStation,
+                        EquipmentGroupSet.equipment_group_set_station_id == EquipmentGroupSetStation.id,
+                    )
+                    .filter(
+                        EquipmentGroupSet.equipment_group_id.in_(matching_duplicate_ids),
+                        EquipmentGroupSetStation.station_id.isnot(None),
+                        EquipmentGroupSetStation.station_id != station_id,
+                        or_(
+                            EquipmentGroupSetStation.equipment_group_type_id.is_(None),
+                            EquipmentGroupSetStation.equipment_group_type_id != equipment_group_type_id,
+                        ),
+                    )
+                )
+                cross_station_query = filter_by_explicit_db_version(
+                    cross_station_query, EquipmentGroupSetStation, version_id
+                )
+                for link in cross_station_query.all():
+                    links_by_id[link.id] = link
+
+    links_by_group_id = defaultdict(list)
+    for link in links_by_id.values():
+        links_by_group_id[link.equipment_group_id].append(link)
+
+    candidate_group_ids = set(previous_group_ids)
+    removed = 0
+    retained = 0
+    for group_id, group_links in links_by_group_id.items():
+        candidate_group_ids.add(group_id)
+        removable_link_ids = {link.id for link in group_links}
+        remaining_links = [
+            link
+            for link in EquipmentGroupSet.query.filter_by(equipment_group_id=group_id).all()
+            if link.id not in removable_link_ids
+        ]
+        group = EquipmentGroup.query.filter_by(id=group_id).first()
+        target_ids = target_ids_by_identity.get(
+            (
+                getattr(group, "name", None),
+                getattr(group, "name_ext", None),
+                getattr(group, "regional_district_id", None),
+                getattr(group, "regional_energy_system_id", None),
+            ),
+            set(),
+        )
+        if (
+            not target_ids
+            and group_id in previous_group_ids
+            and matching_target_group_ids
+            and len(matching_target_group_ids) == 1
+        ):
+            target_ids = set(matching_target_group_ids)
+        if not remaining_links and len(target_ids) == 1:
+            target_group_id = next(iter(target_ids))
+            _reassign_machine_fuel_params_to_target_group(
+                group_id, target_group_id, station_id, version_id
+            )
+        if MachineFuelParam.query.filter_by(equipment_group_id=group_id).first() is not None:
+            retained += 1
+            continue
+        if not remaining_links and len(target_ids) == 1:
+            _transfer_equipment_group_references_if_safe(group_id, target_group_id)
+
+        for link in group_links:
+            db.session.delete(link)
+            removed += 1
+
+    return removed, retained, candidate_group_ids
 
 
 def _equipment_group_matches_station_link(
@@ -701,7 +1135,7 @@ def _find_kotelnaya_equipment_group_type_for_version(
     db_version_id: int | None,
 ) -> EquipmentGroupType | None:
     """Ищет refdata-тип группы оборудования `котельная` в заданной версии БД."""
-    return _find_equipment_group_by_name_or_mapping("котельная", db_version_id)
+    return _find_equipment_group_type_by_name("котельная", db_version_id)
 
 
 def _find_or_create_kotelnaya_type_station_link(
@@ -736,6 +1170,258 @@ def _find_or_create_kotelnaya_type_station_link(
     db.session.add(link)
     db.session.flush()
     return link, True
+
+
+def _remove_non_target_standalone_equipment_group_type_sets(
+    equipment_group_id: int,
+    version_id: int | None,
+    target_type_id: int,
+) -> int:
+    """Удаляет чужие типы только у этой группы, не удаляя общие TypeStation-связи."""
+    query = (
+        EquipmentGroupSet.query
+        .join(
+            EquipmentGroupSetStation,
+            EquipmentGroupSet.equipment_group_set_station_id == EquipmentGroupSetStation.id,
+        )
+        .filter(
+            EquipmentGroupSet.equipment_group_id == equipment_group_id,
+            EquipmentGroupSetStation.station_id.is_(None),
+            or_(
+                EquipmentGroupSetStation.equipment_group_type_id.is_(None),
+                EquipmentGroupSetStation.equipment_group_type_id != target_type_id,
+            ),
+        )
+    )
+    if version_id is None:
+        query = query.filter(EquipmentGroupSetStation.database_version_id.is_(None))
+    else:
+        query = query.filter(EquipmentGroupSetStation.database_version_id == version_id)
+
+    obsolete_sets = query.all()
+    for group_set in obsolete_sets:
+        db.session.delete(group_set)
+    if obsolete_sets:
+        db.session.flush()
+        group = db.session.get(EquipmentGroup, equipment_group_id)
+        if group is not None:
+            db.session.expire(group, ["equipment_group_links_v2"])
+    return len(obsolete_sets)
+
+
+def _remove_station_bound_kotelnye_duplicates(
+    target_group: EquipmentGroup,
+    version_id: int,
+    *,
+    numb: int | None,
+    name_ext: str | None,
+    main: int | None,
+) -> tuple[int, int, int]:
+    """Снимает единственную старую station-связь для той же котельной, если ее identity однозначна."""
+    if target_group.id is None or numb is None or not name_ext or main is None:
+        return 0, 0, 0
+
+    candidates_query = EquipmentGroup.query.filter(
+        EquipmentGroup.id != target_group.id,
+        EquipmentGroup.numb == numb,
+        EquipmentGroup.name_ext == name_ext,
+        EquipmentGroup.main == main,
+        func.lower(EquipmentGroup.name).contains("котельн"),
+    )
+    candidates_query = filter_by_explicit_db_version(
+        candidates_query, EquipmentGroup, version_id
+    )
+    candidates = candidates_query.all()
+    if len(candidates) != 1:
+        return 0, 0, 0
+
+    source_group = candidates[0]
+    source_sets_query = (
+        EquipmentGroupSet.query
+        .join(
+            EquipmentGroupSetStation,
+            EquipmentGroupSet.equipment_group_set_station_id == EquipmentGroupSetStation.id,
+        )
+        .filter(
+            EquipmentGroupSet.equipment_group_id == source_group.id,
+            EquipmentGroupSetStation.station_id.isnot(None),
+        )
+    )
+    source_sets_query = filter_by_explicit_db_version(
+        source_sets_query, EquipmentGroupSetStation, version_id
+    )
+    source_sets = source_sets_query.all()
+    all_source_sets = EquipmentGroupSet.query.filter_by(
+        equipment_group_id=source_group.id
+    ).all()
+    if not source_sets:
+        return 0, 0, 0
+    if len(source_sets) != 1 or len(all_source_sets) != 1:
+        return 0, 0, 1
+
+    source_link = db.session.query(EquipmentGroupSetStation).filter_by(
+        id=source_sets[0].equipment_group_set_station_id
+    ).first()
+    if source_link is None or source_link.station_id is None:
+        return 0, 0, 1
+    station_id = source_link.station_id
+    if MachineFuelParam.query.filter_by(equipment_group_id=source_group.id).first():
+        if not _reassign_machine_fuel_params_to_target_group(
+            source_group.id, target_group.id, station_id, version_id
+        ):
+            return 0, 0, 1
+    if not _transfer_equipment_group_references_if_safe(source_group.id, target_group.id):
+        return 0, 0, 1
+
+    db.session.delete(source_sets[0])
+    db.session.flush()
+    db.session.expire(source_group, ["equipment_group_links_v2"])
+    deleted_groups, retained_groups = _delete_unreferenced_equipment_groups(
+        {source_group.id}
+    )
+    return 1, deleted_groups, retained_groups
+
+
+def _remove_extra_composite_parent_group_sets(
+    equipment_group_id: int,
+    station_id: int,
+    version_id: int | None,
+    target_type_id: int | None,
+) -> int:
+    query = (
+        db.session.query(EquipmentGroupSet, EquipmentGroupSetStation.equipment_group_type_id)
+        .join(
+            EquipmentGroupSetStation,
+            EquipmentGroupSet.equipment_group_set_station_id == EquipmentGroupSetStation.id,
+        )
+        .filter(
+            EquipmentGroupSet.equipment_group_id == equipment_group_id,
+            EquipmentGroupSetStation.station_id == station_id,
+        )
+    )
+    if version_id is None:
+        query = query.filter(EquipmentGroupSetStation.database_version_id.is_(None))
+    else:
+        query = query.filter(EquipmentGroupSetStation.database_version_id == version_id)
+
+    group_sets = query.all()
+    target_sets = [group_set for group_set, type_id in group_sets if type_id == target_type_id]
+    if len(target_sets) != 1:
+        return 0
+
+    target_set_id = target_sets[0].id
+    obsolete_sets = [group_set for group_set, _ in group_sets if group_set.id != target_set_id]
+    for group_set in obsolete_sets:
+        db.session.delete(group_set)
+    if obsolete_sets:
+        db.session.flush()
+    return len(obsolete_sets)
+
+
+def _remove_duplicate_composite_groups(
+    target_equipment_group_id: int,
+    station_id: int,
+    version_id: int | None,
+) -> tuple[int, set[int], int]:
+    target = EquipmentGroup.query.filter_by(id=target_equipment_group_id).first()
+    if target is None or target.numb is None or not target.name_ext:
+        return 0, set(), 0
+
+    duplicate_query = EquipmentGroup.query.filter(
+        EquipmentGroup.id != target.id,
+        EquipmentGroup.numb == target.numb,
+        EquipmentGroup.main == target.main,
+        EquipmentGroup.name_ext == target.name_ext,
+        EquipmentGroup.comp == target.comp,
+        EquipmentGroup.niv == target.niv,
+        EquipmentGroup.regional_district_id == target.regional_district_id,
+        EquipmentGroup.regional_energy_system_id == target.regional_energy_system_id,
+    )
+    duplicate_query = filter_by_explicit_db_version(duplicate_query, EquipmentGroup, version_id)
+
+    removed_links = 0
+    retained_groups = 0
+    candidate_group_ids = set()
+    for duplicate in duplicate_query.all():
+        candidate_group_ids.add(duplicate.id)
+        if MachineFuelParam.query.filter_by(equipment_group_id=duplicate.id).first() is not None:
+            retained_groups += 1
+            continue
+
+        all_sets = EquipmentGroupSet.query.filter_by(equipment_group_id=duplicate.id).all()
+        station_sets_query = (
+            EquipmentGroupSet.query
+            .join(
+                EquipmentGroupSetStation,
+                EquipmentGroupSet.equipment_group_set_station_id == EquipmentGroupSetStation.id,
+            )
+            .filter(
+                EquipmentGroupSet.equipment_group_id == duplicate.id,
+                EquipmentGroupSetStation.station_id == station_id,
+            )
+        )
+        if version_id is None:
+            station_sets_query = station_sets_query.filter(
+                EquipmentGroupSetStation.database_version_id.is_(None)
+            )
+        else:
+            station_sets_query = station_sets_query.filter(
+                EquipmentGroupSetStation.database_version_id == version_id
+            )
+        station_sets = station_sets_query.all()
+        station_set_ids = {group_set.id for group_set in station_sets}
+        remaining_sets = [group_set for group_set in all_sets if group_set.id not in station_set_ids]
+        if not station_sets and remaining_sets:
+            candidate_group_ids.discard(duplicate.id)
+            continue
+        if not remaining_sets:
+            _transfer_equipment_group_references_if_safe(duplicate.id, target.id)
+
+        for group_set in station_sets:
+            db.session.delete(group_set)
+            removed_links += 1
+
+        if station_sets:
+            db.session.flush()
+        elif remaining_sets:
+            candidate_group_ids.discard(duplicate.id)
+
+    return removed_links, candidate_group_ids, retained_groups
+
+
+def _clear_composite_group_type_sets_without_machines(
+    equipment_group_id: int,
+    station_id: int,
+    version_id: int | None,
+) -> int:
+    if MachineFuelParam.query.filter_by(equipment_group_id=equipment_group_id).first() is not None:
+        return 0
+
+    query = (
+        db.session.query(EquipmentGroupSet, EquipmentGroupSetStation.equipment_group_type_id)
+        .join(
+            EquipmentGroupSetStation,
+            EquipmentGroupSet.equipment_group_set_station_id == EquipmentGroupSetStation.id,
+        )
+        .filter(
+            EquipmentGroupSet.equipment_group_id == equipment_group_id,
+            EquipmentGroupSetStation.station_id == station_id,
+        )
+    )
+    if version_id is None:
+        query = query.filter(EquipmentGroupSetStation.database_version_id.is_(None))
+    else:
+        query = query.filter(EquipmentGroupSetStation.database_version_id == version_id)
+
+    group_sets = query.all()
+    null_type_sets = [group_set for group_set, type_id in group_sets if type_id is None]
+    preserve_id = null_type_sets[0].id if null_type_sets else None
+    obsolete_sets = [group_set for group_set, _ in group_sets if group_set.id != preserve_id]
+    for group_set in obsolete_sets:
+        db.session.delete(group_set)
+    if obsolete_sets:
+        db.session.flush()
+    return len(obsolete_sets)
 
 
 def _get_equipment_group_from_row(row, df_columns) -> str | None:
@@ -871,34 +1557,43 @@ def _safe_int(value) -> int | None:
     return None
 
 
-def _resolve_fuel_source_ids_for_import(
-    df: pd.DataFrame, versions: list[DatabaseVersion],
-) -> pd.DataFrame:
-    """Приводит ID к версии ТОПЛИВО до межверсионной обработки по external_code."""
-    id_columns = [
-        (column, model)
-        for column, model in (("id_station", Station), ("id_machine", Machine))
-        if column in df.columns
-        and any(_safe_int(value) is not None for value in df[column])
-    ]
-    if not id_columns:
-        return df
-
+def _fuel_source_version_id(versions: list[DatabaseVersion]) -> int | None:
+    """Находит исходную версию файла по имени, например id=20 «СиПР 2026-2031 (ТОПЛИВО)»."""
     fuel_versions = [
         version for version in versions
         if re.search(r"\bтопливо\b", version.version_number, flags=re.IGNORECASE)
     ]
-    if not fuel_versions:
-        # Без отдельной версии ТОПЛИВО остается доступен импорт обычного экспорта страницы.
-        return df
     if len(fuel_versions) > 1:
         raise ValueError(
             "Найдены несколько версий БД ТОПЛИВО: "
             + ", ".join(version.version_number for version in fuel_versions)
             + ". Невозможно однозначно определить исходную версию ID из файла."
         )
+    return fuel_versions[0].id if fuel_versions else None
 
-    source_version_id = fuel_versions[0].id
+
+def _resolve_fuel_source_ids_for_import(
+    df: pd.DataFrame, versions: list[DatabaseVersion],
+) -> pd.DataFrame:
+    """Приводит ID к исходной версии ТОПЛИВО до межверсионной обработки по external_code."""
+    id_columns = [
+        (column, model)
+        for column, model in (
+            ("id_station", Station),
+            ("id_machine", Machine),
+            ("equipment_group_id", EquipmentGroup),
+        )
+        if column in df.columns
+        and any(_safe_int(value) is not None for value in df[column])
+    ]
+    if not id_columns:
+        return df
+
+    source_version_id = _fuel_source_version_id(versions)
+    if source_version_id is None:
+        # Без отдельной версии ТОПЛИВО остается доступен импорт обычного экспорта страницы.
+        return df
+
     resolved = df.copy()
     for column, model in id_columns:
         source_ids = {}
@@ -906,7 +1601,7 @@ def _resolve_fuel_source_ids_for_import(
             entity_id = _safe_int(value)
             if entity_id is None or entity_id in source_ids:
                 continue
-            # Экспорт другой версии также принимается: сначала ищем его аналог в ТОПЛИВО.
+            # Включая equipment_group_id: в каждой версии у одной сущности собственный PK.
             entity = load_by_id_with_version_or_anchor(model, entity_id, source_version_id)
             source_ids[entity_id] = entity.id if entity is not None else entity_id
         resolved[column] = df[column].map(
@@ -1039,6 +1734,58 @@ def _find_equipment_groups_by_numb_for_station_external_code(
         seen_ids.add(candidate.id)
         result.append(candidate)
     return result
+
+
+def _find_shared_unlinked_group_targets(
+    pair_to_numb: dict[tuple[int, int, int | None], int],
+    pair_to_name_exts: dict[tuple[int, int, int | None], set[str]],
+) -> dict[tuple[int, int, int | None], int]:
+    """Reuse one unlinked group when a same-type NUMB is shared by file stations."""
+    pairs_by_numb_version = defaultdict(list)
+    for pair, numb in pair_to_numb.items():
+        name_exts = {
+            _normalize_equipment_group_name(value)
+            for value in pair_to_name_exts.get(pair, set())
+            if _normalize_equipment_group_name(value)
+        }
+        station_id, equipment_group_type_id, version_id = pair
+        pairs_by_numb_version[(numb, version_id)].append(
+            (pair, station_id, equipment_group_type_id, name_exts)
+        )
+
+    shared_targets = {}
+    for (numb, version_id), rows in pairs_by_numb_version.items():
+        if any(len(row[3]) != 1 for row in rows):
+            continue
+        rows = [
+            (pair, station_id, type_id, next(iter(name_exts)))
+            for pair, station_id, type_id, name_exts in rows
+        ]
+        if len({row[1] for row in rows}) < 2:
+            continue
+        if len({row[2] for row in rows}) != 1:
+            continue
+
+        source_name_exts = {row[3] for row in rows}
+        groups_query = EquipmentGroup.query.filter(EquipmentGroup.numb == numb)
+        groups_query = filter_by_explicit_db_version(
+            groups_query, EquipmentGroup, version_id
+        )
+        candidates = []
+        for group in groups_query.all():
+            if _normalize_equipment_group_name(group.name_ext) not in source_name_exts:
+                continue
+            if EquipmentGroupSet.query.filter_by(equipment_group_id=group.id).first():
+                continue
+            candidates.append(group)
+
+        if len(candidates) != 1:
+            continue
+        target_id = candidates[0].id
+        for pair, _station_id, _type_id, _name_ext in rows:
+            shared_targets[pair] = target_id
+
+    return shared_targets
 
 
 def _normalize_equipment_group_text_for_match(value) -> str:
@@ -1522,15 +2269,11 @@ def _normalize_equipment_group_name(text: str | None) -> str:
     return str(text).strip().lower().replace("\xa0", " ").replace("\u00a0", " ")
 
 
-def _find_equipment_group_by_name_or_mapping(
+def _find_equipment_group_type_by_name(
     group_text: str,
     db_version_id: int | None,
 ) -> EquipmentGroupType | None:
-    """
-    Ищет EquipmentGroupType по прямому совпадению имени
-    в явно заданной версии БД. Если версия не передана,
-    используется текущая версия, выбранная пользователем.
-    """
+    """Находит тип по точному имени в справочнике целевой версии БД."""
     group_norm_sql = _normalize_equipment_group_name(group_text)
     if not group_norm_sql:
         return None
@@ -1538,14 +2281,17 @@ def _find_equipment_group_by_name_or_mapping(
     target_version_id = db_version_id
     if target_version_id is None:
         target_version_id = get_current_db_version_id()
-    eq_query = EquipmentGroupType.query.filter(
-        _equipment_group_name_sql_normalized() == group_norm_sql
+
+    query = EquipmentGroupType.query.filter(
+        EquipmentGroupType.id > 0,
+        EquipmentGroupType.canonical_equipment_group_id.is_(None),
+        _equipment_group_name_sql_normalized() == group_norm_sql,
     )
-    if target_version_id is not None:
-        eq_query = filter_by_explicit_db_version(
-            eq_query, EquipmentGroupType, target_version_id
-        )
-    return eq_query.order_by(EquipmentGroupType.id.asc()).first()
+    query = filter_by_explicit_db_version(
+        query, EquipmentGroupType, target_version_id
+    )
+    matches = query.limit(2).all()
+    return matches[0] if len(matches) == 1 else None
 
 
 def _build_import_report_excel(df: pd.DataFrame, row_results: dict) -> BytesIO:
@@ -1677,13 +2423,16 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
     def _set_row_result(index, step: str, value: str) -> None:
         row_results[index][step] = value
 
-    # Кэш по имени группы и версии БД.
+    # Кэш по имени типа и версии справочника, в котором оно ищется.
     _eg_cache: dict[tuple[str, int | None], EquipmentGroupType | None] = {}
 
-    def _find_eg_cached(gt: str, vid: int | None) -> EquipmentGroupType | None:
+    def _find_eg_cached(
+        gt: str,
+        vid: int | None,
+    ) -> EquipmentGroupType | None:
         key = (_normalize_equipment_group_name(gt), vid)
         if key not in _eg_cache:
-            _eg_cache[key] = _find_equipment_group_by_name_or_mapping(gt, vid)
+            _eg_cache[key] = _find_equipment_group_type_by_name(gt, vid)
         return _eg_cache[key]
 
     current_version = get_current_db_version_id()
@@ -1693,63 +2442,15 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
     ).all()
     valid_version_ids = {v.id for v in all_db_versions}
     _require_import_db_version(current_version, valid_version_ids)
+    source_version_id = _fuel_source_version_id(all_db_versions)
     df = _resolve_fuel_source_ids_for_import(df, all_db_versions)
-
-    def _find_import_anchor_equipment_group_type(
-        group_text: str,
-        fallback_version_id: int | None = None,
-    ) -> EquipmentGroupType | None:
-        """
-        При импорте считаем текущую выбранную версию канонической.
-        Если в ней тип не найден, допускаем fallback к версии исходной электростанции.
-        """
-        if current_version in valid_version_ids:
-            canonical_type = _find_eg_cached(group_text, current_version)
-            if canonical_type is not None:
-                return canonical_type
-        if (
-            fallback_version_id in valid_version_ids
-            and fallback_version_id != current_version
-        ):
-            return _find_eg_cached(group_text, fallback_version_id)
-        return None
-
-    def _resolve_forced_equipment_group_type_for_version(
-        group_text: str,
-        target_version_id: int | None,
-        fallback_version_id: int | None = None,
-    ) -> EquipmentGroupType | None:
-        """
-        Берет канонический тип из текущей версии импорта и раскладывает
-        его по нужной версии БД через ref_uuid.
-        """
-        anchor_type = _find_import_anchor_equipment_group_type(
-            group_text,
-            fallback_version_id=fallback_version_id,
-        )
-        if anchor_type is None:
-            return None
-
-        anchor_version_id = getattr(anchor_type, "database_version_id", None)
-        if target_version_id == anchor_version_id or target_version_id is None:
-            return anchor_type
-
-        if target_version_id in valid_version_ids:
-            return _get_equipment_group_type_for_version(anchor_type, target_version_id)
-
-        return None
 
     def _resolve_version_id(entity) -> int:
         version_id = getattr(entity, "database_version_id", None)
         return version_id if version_id in valid_version_ids else current_version
 
     station_variants_cache: dict[int, list[Station]] = {}
-    equipment_group_type_version_cache: dict[
-        tuple[int, int], EquipmentGroupType | None
-    ] = {}
-    expanded_station_type_pairs_cache: dict[
-        tuple[int, int], list[tuple[int, int, int | None]]
-    ] = {}
+    expanded_station_type_pairs_cache: dict[tuple[int, str], list[tuple[int, int, int]]] = {}
 
     def _get_station_variants_for_all_versions(anchor_station: Station | None) -> list[Station]:
         """
@@ -1815,74 +2516,19 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
         ]
         return station_variants_cache[anchor_station_id]
 
-    def _get_equipment_group_type_for_version(
-        anchor_type: EquipmentGroupType | None,
-        version_id: int | None,
-    ) -> EquipmentGroupType | None:
-        if anchor_type is None or version_id not in valid_version_ids:
-            return None
-        cache_key = (anchor_type.id, version_id)
-        if cache_key in equipment_group_type_version_cache:
-            return equipment_group_type_version_cache[cache_key]
-
-        query = EquipmentGroupType.query
-        ref_uuid = getattr(anchor_type, "ref_uuid", None)
-        if ref_uuid:
-            query = query.filter(EquipmentGroupType.ref_uuid == ref_uuid)
-        else:
-            query = query.filter(
-                _equipment_group_name_sql_normalized()
-                == _normalize_equipment_group_name(getattr(anchor_type, "name", None))
-            )
-        query = filter_by_explicit_db_version(query, EquipmentGroupType, version_id)
-        equipment_group_type_version_cache[cache_key] = query.order_by(
-            EquipmentGroupType.id.asc()
-        ).first()
-        return equipment_group_type_version_cache[cache_key]
-
     def _expand_station_type_pairs_all_versions(
-        station_id: int,
-        equipment_group_type_id: int,
-    ) -> list[tuple[int, int, int | None]]:
-        """
-        Возвращает пары (station_id, equipment_group_type_id, version_id) для всех версий БД,
-        где найдены эквиваленты электростанции и типа группы оборудования.
-        """
-        cache_key = (station_id, equipment_group_type_id)
-        if cache_key in expanded_station_type_pairs_cache:
-            return expanded_station_type_pairs_cache[cache_key]
-
-        result: list[tuple[int, int, int | None]] = []
-        anchor_station = Station.query.get(station_id)
-        anchor_type = EquipmentGroupType.query.get(equipment_group_type_id)
-        if anchor_station and anchor_type:
-            for station_variant in _get_station_variants_for_all_versions(anchor_station):
-                version_id = _resolve_version_id(station_variant)
-                if version_id not in valid_version_ids:
-                    continue
-                equipment_group_type_variant = _get_equipment_group_type_for_version(
-                    anchor_type, version_id
-                )
-                if equipment_group_type_variant is None:
-                    continue
-                result.append(
-                    (station_variant.id, equipment_group_type_variant.id, version_id)
-                )
-
-        if not result and anchor_station and anchor_type:
-            version_id = _resolve_version_id(anchor_station)
-            result.append((station_id, equipment_group_type_id, version_id))
-
-        seen_pairs: set[tuple[int, int, int | None]] = set()
-        deduped_result: list[tuple[int, int, int | None]] = []
-        for pair in sorted(result, key=lambda item: ((item[2] or 0), item[0], item[1])):
-            if pair in seen_pairs:
-                continue
-            seen_pairs.add(pair)
-            deduped_result.append(pair)
-
-        expanded_station_type_pairs_cache[cache_key] = deduped_result
-        return deduped_result
+        station: Station, group_text: str,
+    ) -> list[tuple[int, int, int]]:
+        cache_key = (station.id, _normalize_equipment_group_name(group_text))
+        if cache_key not in expanded_station_type_pairs_cache:
+            pairs = []
+            for variant in _get_station_variants_for_all_versions(station) or [station]:
+                version_id = _resolve_version_id(variant)
+                group_type = _find_eg_cached(group_text, version_id)
+                if group_type is not None:
+                    pairs.append((variant.id, group_type.id, version_id))
+            expanded_station_type_pairs_cache[cache_key] = pairs
+        return expanded_station_type_pairs_cache[cache_key]
 
     def _equipment_group_types_equivalent(
         left_type: EquipmentGroupType | None,
@@ -1890,12 +2536,11 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
     ) -> bool:
         if left_type is None or right_type is None:
             return False
-        left_ref_uuid = getattr(left_type, "ref_uuid", None)
-        right_ref_uuid = getattr(right_type, "ref_uuid", None)
-        if left_ref_uuid and right_ref_uuid:
-            return left_ref_uuid == right_ref_uuid
-        return _normalize_equipment_group_name(getattr(left_type, "name", None)) == (
-            _normalize_equipment_group_name(getattr(right_type, "name", None))
+        left_type = left_type.canonical_equipment_group or left_type
+        if left_type.database_version_id == right_type.database_version_id:
+            return left_type.id == right_type.id
+        return _normalize_equipment_group_name(left_type.name) == (
+            _normalize_equipment_group_name(right_type.name)
         )
 
     def _get_links_for_station_and_version(
@@ -1949,7 +2594,7 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
         Возвращает корректный EquipmentGroupSetStation для электростанции/типа/версии.
 
         Если в БД уже есть "битый" link той же электростанции и версии, но с type_id из другой
-        версии (при этом ref_uuid типа совпадает), link чинится автоматически.
+        версии того же типа либо с его внутренним алиасом, связь исправляется.
         """
         desired_type = EquipmentGroupType.query.get(equipment_group_type_id)
         if desired_type is None:
@@ -2001,12 +2646,12 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
 
     STEP3_COMMIT_EVERY = 25
     last_step3_commit_at = 0
-    processed_pairs: set[tuple[int, int, int | None]] = set()
     # Карта (station_id, equipment_group_type_id, version_id, is_new_group) -> equipment_group_id из Excel.
     pair_variant_to_equipment_group_id: dict[tuple[int, int, int | None, bool], int] = {}
     requested_group_variants: set[tuple[int, int, int | None, bool]] = set()
     machine_to_group_variant: dict[int, tuple[int, int, int | None, bool]] = {}
     pair_variant_to_created_equipment_group_id: dict[tuple[int, int, int | None, bool], int] = {}
+    previous_equipment_group_ids_by_pair: dict[tuple[int, int, int | None], set[int]] = defaultdict(set)
     has_equipment_group_id_col = "equipment_group_id" in df.columns
     ignored_excel_equipment_group_ids_by_reason: dict[str, set[tuple]] = {
         "wrong_version": set(),
@@ -2061,9 +2706,6 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
                 continue
 
             group_text = _get_equipment_group_from_row(row, df.columns)
-            if group_text:
-                group_text = _clean_name(group_text)
-
             if not group_text:
                 skipped_invalid += 1
                 _audit_inc("row_missing_required", f"row_index={index}")
@@ -2084,30 +2726,20 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
                         f"Пропуск: станция id_station={station_id_row} не найдена",
                     )
                     continue
-                db_version_st = _resolve_version_id(anchor_station)
-                group_type = _resolve_forced_equipment_group_type_for_version(
-                    group_text,
-                    db_version_st,
-                    fallback_version_id=db_version_st,
-                )
-                if not group_type:
-                    _audit_inc(
-                        "equipment_group_not_found",
-                        f"row_index={index}; group={group_text}; version={db_version_st}",
-                    )
+                pairs = _expand_station_type_pairs_all_versions(anchor_station, group_text)
+                if not pairs:
+                    _audit_inc("equipment_group_not_found", f"row_index={index}; group={group_text}")
                     _set_row_result(
-                        index,
-                        "step3",
-                        f"Пропуск: группа оборудования '{group_text}' не найдена в справочнике",
+                        index, "step3",
+                        f"Пропуск: тип '{group_text}' не найден однозначно в справочнике",
                     )
                     continue
-                pair = (station_id_row, group_type.id, db_version_st)
-                processed_pairs.add(pair)
-                pair_variant_key = (station_id_row, group_type.id, db_version_st, False)
-                requested_group_variants.add(pair_variant_key)
                 row_eg_id = _safe_int(row.get("equipment_group_id")) if has_equipment_group_id_col else None
-                if row_eg_id is not None:
-                    pair_variant_to_equipment_group_id[pair_variant_key] = row_eg_id
+                for pair in pairs:
+                    variant = (*pair, False)
+                    requested_group_variants.add(variant)
+                    if row_eg_id is not None:
+                        pair_variant_to_equipment_group_id[variant] = row_eg_id
                 _set_row_result(
                     index,
                     "step3",
@@ -2148,31 +2780,9 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
 
             step3_updated_count = 0
             step3_not_found = False
-            anchor_station_version_id = _resolve_version_id(anchor_station)
-            canonical_group_type = _find_import_anchor_equipment_group_type(
-                group_text,
-                fallback_version_id=anchor_station_version_id,
-            )
-
-            if canonical_group_type is None:
-                _audit_inc(
-                    "equipment_group_not_found",
-                    f"row_index={index}; group={group_text}; version={current_version}",
-                )
-                _set_row_result(
-                    index,
-                    "step3",
-                    f"Пропуск: группа оборудования '{group_text}' не найдена в справочнике",
-                )
-                continue
-
             for m in machines_same_code:
                 db_version_id = _resolve_version_id(m)
-                equipment_group = _resolve_forced_equipment_group_type_for_version(
-                    group_text,
-                    db_version_id,
-                    fallback_version_id=anchor_station_version_id,
-                )
+                equipment_group = _find_eg_cached(group_text, db_version_id)
                 if not equipment_group:
                     _audit_inc(
                         "equipment_group_not_found",
@@ -2187,16 +2797,15 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
                     updated_machines += 1
                     step3_updated_count += 1
 
-                # Используем канонический тип для каждой версии и согласованную station_id.
-                pair = (m.id_station, equipment_group.id, db_version_id)
-                processed_pairs.add(pair)
                 is_new_group = _machine_requires_new_equipment_group(m, db_version_id)
-                group_variant_key = (m.id_station, equipment_group.id, db_version_id, is_new_group)
-                requested_group_variants.add(group_variant_key)
-                machine_to_group_variant[m.id] = group_variant_key
+                variant = (m.id_station, equipment_group.id, db_version_id, is_new_group)
+                machine_to_group_variant[m.id] = variant
                 row_eg_id = _safe_int(row.get("equipment_group_id")) if has_equipment_group_id_col else None
-                if row_eg_id is not None:
-                    pair_variant_to_equipment_group_id[group_variant_key] = row_eg_id
+                station_pairs = _expand_station_type_pairs_all_versions(anchor_station, group_text)
+                for group_variant in (variant, *[(*pair, is_new_group) for pair in station_pairs]):
+                    requested_group_variants.add(group_variant)
+                    if row_eg_id is not None:
+                        pair_variant_to_equipment_group_id[group_variant] = row_eg_id
 
                 if updated_machines - last_step3_commit_at >= STEP3_COMMIT_EVERY:
                     try:
@@ -2261,6 +2870,7 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
     # Карта (station_id, equipment_group_type_id, version_id) -> numb для предотвращения дублей.
     # Источник numb: только station-only строки (есть id_station и нет id_machine).
     pair_to_numb: dict[tuple[int, int, int | None], int] = {}
+    pair_to_name_exts: dict[tuple[int, int, int | None], set[str]] = defaultdict(set)
     has_numb_col = "ge_numb" in df.columns
     if has_numb_col:
         for index, row in df.iterrows():
@@ -2275,8 +2885,6 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
             if station_id_row is None:
                 continue
             group_text = _get_equipment_group_from_row(row, df.columns)
-            if group_text:
-                group_text = _clean_name(group_text)
             if not group_text:
                 continue
             raw = _extract_cell_value(row, "ge_numb")
@@ -2286,17 +2894,21 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
             station = Station.query.get(station_id_row)
             if not station or not station.external_code:
                 continue
-            anchor_version_id = _resolve_version_id(station)
-            anchor_group_type = _find_import_anchor_equipment_group_type(
-                group_text,
-                fallback_version_id=anchor_version_id,
-            )
-            if not anchor_group_type:
-                continue
-            for expanded_station_id, expanded_type_id, expanded_version_id in (
-                _expand_station_type_pairs_all_versions(station_id_row, anchor_group_type.id)
-            ):
-                pair_to_numb[(expanded_station_id, expanded_type_id, expanded_version_id)] = numb_val
+            name_ext = _safe_str(_extract_cell_value(row, "ge_name_ext"))
+            for pair in _expand_station_type_pairs_all_versions(station, group_text):
+                pair_to_numb[pair] = numb_val
+                if name_ext:
+                    pair_to_name_exts[pair].add(name_ext)
+
+    shared_group_id_by_pair = _find_shared_unlinked_group_targets(
+        pair_to_numb,
+        pair_to_name_exts,
+    )
+    if shared_group_id_by_pair:
+        logger.info(
+            "[IMPORT_FUEL_DB] Найдены общие группы между станциями по NUMB и name_ext: %s",
+            shared_group_id_by_pair,
+        )
 
     if on_progress:
         on_progress("Формирование связей групп оборудования во всех версиях БД", 0, 0)
@@ -2304,23 +2916,10 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
     try:
         # Собираем (station_id, equipment_group_type_id, version_id) для всех доступных версий БД,
         # где удалось сопоставить станцию и refdata-тип группы оборудования.
-        expanded_pairs: set[tuple[int, int, int | None]] = set()
-        expanded_group_variants: set[tuple[int, int, int | None, bool]] = set()
-
-        for station_id, equipment_group_type_id, version_id in processed_pairs:
-            for expanded_pair in _expand_station_type_pairs_all_versions(
-                station_id, equipment_group_type_id
-            ):
-                expanded_pairs.add(expanded_pair)
-
-        for station_id, equipment_group_type_id, version_id, is_new_group in requested_group_variants:
-            for expanded_station_id, expanded_type_id, expanded_version_id in (
-                _expand_station_type_pairs_all_versions(station_id, equipment_group_type_id)
-            ):
-                expanded_group_variants.add(
-                    (expanded_station_id, expanded_type_id, expanded_version_id, is_new_group)
-                )
-                expanded_pairs.add((expanded_station_id, expanded_type_id, expanded_version_id))
+        expanded_pairs = {
+            (station_id, type_id, version_id)
+            for station_id, type_id, version_id, _ in requested_group_variants
+        }
 
         for pair_number, (station_id, equipment_group_type_id, version_id) in enumerate(sorted(expanded_pairs), 1):
             if on_progress and pair_number % 25 == 0:
@@ -2346,7 +2945,7 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
                 db.session.flush()
                 created_links += 1
 
-        for station_id, equipment_group_type_id, version_id, is_new_group in sorted(expanded_group_variants):
+        for station_id, equipment_group_type_id, version_id, is_new_group in sorted(requested_group_variants):
             link, was_repaired, merged_set_count = (
                 _ensure_compatible_equipment_group_set_station_link(
                     station_id,
@@ -2361,9 +2960,31 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
                 continue
 
             equipment_group = None
-            row_equipment_group_id = pair_variant_to_equipment_group_id.get(
+            row_equipment_group_source_id = pair_variant_to_equipment_group_id.get(
                 (station_id, equipment_group_type_id, version_id, is_new_group)
             )
+            row_equipment_group_id = (
+                _resolve_import_equipment_group_id_for_version(
+                    row_equipment_group_source_id,
+                    version_id,
+                    source_version_id,
+                )
+                if row_equipment_group_source_id is not None
+                else None
+            )
+
+            if row_equipment_group_source_id is not None and row_equipment_group_id is None:
+                warning_key = (row_equipment_group_source_id, version_id)
+                if warning_key not in ignored_excel_equipment_group_ids_by_reason["not_found"]:
+                    ignored_excel_equipment_group_ids_by_reason["not_found"].add(warning_key)
+                    logger.warning(
+                        "[IMPORT_FUEL_DB] equipment_group_id=%s из исходной версии %s "
+                        "не имеет аналога по external_code в version_id=%s. "
+                        "Используем стандартную логику для station/type.",
+                        row_equipment_group_source_id,
+                        source_version_id,
+                        version_id,
+                    )
 
             if row_equipment_group_id is not None:
                 # Использование существующей группы по id из Excel, если она относится к этой же связи.
@@ -2432,10 +3053,28 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
                             is_new_group,
                         )
 
+            shared_group_id = shared_group_id_by_pair.get(
+                (station_id, equipment_group_type_id, version_id)
+            )
+            if (
+                equipment_group is None
+                and row_equipment_group_source_id is None
+                and not is_new_group
+                and shared_group_id is not None
+            ):
+                shared_group = EquipmentGroup.query.get(shared_group_id)
+                if (
+                    shared_group is not None
+                    and shared_group.database_version_id == version_id
+                    and shared_group.numb == pair_to_numb.get(
+                        (station_id, equipment_group_type_id, version_id)
+                    )
+                ):
+                    equipment_group = shared_group
+
             if equipment_group is None:
                 station = Station.query.get(station_id)
                 group_type = EquipmentGroupType.query.get(equipment_group_type_id)
-                ref_uuid = getattr(group_type, "ref_uuid", None) if group_type else None
                 group_name = _compose_equipment_group_name(
                     station,
                     group_type,
@@ -2454,21 +3093,28 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
                     )
 
                 station_ext_code = (station.external_code or "").strip() if station else ""
-                type_key = ref_uuid if ref_uuid else (
-                    group_type.ref_uuid
-                    if group_type and getattr(group_type, "ref_uuid", None)
-                    else (group_type.name if group_type else str(equipment_group_type_id))
-                )
+                group_variant = "new" if is_new_group else None
+                type_name = group_type.name if group_type else str(equipment_group_type_id)
+                # Один ref_uuid в разных версиях мог относиться к разным именам типа.
                 target_external_code = _generate_stable_external_code_equipment_group(
                     station_ext_code,
-                    type_key,
+                    f"name:{_normalize_equipment_group_name(type_name)}",
                     numb_from_map,
-                    group_variant="new" if is_new_group else None,
+                    group_variant=group_variant,
                 )
                 if equipment_group is None:
                     equipment_group = _find_equipment_group_by_external_code(
-                        target_external_code,
-                        version_id,
+                        target_external_code, version_id, link.id
+                    )
+                if equipment_group is None:
+                    legacy_external_code = _generate_stable_external_code_equipment_group(
+                        station_ext_code,
+                        (group_type.ref_uuid if group_type else None) or type_name,
+                        numb_from_map,
+                        group_variant=group_variant,
+                    )
+                    equipment_group = _find_equipment_group_by_external_code(
+                        legacy_external_code, version_id, link.id
                     )
                 if equipment_group is None:
                     equipment_group = EquipmentGroup(name=group_name)
@@ -2585,8 +3231,6 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
                 continue
 
             group_text = _get_equipment_group_from_row(row, df.columns)
-            if group_text:
-                group_text = _clean_name(group_text)
             if group_text and _is_kotelnye_group(group_text):
                 _set_row_result(index, "step4_2", "Пропуск: «Котельные» обрабатываются в шаге 4.2.5")
                 continue
@@ -2625,27 +3269,51 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
 
             row_updated = 0
             row_missing_links = 0
+            unmatched_type_versions = set()
             had_candidate_groups = False
             numb_matched_any = False
             touched_equipment_group_ids: set[int] = set()
+            skipped_shared_name_ext = False
             for st in station_variants:
                 db_version_id = _resolve_version_id(st)
-
-                # Для station-only строк данные EquipmentGroup должны ложиться на все группы
-                # этой электростанции/семейства с тем же numb. Не сужаем выборку по type/equipment_group.
+                group_type = _find_eg_cached(group_text, db_version_id) if group_text else None
+                if group_text and group_type is None:
+                    unmatched_type_versions.add(db_version_id)
+                    continue
+                shared_group_id = (
+                    shared_group_id_by_pair.get(
+                        (st.id, group_type.id, db_version_id)
+                    )
+                    if group_type is not None
+                    else None
+                )
+                if shared_group_id is not None:
+                    shared_group = EquipmentGroup.query.get(shared_group_id)
+                    source_name_ext = _safe_str(_extract_cell_value(row, "ge_name_ext"))
+                    if (
+                        shared_group is not None
+                        and _normalize_equipment_group_name(source_name_ext)
+                        != _normalize_equipment_group_name(shared_group.name_ext)
+                    ):
+                        skipped_shared_name_ext = True
+                        continue
                 candidate_groups = _find_equipment_groups_by_numb_for_station_external_code(
                     excel_numb,
                     st.id,
                     db_version_id,
+                    equipment_group_type_id=group_type.id if group_type else None,
                 )
+                if shared_group_id is not None:
+                    candidate_groups = [
+                        group for group in candidate_groups if group.id == shared_group_id
+                    ]
                 if not candidate_groups:
                     row_missing_links += 1
                     continue
                 had_candidate_groups = True
 
                 row_values = dict(base_row_values)
-                # name обновляем только в сценариях, где есть однозначное сопоставление с типом группы.
-                # Для station+numb строки сохраняем существующие typed-name и обновляем только name_ext/topl_name и общие поля.
+                # Для строк station+numb сохраняем типизированное имя и обновляем общие поля.
                 row_values.pop("name", None)
 
                 if not row_values:
@@ -2656,7 +3324,6 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
                         continue
                     touched_equipment_group_ids.add(equipment_group.id)
                     numb_matched_any = True
-                    # Объединенная группа (>1 EquipmentGroupSet): не перезаписывать name
                     eg_set_count = (
                         db.session.query(func.count(EquipmentGroupSet.id))
                         .filter(EquipmentGroupSet.equipment_group_id == equipment_group.id)
@@ -2673,8 +3340,6 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
                     if changed:
                         equipment_group.regional_district_id = None
                         equipment_group.regional_energy_system_id = None
-                    # Заполняем regional_district_id и regional_energy_system_id из Station
-                    # через EquipmentGroupSet -> EquipmentGroupSetStation
                     old_rd, old_res = (
                         equipment_group.regional_district_id,
                         equipment_group.regional_energy_system_id,
@@ -2690,8 +3355,20 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
 
             if row_updated > 0:
                 _set_row_result(index, "step4_2", f"ОБНОВЛЕНО: EquipmentGroup для {row_updated} записей")
-            elif row_missing_links and row_updated == 0:
-                _set_row_result(index, "step4_2", "Пропуск: нет EquipmentGroup по связи station+numb")
+            elif skipped_shared_name_ext:
+                _set_row_result(
+                    index,
+                    "step4_2",
+                    "Общая группа: поля сохранены из строки с совпадающим name_ext",
+                )
+            elif unmatched_type_versions and not had_candidate_groups:
+                versions = ", ".join(str(vid) for vid in sorted(unmatched_type_versions))
+                _set_row_result(
+                    index, "step4_2",
+                    f"Пропуск: тип '{group_text}' не найден однозначно в справочнике (версии БД: {versions})",
+                )
+            elif row_missing_links:
+                _set_row_result(index, "step4_2", "Пропуск: нет EquipmentGroup по станции, numb и указанному типу")
             elif had_candidate_groups and not numb_matched_any:
                 _set_row_result(
                     index,
@@ -2731,6 +3408,10 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
     created_kotelnye = 0
     created_kotelnye_links = 0
     created_kotelnye_sets = 0
+    removed_kotelnye_wrong_type_sets = 0
+    removed_kotelnye_station_links = 0
+    deleted_kotelnye_station_groups = 0
+    retained_kotelnye_station_groups = 0
     # Котельные сохраняются во всех действующих версиях БД.
     kotelnye_all_versions = DatabaseVersion.query.filter(
         DatabaseVersion.id.isnot(None),
@@ -2795,6 +3476,10 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
             row_created = 0
             row_updated = 0
             row_created_sets = 0
+            row_removed_wrong_type_sets = 0
+            row_removed_station_links = 0
+            row_deleted_station_groups = 0
+            row_retained_station_groups = 0
             numb_for_kotelnye = _safe_int(base_row_values.get("numb")) if base_row_values else None
             standalone_name = base_row_values["name"]
             missing_type_versions: list[int] = []
@@ -2833,7 +3518,6 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
                     eg.regional_energy_system_id,
                 ) != (old_rd, old_res)
                 if changed or regional_changed:
-                    db.session.add(eg)
                     updated_kotelnye += 1
                     row_updated += 1
 
@@ -2850,6 +3534,30 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
                     created_kotelnye_sets += 1
                     row_created_sets += 1
 
+                removed_in_version = _remove_non_target_standalone_equipment_group_type_sets(
+                    eg.id,
+                    db_version_id,
+                    link.equipment_group_type_id,
+                )
+                row_removed_wrong_type_sets += removed_in_version
+                removed_kotelnye_wrong_type_sets += removed_in_version
+
+                removed_links, deleted_groups, retained_groups = (
+                    _remove_station_bound_kotelnye_duplicates(
+                        eg,
+                        db_version_id,
+                        numb=numb_for_kotelnye,
+                        name_ext=base_row_values.get("name_ext"),
+                        main=_safe_int(base_row_values.get("main")),
+                    )
+                )
+                row_removed_station_links += removed_links
+                row_deleted_station_groups += deleted_groups
+                row_retained_station_groups += retained_groups
+                removed_kotelnye_station_links += removed_links
+                deleted_kotelnye_station_groups += deleted_groups
+                retained_kotelnye_station_groups += retained_groups
+
                 # Flush после каждой версии – чтобы INSERT выполнился до поиска в следующей
                 db.session.flush()
 
@@ -2863,13 +3571,36 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
                     "ОБНОВЛЕНО: standalone «Котельные» синхронизированы через "
                     f"EquipmentGroupSet/TypeStation во {len(kotelnye_version_ids)} версиях"
                 )
+                if row_removed_wrong_type_sets:
+                    result_msg += (
+                        f"; удалены связи иных типов: {row_removed_wrong_type_sets}"
+                    )
             elif row_created or row_created_sets:
                 result_msg = (
                     f"Создано: EquipmentGroup в {row_created} версиях, "
                     f"EquipmentGroupSet в {row_created_sets} версиях"
                 )
+                if row_removed_wrong_type_sets:
+                    result_msg += (
+                        f"; удалены связи иных типов: {row_removed_wrong_type_sets}"
+                    )
+            elif row_removed_wrong_type_sets:
+                result_msg = (
+                    "ОБНОВЛЕНО: оставлен только тип «котельная», удалены связи иных типов: "
+                    f"{row_removed_wrong_type_sets}"
+                )
             else:
                 result_msg = "Без изменений: «Котельные»"
+            if row_removed_station_links:
+                result_msg += (
+                    f"; сняты ошибочные связи со станцией: {row_removed_station_links}, "
+                    f"удалены дубли групп: {row_deleted_station_groups}"
+                )
+            if row_retained_station_groups:
+                result_msg += (
+                    f"; группы оставлены из-за дополнительных ссылок: "
+                    f"{row_retained_station_groups}"
+                )
             _set_row_result(index, "step4_2", result_msg)
 
         if (
@@ -2877,13 +3608,19 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
             or created_kotelnye
             or created_kotelnye_links
             or created_kotelnye_sets
+            or removed_kotelnye_wrong_type_sets
+            or removed_kotelnye_station_links
         ):
             db.session.commit()
             print(
                 "[IMPORT_FUEL_DB]   Обработано «Котельные»: "
                 f"updated_groups={updated_kotelnye}, created_groups={created_kotelnye}, "
                 f"created_type_station_links={created_kotelnye_links}, "
-                f"created_group_sets={created_kotelnye_sets}"
+                f"created_group_sets={created_kotelnye_sets}, "
+                f"removed_wrong_type_group_sets={removed_kotelnye_wrong_type_sets}, "
+                f"removed_station_links={removed_kotelnye_station_links}, "
+                f"deleted_station_groups={deleted_kotelnye_station_groups}, "
+                f"retained_station_groups={retained_kotelnye_station_groups}"
             )
         else:
             print("[IMPORT_FUEL_DB]   Строк «Котельные» нет или без изменений")
@@ -2992,10 +3729,16 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
                     if group_variant_key is not None
                     else None
                 )
+                previous_equipment_group_id = getattr(mtp, "equipment_group_id", None)
                 if (
                     target_equipment_group_id is not None
-                    and getattr(mtp, "equipment_group_id", None) != target_equipment_group_id
+                    and previous_equipment_group_id != target_equipment_group_id
                 ):
+                    if previous_equipment_group_id is not None and group_variant_key is not None:
+                        station_id, equipment_group_type_id, version_id, _ = group_variant_key
+                        previous_equipment_group_ids_by_pair[
+                            (station_id, equipment_group_type_id, version_id)
+                        ].add(previous_equipment_group_id)
                     mtp.equipment_group_id = target_equipment_group_id
                     changed = True
 
@@ -3015,11 +3758,258 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
             else:
                 _set_row_result(index, "step4_3", "Без изменений (данные уже актуальны)")
 
-        if updated_fuel_params:
+        removed_stale_group_links = 0
+        retained_stale_group_links = 0
+        deleted_stale_groups = 0
+        retained_stale_groups = 0
+        removed_duplicate_numb_group_links = 0
+        deleted_duplicate_numb_groups = 0
+        retained_duplicate_numb_groups = 0
+        def _reconcile_composite_groups_from_file() -> tuple[int, set[int], int]:
+            removed_links = 0
+            stale_group_ids = set()
+            retained_groups = 0
+            seen_rows = set()
+
+            for index, row in df.iterrows():
+                if row.isnull().all() or index in rows_with_empty_source_ids:
+                    continue
+                if _safe_int(row.get("id_machine")) is not None:
+                    continue
+
+                station_id_row = _safe_int(row.get("id_station"))
+                numb_value = _extract_equipment_group_numb_from_import_row(row, df.columns)
+                name_value = _safe_str(_extract_cell_value(row, "ge_name_ext"))
+                comp_value = _safe_int(_extract_cell_value(row, "ge_comp"))
+                main_value = _safe_int(_extract_cell_value(row, "ge_main"))
+                niv_value = _safe_int(_extract_cell_value(row, "ge_niv"))
+                is_composite_parent = comp_value == 1 and main_value is None
+                is_composite_child = main_value is not None
+                if (
+                    station_id_row is None
+                    or numb_value is None
+                    or not name_value
+                    or not (is_composite_parent or is_composite_child)
+                ):
+                    continue
+
+                row_key = (station_id_row, numb_value, comp_value, main_value, name_value)
+                if row_key in seen_rows:
+                    continue
+                seen_rows.add(row_key)
+
+                source_station = Station.query.get(station_id_row)
+                if source_station is None:
+                    continue
+                for station in _get_station_variants_for_all_versions(source_station):
+                    version_id = _resolve_version_id(station)
+                    if is_composite_parent:
+                        target_query = EquipmentGroup.query.filter(
+                            EquipmentGroup.numb == numb_value,
+                            EquipmentGroup.comp == 1,
+                            EquipmentGroup.main.is_(None),
+                            EquipmentGroup.name_ext == name_value,
+                        )
+                        target_query = filter_by_explicit_db_version(
+                            target_query, EquipmentGroup, version_id
+                        )
+                        targets = target_query.all()
+                        group_text = _get_equipment_group_from_row(row, df.columns)
+                        target_type_id = None
+                        if group_text and _safe_int(group_text) != 0:
+                            group_type = _find_eg_cached(group_text, version_id)
+                            if group_type is None:
+                                continue
+                            target_type_id = group_type.id
+
+                        linked_targets = []
+                        for candidate in targets:
+                            matching_link = (
+                                db.session.query(EquipmentGroupSet.id)
+                                .join(
+                                    EquipmentGroupSetStation,
+                                    EquipmentGroupSet.equipment_group_set_station_id
+                                    == EquipmentGroupSetStation.id,
+                                )
+                                .filter(
+                                    EquipmentGroupSet.equipment_group_id == candidate.id,
+                                    EquipmentGroupSetStation.station_id == station.id,
+                                    EquipmentGroupSetStation.equipment_group_type_id == target_type_id,
+                                )
+                            )
+                            if version_id is None:
+                                matching_link = matching_link.filter(
+                                    EquipmentGroupSetStation.database_version_id.is_(None)
+                                )
+                            else:
+                                matching_link = matching_link.filter(
+                                    EquipmentGroupSetStation.database_version_id == version_id
+                                )
+                            if matching_link.first() is not None:
+                                linked_targets.append(candidate)
+                        if len(linked_targets) != 1:
+                            continue
+
+                        target = linked_targets[0]
+                        removed_links += _remove_extra_composite_parent_group_sets(
+                            target.id,
+                            station.id,
+                            version_id,
+                            target_type_id,
+                        )
+                        removed, duplicate_ids, retained = _remove_duplicate_composite_groups(
+                            target.id,
+                            station.id,
+                            version_id,
+                        )
+                        removed_links += removed
+                        stale_group_ids.update(duplicate_ids)
+                        retained_groups += retained
+                        continue
+
+                    target_query = EquipmentGroup.query.filter(
+                        EquipmentGroup.numb == numb_value,
+                        EquipmentGroup.main == main_value,
+                        EquipmentGroup.name_ext == name_value,
+                    )
+                    if comp_value is not None:
+                        target_query = target_query.filter(EquipmentGroup.comp == comp_value)
+                    if niv_value is not None:
+                        target_query = target_query.filter(EquipmentGroup.niv == niv_value)
+                    target_query = filter_by_explicit_db_version(
+                        target_query, EquipmentGroup, version_id
+                    )
+                    targets = target_query.all()
+                    if len(targets) > 1:
+                        exact_name_targets = [target for target in targets if target.name == name_value]
+                        if len(exact_name_targets) != 1:
+                            continue
+                        targets = exact_name_targets
+                    if len(targets) != 1:
+                        continue
+
+                    target = targets[0]
+                    removed, duplicate_ids, retained = _remove_duplicate_composite_groups(
+                        target.id,
+                        station.id,
+                        version_id,
+                    )
+                    removed_links += removed
+                    stale_group_ids.update(duplicate_ids)
+                    retained_groups += retained
+                    group_text = _get_equipment_group_from_row(row, df.columns)
+                    if not group_text or _safe_int(group_text) == 0:
+                        removed_links += _clear_composite_group_type_sets_without_machines(
+                            target.id,
+                            station.id,
+                            version_id,
+                        )
+
+            return removed_links, stale_group_ids, retained_groups
+
+        cleanup_pairs = set(pair_to_numb) | set(previous_equipment_group_ids_by_pair)
+        target_group_ids_by_station_version: dict[tuple[int, int | None], set[int]] = defaultdict(set)
+        target_group_ids_by_pair: dict[tuple[int, int, int | None], set[int]] = defaultdict(set)
+        for (station_id, equipment_group_type_id, version_id, _), group_id in (
+            pair_variant_to_created_equipment_group_id.items()
+        ):
+            target_group_ids_by_station_version[(station_id, version_id)].add(group_id)
+            target_group_ids_by_pair[(station_id, equipment_group_type_id, version_id)].add(group_id)
+
+        candidate_stale_group_ids = set()
+        for pair in sorted(
+            cleanup_pairs,
+            key=lambda item: (item[0], item[1], item[2] if item[2] is not None else -1),
+        ):
+            station_id, equipment_group_type_id, version_id = pair
+            target_group_ids = target_group_ids_by_station_version.get(
+                (station_id, version_id), set()
+            )
+            if not target_group_ids:
+                continue
+            removed, retained, candidate_group_ids = (
+                _remove_unused_mismatched_equipment_group_links(
+                    station_id=station_id,
+                    equipment_group_type_id=equipment_group_type_id,
+                    version_id=version_id,
+                    numb=pair_to_numb.get(pair),
+                    target_equipment_group_ids=target_group_ids,
+                    previous_equipment_group_ids=previous_equipment_group_ids_by_pair.get(pair),
+                    matching_target_group_ids=target_group_ids_by_pair.get(pair),
+                )
+            )
+            removed_stale_group_links += removed
+            retained_stale_group_links += retained
+            candidate_stale_group_ids.update(candidate_group_ids)
+
+        (
+            removed_composite_group_links,
+            composite_duplicate_group_ids,
+            retained_composite_groups,
+        ) = _reconcile_composite_groups_from_file()
+        removed_stale_group_links += removed_composite_group_links
+        retained_stale_group_links += retained_composite_groups
+        candidate_stale_group_ids.update(composite_duplicate_group_ids)
+
+        deleted_stale_groups, retained_stale_groups = _delete_unreferenced_equipment_groups(
+            candidate_stale_group_ids
+        )
+
+        (
+            removed_duplicate_numb_group_links,
+            deleted_duplicate_numb_groups,
+            retained_duplicate_numb_groups,
+        ) = _remove_unreferenced_duplicate_numb_groups(pair_to_numb)
+
+        if (
+            updated_fuel_params
+            or removed_stale_group_links
+            or deleted_stale_groups
+            or removed_duplicate_numb_group_links
+            or deleted_duplicate_numb_groups
+        ):
             db.session.commit()
-            print(f"[IMPORT_FUEL_DB]   Обновлено/создано MachineFuelParam: {updated_fuel_params}")
+            if updated_fuel_params:
+                print(f"[IMPORT_FUEL_DB]   Обновлено/создано MachineFuelParam: {updated_fuel_params}")
+            if removed_stale_group_links:
+                print(
+                    "[IMPORT_FUEL_DB]   Удалено устаревших связей групп: "
+                    f"{removed_stale_group_links}"
+                )
+            if deleted_stale_groups:
+                print(
+                    "[IMPORT_FUEL_DB]   Удалено неиспользуемых записей групп: "
+                    f"{deleted_stale_groups}"
+                )
         else:
-            print("[IMPORT_FUEL_DB]   Нет изменений в MachineFuelParam")
+            print("[IMPORT_FUEL_DB]   Нет изменений в MachineFuelParam и связях групп")
+        if retained_stale_group_links:
+            logger.warning(
+                "[IMPORT_FUEL_DB] Оставлено старых связей групп, пока группа используется "
+                "MachineFuelParam: %s",
+                retained_stale_group_links,
+            )
+        if removed_duplicate_numb_group_links:
+            print(
+                "[IMPORT_FUEL_DB]   Удалено привязок неиспользуемых групп-дублей NUMB: "
+                f"{removed_duplicate_numb_group_links}"
+            )
+        if deleted_duplicate_numb_groups:
+            print(
+                "[IMPORT_FUEL_DB]   Удалено неиспользуемых групп-дублей NUMB: "
+                f"{deleted_duplicate_numb_groups}"
+            )
+        if retained_duplicate_numb_groups:
+            logger.warning(
+                "[IMPORT_FUEL_DB] Группы с повторяющимся NUMB сохранены из-за агрегатов "
+                "или других ссылок: %s",
+                retained_duplicate_numb_groups,
+            )
+        if retained_stale_groups:
+            logger.warning(
+                "[IMPORT_FUEL_DB] Старые записи групп оставлены из-за других внешних ссылок: %s",
+                retained_stale_groups,
+            )
     except Exception as e:
         print(f"[IMPORT_FUEL_DB]   ОШИБКА при заполнении MachineFuelParam: {e}")
         try:
@@ -3059,7 +4049,14 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
         f"skipped_invalid={skipped_invalid} updated_machines={updated_machines} "
         f"created_links={created_links} created_groups={created_groups} created_sets={created_sets} "
         f"updated_groups_fields={updated_groups_fields} updated_kotelnye={updated_kotelnye} "
-        f"created_kotelnye={created_kotelnye} updated_fuel_params={updated_fuel_params} "
+        f"created_kotelnye={created_kotelnye} "
+        f"removed_kotelnye_wrong_type_sets={removed_kotelnye_wrong_type_sets} "
+        f"removed_kotelnye_station_links={removed_kotelnye_station_links} "
+        f"deleted_kotelnye_station_groups={deleted_kotelnye_station_groups} "
+        f"retained_kotelnye_station_groups={retained_kotelnye_station_groups} "
+        f"updated_fuel_params={updated_fuel_params} "
+        f"deleted_duplicate_numb_groups={deleted_duplicate_numb_groups} "
+        f"retained_duplicate_numb_groups={retained_duplicate_numb_groups} "
         f"updated_specific_consumption_calc={updated_specific_consumption_calc} "
         f"errors={len(errors)} time={elapsed:.2f}s"
     )
@@ -3085,7 +4082,14 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
                 f"created_links={created_links}; created_groups={created_groups}; created_sets={created_sets}; "
                 f"updated_groups_fields={updated_groups_fields}; "
                 f"updated_kotelnye={updated_kotelnye}; created_kotelnye={created_kotelnye}; "
+                f"removed_kotelnye_wrong_type_sets={removed_kotelnye_wrong_type_sets}; "
+                f"removed_kotelnye_station_links={removed_kotelnye_station_links}; "
+                f"deleted_kotelnye_station_groups={deleted_kotelnye_station_groups}; "
+                f"retained_kotelnye_station_groups={retained_kotelnye_station_groups}; "
                 f"updated_fuel_params={updated_fuel_params}; "
+                f"removed_duplicate_numb_group_links={removed_duplicate_numb_group_links}; "
+                f"deleted_duplicate_numb_groups={deleted_duplicate_numb_groups}; "
+                f"retained_duplicate_numb_groups={retained_duplicate_numb_groups}; "
                 f"updated_specific_consumption_calc={updated_specific_consumption_calc}; "
                 f"errors_count={len(errors)}; audit_counts={audit_counts}"
             ),
@@ -3106,8 +4110,14 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
         f"Создано EquipmentGroupSetStation: {created_links}, EquipmentGroup: {created_groups}, "
         f"EquipmentGroupSet: {created_sets}. "
         f"Обновлено EquipmentGroup: {updated_groups_fields}. "
-        f"«Котельные» (standalone): обновлено {updated_kotelnye}, создано {created_kotelnye}. "
+        f"«Котельные» (standalone): обновлено {updated_kotelnye}, создано {created_kotelnye}; "
+        f"удалено связей иных типов: {removed_kotelnye_wrong_type_sets}; "
+        f"снято ошибочных station-связей: {removed_kotelnye_station_links}, "
+        f"удалено связанных дублей: {deleted_kotelnye_station_groups}, "
+        f"оставлено из-за ссылок: {retained_kotelnye_station_groups}. "
         f"Обновлено MachineFuelParam: {updated_fuel_params}. "
+        f"Удалено групп-дублей NUMB без агрегатов: {deleted_duplicate_numb_groups}. "
+        f"Оставлено групп-дублей NUMB из-за ссылок: {retained_duplicate_numb_groups}. "
         f"Рассчитано удельных показателей (y_calc, btp_calc, sntp_calc, bk_calc): {updated_specific_consumption_calc}. "
         f"Ошибок: {len(errors)}. Подробности – в логах."
     )
@@ -3123,7 +4133,14 @@ def import_fuel_db_equipment_groups_from_excel(file, user: str, *, build_report:
         "updated_groups_fields": updated_groups_fields,
         "updated_kotelnye": updated_kotelnye,
         "created_kotelnye": created_kotelnye,
+        "removed_kotelnye_wrong_type_sets": removed_kotelnye_wrong_type_sets,
+        "removed_kotelnye_station_links": removed_kotelnye_station_links,
+        "deleted_kotelnye_station_groups": deleted_kotelnye_station_groups,
+        "retained_kotelnye_station_groups": retained_kotelnye_station_groups,
         "updated_fuel_params": updated_fuel_params,
+        "removed_duplicate_numb_group_links": removed_duplicate_numb_group_links,
+        "deleted_duplicate_numb_groups": deleted_duplicate_numb_groups,
+        "retained_duplicate_numb_groups": retained_duplicate_numb_groups,
         "updated_specific_consumption_calc": updated_specific_consumption_calc,
         "errors_count": len(errors),
         "report_bytes": report_bytes,

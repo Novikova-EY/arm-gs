@@ -4,6 +4,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.extensions import db
 from app.rational_structure.equipment_types import MATCHABLE_TYPES
 from app.rational_structure.models import TurbineTechnicalCharacteristic
+from app.rational_structure.services.rational_structure_logging_services import TechnicalCharacteristicAudit
 from app.rational_structure.services.technical_characteristic_excel_services import read_technical_characteristics
 from app.rational_structure.services.technical_characteristic_machine_services import load_machine_candidates, load_pgu_machine_candidates, get_machine_station_id
 from app.rational_structure.services.technical_characteristic_matching import MachineMatcher
@@ -20,7 +21,8 @@ def import_technical_characteristics(raw: bytes, version_id: int, username: str,
     counts = {"created": 0, "updated": 0, "steam": 0, "gas": 0, "matched": 0, "partial": 0, "ambiguous": 0, "unmatched": 0}
 
     try:
-        codes = TechnicalInspectionCodes()
+        audit = TechnicalCharacteristicAudit(username, "Импорт Excel")
+        codes = TechnicalInspectionCodes(audit)
         matchers = {}
         years = {record["report_year"] for record in records}
         existing = db.session.scalars(select(model).where(
@@ -31,10 +33,12 @@ def import_technical_characteristics(raw: bytes, version_id: int, username: str,
             row = by_key.get(key)
             if row is None:
                 row = model(database_version_id=version_id, created_by=username, **record)
+                audit.track(row)
                 db.session.add(row)
                 by_key[key] = row
                 counts["created"] += 1
             else:
+                audit.track(row)
                 for field, value in record.items():
                     setattr(row, field, value)
                 row.modified_by = username
@@ -69,6 +73,7 @@ def import_technical_characteristics(raw: bytes, version_id: int, username: str,
 
             equipment_type = record["turbine_type"]
             counts[equipment_type] = counts.get(equipment_type, 0) + 1
+        audit.queue_logs()
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()

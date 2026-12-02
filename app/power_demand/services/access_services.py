@@ -6,7 +6,7 @@ from __future__ import annotations
 # Коды ролей (Role.name), по аналогии с fuel-admin / generation-admin.
 POWER_DEMAND_EDIT_ROLE_NAMES = frozenset(
     {
-        "admin",
+        "superadmin",
         "load-admin",
         "load-editor",
         "load_admin",
@@ -26,7 +26,7 @@ POWER_DEMAND_EDIT_ROLE_FULL_NAMES = frozenset(
 
 
 def can_edit_power_demand(user) -> bool:
-    """Редактирование, формулы и «Проверка» – для Нагрузки-админ/редактор и admin."""
+    """Редактирование, формулы и «Проверка» – для Нагрузки-админ/редактор и superadmin."""
     if not getattr(user, "is_authenticated", False):
         return False
     for role in getattr(user, "roles", []) or []:

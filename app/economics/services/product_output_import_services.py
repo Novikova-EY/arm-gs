@@ -4,13 +4,11 @@
 from __future__ import annotations
 
 import re
-from decimal import Decimal, InvalidOperation
-from io import BytesIO
+from decimal import Decimal
 from typing import Any
 
-from openpyxl import load_workbook
-
 from app.common.services.database_version_services import get_current_version
+from app.common.services.excel_decimal_reader import load_excel_decimal_workbook
 from app.extensions import db
 from app.economics.services.economics_import_versions import (
     all_database_version_ids_for_import,
@@ -33,10 +31,9 @@ from app.economics.services.product_output_services import (
     _ved_row_label,
     _ved_short_label,
 )
-from app.generation.services.machine_services.machine_services import (
-    is_same_decimal,
-    to_decimal,
-)
+from .excel_decimal_cells import parse_economics_excel_value
+
+
 def _parse_year_header(cell_value: Any) -> int | None:
     if cell_value is None:
         return None
@@ -55,21 +52,6 @@ def _parse_year_header(cell_value: Any) -> int | None:
     except (ValueError, TypeError):
         return None
     return None
-
-
-def _parse_cell_value(cell_value: Any) -> Decimal | None:
-    if cell_value is None or cell_value == "":
-        return None
-    if isinstance(cell_value, (int, float)):
-        return Decimal(str(cell_value))
-    s = str(cell_value).strip().replace("\u00a0", "").replace(" ", "")
-    if not s or s in ("–", "-", "–"):
-        return None
-    s = s.replace(",", ".")
-    try:
-        return Decimal(s)
-    except InvalidOperation:
-        return None
 
 
 def _build_fd_lookup() -> dict[str, int]:
@@ -229,7 +211,7 @@ def import_product_output_from_xlsx_bytes(raw: bytes) -> dict[str, Any]:
     current_version_id = get_current_version()
     ved_lookup_current = _build_ved_lookup(current_version_id)
 
-    wb = load_workbook(filename=BytesIO(raw), read_only=True, data_only=True)
+    wb = load_excel_decimal_workbook(raw)
     sheet = wb.active
     if sheet is None:
         raise ValueError("Файл Excel не содержит листов.")
@@ -305,7 +287,7 @@ def import_product_output_from_xlsx_bytes(raw: bytes) -> dict[str, Any]:
 
         cells: list[tuple[int, Decimal]] = []
         for col_idx, year_n in year_by_col.items():
-            val = _parse_cell_value(sheet.cell(row=row_idx, column=col_idx).value)
+            val = parse_economics_excel_value(sheet.cell(row=row_idx, column=col_idx).value)
             if val is not None:
                 cells.append((year_n, val))
             else:
@@ -345,7 +327,7 @@ def import_product_output_from_xlsx_bytes(raw: bytes) -> dict[str, Any]:
                     assert fd_id is not None
                     row = _get_or_create_fd_row(version_id, fd_id, ved_id, year_n, user)
                 old_val = row.accumulated_product_output_mln_rub
-                if is_same_decimal(to_decimal(old_val), to_decimal(val)):
+                if old_val == val:
                     stats["cells_skipped"] += 1
                     continue
                 row.accumulated_product_output_mln_rub = val

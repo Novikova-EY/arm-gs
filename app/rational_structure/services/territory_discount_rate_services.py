@@ -3,6 +3,7 @@ from sqlalchemy import select
 from app.common.models.database_version_model import DatabaseVersion
 from app.extensions import db
 from app.rational_structure.models import TerritoryDiscountRate
+from app.rational_structure.services.rational_structure_logging_services import queue_rational_change
 from app.rational_structure.services.territory_input_services import (
     TERRITORY_DISCOUNT_RATE_ROW_KEY, build_territory_input_context, parse_territory_value,
 )
@@ -43,8 +44,12 @@ def save_territory_discount_rate(data, version_id, username):
     values = dict(record.year_values)
     old = values.get(str(year), "")
     prolonged = {str(number): value if value is not None else "" for number in years if number >= year}
-    values.update(prolonged)
-    record.year_values = values
+    merged_values = values | prolonged
+    queue_rational_change(
+        username, "Изменена ставка дисконтирования", before=values, after=merged_values,
+        version_id=version_id, entity_id=version_id, context=f"ЕЭС России; ввод с {year} года",
+    )
+    record.year_values = merged_values
     record.modified_by = username
     db.session.commit()
     return dict(value=value if value is not None else "", old_value=old,

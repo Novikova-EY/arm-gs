@@ -27,7 +27,7 @@ document.addEventListener("DOMContentLoaded", function () {
     function loadFiltersScript() {
         if (window.stationFiltersInitialized) return;
         const script = document.createElement("script");
-        script.src = "{{ url_for('static', filename='js/generation/stations/station_filters_first_row.js') }}";
+        script.src = "{{ url_for('static', filename='js/generation/stations/station_filters_first_row.js') }}?v=2";
         script.onload = () => {
             if (typeof initializeStationFilters === "function") {
                 initializeStationFilters();
@@ -126,6 +126,7 @@ document.addEventListener("DOMContentLoaded", function () {
             "station_type_filter",
             "tes_type_filter",
             "tes_machine_type_filter",
+            "equipment_group_type_filter",
             "fuel_type_filter",
             "relabing_outcome_filter",
         ];
@@ -143,7 +144,7 @@ document.addEventListener("DOMContentLoaded", function () {
             form.action = "{{ url_for(station_list_endpoint | default('station_bp.station_list')) }}";
 
             // Список параметров, которые НЕ нужно добавлять
-            let excludeKeys = ["station_type_filter", "tes_type_filter", "tes_machine_type_filter", "relabing_outcome_filter"];
+            let excludeKeys = ["station_type_filter", "tes_type_filter", "tes_machine_type_filter", "equipment_group_type_filter", "relabing_outcome_filter"];
 
             // Jinja2 передает параметры в JSON-объекте
             let params = JSON.parse('{{ request.args.to_dict() | tojson | safe }}');
@@ -185,6 +186,7 @@ document.addEventListener("DOMContentLoaded", function () {
             "station_type_filter",
             "tes_type_filter",
             "tes_machine_type_filter",
+            "equipment_group_type_filter",
             "fuel_type_filter",
             "relabing_outcome_filter",
         ];

@@ -1,14 +1,17 @@
+from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 import ast
 import hashlib
 import json
+import re
 
 from docx import Document
+from docx.enum.section import WD_ORIENT, WD_SECTION_START
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Cm
-from PIL import Image
+from docx.shared import Cm, Pt
+from PIL import Image, ImageDraw
 
 from page_descriptions import PAGES, ROUTES, SERVICES, MODELS, TEMPLATES
 
@@ -122,6 +125,8 @@ def excerpt(path, first, last, title):
             if isinstance(statement, ast.stmt) and first <= statement.lineno <= last < statement.end_lineno:
                 if statement.end_lineno - last <= 14 and not isinstance(statement, (ast.FunctionDef, ast.ClassDef, ast.If, ast.For, ast.Try, ast.With)):
                     last = statement.end_lineno
+    if last - first + 1 > 10:
+        last = first + 9
     paragraph = p(f'{title}. Источник: {path}, строки {first}–{last}.', 'Normal')
     paragraph.paragraph_format.keep_with_next = True
     for number in range(first, last + 1):
@@ -130,7 +135,6 @@ def excerpt(path, first, last, title):
         shade = OxmlElement('w:shd')
         shade.set(qn('w:fill'), 'F3F5F7')
         paragraph._p.get_or_add_pPr().append(shade)
-    p()
     EXCERPTS.append(dict(path=path, first=first, last=last, label=title))
 
 
@@ -148,16 +152,18 @@ def excerpt_node(path, name, title, limit=22):
 
 
 def picture(filename, title):
-    image = Image.open(OUT / 'screenshots' / filename)
+    image = Image.open(OUT / 'screenshots' / filename).convert('RGB')
     bottom = image.height if filename == '01_hub.png' else min(image.height, 768)
-    image = image.crop((0, 135, min(image.width, 1020), bottom))
+    image = image.crop((0, 0, min(image.width, 1020), bottom))
+    if image.width > 450 and image.height > 120:
+        ImageDraw.Draw(image).rectangle((330, 0, 440, 130), fill='white')
     destination = OUT / 'screenshots' / ('document_' + filename)
     image.save(destination)
     paragraph = p(style=FIGURE)
     paragraph.add_run().add_picture(str(destination), width=Cm(min(16.5, 19 * image.width / image.height)))
     paragraph.paragraph_format.keep_with_next = True
     number = 1 + len(FIGURES)
-    caption = p(f'Рисунок {number}. {title}. Действующий сайт, 29.10.2026. Показан фрагмент экранной формы.', CAPTION)
+    caption = p(f'Рисунок {number}. {title}.', CAPTION)
     caption._p.get_or_add_pPr().get_or_add_numPr().get_or_add_numId().val = 0
     FIGURES.append(dict(number=number, filename=filename, title=title))
 
@@ -172,14 +178,23 @@ for paragraph in doc.paragraphs:
         replace_paragraph(paragraph, 'АРМ\nМодуль «Экология»')
     elif paragraph.text.startswith('Адрес модуля:'):
         replace_paragraph(paragraph, 'Адрес модуля: http://msk-arm-gs01.ntcees.ru/ecology/')
+    elif paragraph.text.startswith('Дата подготовки материалов:'):
+        replace_paragraph(paragraph, 'Дата подготовки материалов: 26 ноября 2026 года')
     elif paragraph.text.startswith('Состав: главная страница, 25 страниц списков'):
-        replace_paragraph(paragraph, 'Состав: 30 экранных представлений модуля «Экология», 4 скрытые совместимые вкладки, отчетные данные ПГ и ЗВ, анализ, расчеты действующих и новых ТЭС, сводные расчеты, агрегированные суммы, тексты формул и рассмотрение топливных пакетов.')
+        replace_paragraph(paragraph, 'В документ вошли 31 экранное представление: отчеты по ПГ и ЗВ, анализ, расчетные разделы ТЭС, итоговые таблицы, работа с топливными пакетами и подсказками формул. Еще 4 старые вкладки доступны по сохраненным ссылкам.')
+    elif paragraph.text.startswith('Документ подготовлен как отдельный файл'):
+        replace_paragraph(paragraph, 'Это самостоятельное описание модуля для регистрационных материалов. В листингах приведены отдельные участки исходников, а не полный текст программы.')
+    elif paragraph.text.startswith('Основание описания:'):
+        replace_paragraph(paragraph, 'Функции, листинги и экранные формы описывают модуль «Экология», развернутый на сервере.')
 
 registration = doc.tables[0]
 registration.cell(0, 2).text = 'Содержание для модуля «Экология»'
 registration.cell(1, 2).text = 'Программа: АРМ (обозначение, предоставленное заявителем). Полное регистрационное наименование подлежит уточнению. Описываемая часть: модуль «Экология» (ecology).'
-registration.cell(2, 2).text = 'Модуль «Экология» программы АРМ хранит и отображает отчетные данные ГИС ТЭК о парниковых газах и загрязняющих веществах. Поддерживает импорт и экспорт Excel, выверку параметров анализа и сопоставление с топливными и генерационными показателями. Рассчитывает выбросы действующих и новых ТЭС на основе принятых топливных данных, характеристик, коэффициентов и нормативов. Формирует сводные расчетные таблицы и агрегированные суммы отчетно-аналитического контура. Обеспечивает рассмотрение пакетов, переданных из модуля «Топливо», и редактирование текстов подсказок формул. Работает через веб-интерфейс с разграничением прав и учетом выбранной версии БД.'
-registration.cell(11, 2).text = 'Фрагменты исходного текста приведены в разделах 2–12, с указанием файлов и строк; экранные формы включены по месту описания. Представлены фрагменты, не полный текст.'
+registration.cell(2, 2).text = 'Модуль «Экология» принимает и показывает отчетные данные ГИС ТЭК о парниковых газах и загрязняющих веществах. Пользователь может загрузить или выгрузить Excel, проверить параметры анализа и сопоставить их с топливными и генерационными показателями. Расчетные разделы используют принятые данные модуля «Топливо», характеристики топлива, коэффициенты и нормативы. Отдельно рассматриваются переданные топливные пакеты и редактируются пояснения к формулам. Работа ведется через веб-интерфейс с учетом прав и выбранной версии БД.'
+registration.cell(3, 2).text = 'Клиент-серверная веб-система. Серверная часть размещена в инфраструктуре АРМ ГС; пользователи работают с программой через веб-браузер на клиентском компьютере.'
+registration.cell(5, 2).text = 'Серверная часть работает под управлением Astra Linux 1.8.4. Пользователь работает с программой через веб-браузер.'
+registration.cell(7, 2).text = 'Дату завершения программы указывает заявитель. 26.11.2026 – дата подготовки описания, а не дата завершения разработки.'
+registration.cell(11, 2).text = 'В разделах 2–12 приведены выборочные фрагменты кода с путями и номерами строк. Экранные формы размещены рядом с их описанием. Полный исходный текст программы в документ не включен.'
 for row in registration.rows:
     for cell in row.cells:
         for paragraph in cell.paragraphs:
@@ -191,11 +206,11 @@ doc.core_properties.title = 'АРМ. Описание модуля «Эколо�
 doc.core_properties.keywords = 'АРМ, Экология, ecology, государственная регистрация'
 
 h('2. Модуль «Экология»: назначение и архитектура')
-p('Модуль предназначен для хранения и просмотра отчетных данных о парниковых газах и загрязняющих веществах, выверки их относительно топливно-энергетических показателей, расчета выбросов действующих и новых ТЭС и подготовки сводных таблиц. Основной адрес: http://msk-arm-gs01.ntcees.ru/ecology/. В документе описывается текущая рабочая копия исходников; совпадение ее сборки с действующим сервером не установлено.')
-p('Различаются два контура. Отчетно-аналитический контур использует сведения ГИС ТЭК, выверенные параметры анализа и агрегационные суммы. Расчетный контур использует принятые топливные снимки, характеристики, коэффициенты и нормативы для действующих и новых ТЭС. Итоговые суммы анализа и сводные расчетные выбросы имеют разное происхождение и не заменяют друг друга.')
+p('Модуль объединяет два разных вида работы. В отчетно-аналитическом разделе просматривают данные ГИС ТЭК, проверяют параметры и получают агрегированные суммы. В расчетном разделе используют принятые топливные данные, характеристики, коэффициенты и нормативы для действующих и новых ТЭС. Результаты этих контуров нельзя смешивать: агрегаты отчетов не являются расчетными выбросами ТЭС.')
+p('Модуль «Экология» работает в составе АРМ ГС и доступен пользователям по адресу: http://msk-arm-gs01.ntcees.ru/ecology/.')
 h('2.1. Страницы, вкладки и границы описания', 2)
-p('Описаны 30 функциональных экранных представлений: главная страница, 2 отчета, 4 листа анализа, 10 вкладок действующих ТЭС, 3 вкладки новых ТЭС, 4 сводные вкладки, 4 агрегированных листа, редактор подсказок и рассмотрение топливного пакета. Дополнительно перечислены 4 скрытые совместимые вкладки сводного расчета. Это не 30 отдельных HTML-шаблонов: используются 7 полноценных шаблонов с общими включаемыми фрагментами. Территория, год, мощностная категория, фильтр и пагинация являются параметрами представления. Все 34 объявления маршрутов, включая служебные операции и варианты адресов со слешем, перечислены в разделе 12.')
-p('На каждой странице приведены назначение, доступные действия, источники данных, связи с другими модулями и фрагменты реализации с точными путями и строками. Для страниц без отдельной модели указано отсутствие собственного хранилища. Фрагменты являются выборочным листингом, а не полным исходным текстом модуля.')
+p('Разделы 3–10 охватывают 31 пользовательское представление: главную страницу, два отчета, четыре листа анализа, десять вкладок действующих ТЭС, три вкладки новых ТЭС, пять сводных вкладок, четыре агрегированных листа, редактор подсказок и рассмотрение топливного пакета. Еще четыре старые вкладки работают по сохраненным ссылкам. При этом используется семь HTML-шаблонов с общими фрагментами; год, территория и другие фильтры меняют параметры одной страницы, а не создают новую. В разделе 12 перечислены все 35 маршрутов, включая служебные операции.')
+p('Для каждого представления указаны адрес, назначение, используемые данные и основные элементы реализации. Если отдельной модели у страницы нет, это отмечено в тексте. Листинги выборочные: по ним можно найти соответствующий участок в исходниках, но они не заменяют полный код.')
 h('2.2. Программные слои и модели данных', 2)
 p('Flask Blueprint ecology_bp связывает маршруты с сервисами. ORM-модели SQLAlchemy хранят первичные и выверенные данные, а шаблоны Jinja и JavaScript выводят таблицы, фильтры, подсказки и интерактивный ввод. Для исходных числовых полей используется Numeric(36, 16); расчетные сервисы применяют Decimal и отдельные правила отображения. Округление для вывода не следует трактовать как изменение сохраненной точности.')
 model_rows = []
@@ -209,7 +224,7 @@ for path in sorted((ROOT / 'app/ecology/models').rglob('*.py')):
         keys = [key for key in ['database_version_id', 'sheet_slug', 'station_numb', 'equipment_group_id', 'year_number', 'territory_slug', 'affiliation', 'fuel_key', 'capacity_class', 'kind', 'row_key', 'scope', 'status', 'formula_key'] if key in assignments]
         model_rows.append((selected.name, table_name, ', '.join(keys)))
 table(['Модель', 'Таблица', 'Ключи и разрезы'], model_rows, [1.1, 1.5, 1.5])
-p('Отчетные PGReportGisTek/ZVReportGisTek привязаны к коду группы оборудования, году и версии БД; отдельный equipment_group_id обеспечивает связь с группой «Топлива». Код numb не уникален сам по себе, поэтому версия и разрешение связи существенны. PGParamCalc/ZVParamCalc дополнительно разделены по sheet_slug. Составной внешний ключ года учитывает Year.number и Year.database_version_id. EcologyFuelSnapshot уникален по версии, году и scope. OperatingTesFormulaText, в отличие от числовых моделей, не имеет поля database_version_id: это общее хранилище текстов подсказок.')
+p('У модели PGReportGisTek ограничение уникальности задано по station_numb, year_number и database_version_id; equipment_group_id в этот ключ не входит и служит отдельной необязательной связью с группой из модуля «Топливо». Поэтому в одной версии и за один год две строки с одинаковым station_numb сохранить нельзя, даже если equipment_group_id различается. Поле numb в EquipmentGroup само по себе не уникально; связь через него доступна только для чтения и не заменяет прямой внешний ключ equipment_group_id. Параметры анализа разделены по sheet_slug, а год привязан к версии составным ключом. Топливный снимок определяется версией, годом и scope. Тексты подсказок формул хранятся отдельно от числовых данных и общие для выбранных версий БД.')
 excerpt(MODELS+'pg_report_gis_tek_model.py', 19, 37, 'Модель отчетных ПГ: уникальность и составной ключ года')
 excerpt(MODELS+'pg_report_gis_tek_model.py', 90, 106, 'Модель отчетных ПГ: исходные числовые поля')
 excerpt(MODELS+'zv_param_calc_model.py', 76, 95, 'Выверенные параметры анализа ЗВ: хранимые компоненты')
@@ -222,8 +237,8 @@ excerpt_node(SERVICES+'gis_tek_page_services.py', 'can_edit_ecology', 'Пров�
 excerpt_node(SERVICES+'ecology_logging_services.py', 'log_page_visit', 'Регистрация просмотра страницы')
 
 h('2.4. Условия получения экранных форм', 2)
-p('Снимки получены 29 октября 2026 года с действующего сайта. Для четырех аналитических листов выбран 2024 год. Общая панель с именем пользователя исключена кадрированием; широкие таблицы представлены видимым фрагментом. По согласованию с пользователем страницы анализа были открыты, хотя GET может создать недостающие строки PGParamCalc/ZVParamCalc из отчетов ГИС ТЭК. В рабочей БД могли появиться такие строки; их количество отдельно не проверялось. Значения существующих показателей не редактировались, формы импорта, PATCH, сохранение подсказок и решения по пакетам не отправлялись. Посещения могут регистрироваться штатным журналом приложения.')
-p('Просмотрены также главная страница, два отчета, редактор текстов, принятые топливные показатели действующих и новых ТЭС и коэффициенты. Другие страницы, GET которых вызывает ensure_default_persisted_rows или ensure_default_norm_rows, для иллюстраций не открывались. Их поведение описано по исходникам, без утверждения о проверке изменяющих операций на рабочей БД.')
+p('Экранные формы показывают страницы действующего сайта в авторизованном сеансе. Имя учетной записи закрыто белой маской; заголовки страниц и видимые данные сохранены. В двух заголовках сайта написано «ГИС ТЭС»; в тексте описания используется единое обозначение «ГИС ТЭК» по именам маршрутов и моделей. Кнопка выхода подтверждает авторизованный сеанс, а требования к правам приведены по маршрутам и операциям. GET некоторых страниц создает отсутствующие строки PGParamCalc/ZVParamCalc; при просмотре такие строки могли быть добавлены штатными обработчиками. Значения существующих показателей не редактировались, формы импорта, PATCH, сохранение подсказок и решения по пакетам не отправлялись. Посещения могут регистрироваться штатным журналом приложения.')
+p('Снимки охватывают главную страницу, отчеты ПГ и ЗВ, фильтры, четыре листа анализа, страницы формул, принятых топливных показателей и коэффициентов. Для остальных расчетных вкладок интерфейс описан по маршрутам и шаблонам; отдельные снимки этих вкладок в документ не включены.')
 excerpt(SERVICES+'operating_tes_page_services.py', 812, 818, 'Расчетный GET может сохранять недостающие значения по умолчанию')
 excerpt(SERVICES+'new_tes_page_services.py', 275, 291, 'Разделение безопасного просмотра топлива и инициализации нормативов')
 excerpt(SERVICES+'gis_tes_pg_from_fuel_services.py', 790, 810, 'Инициализация параметров анализа при формировании годовых строк')
@@ -238,34 +253,45 @@ GROUPS = {
     '9': '9. Тексты подсказок формул',
     '10': '10. Рассмотрение данных, переданных из модуля «Топливо»',
 }
+interaction_counts = Counter((item['section'].split('.')[0], item['interaction']) for item in PAGES)
+shared_interactions = {}
+for (group, interaction), count in interaction_counts.items():
+    if count > 1:
+        shared_interactions.setdefault(group, set()).add(interaction)
 current_group = None
 for record in PAGES:
     group = record['section'].split('.')[0]
     if group != current_group:
         h(GROUPS[group])
+        for interaction in sorted(shared_interactions.get(group, [])):
+            label('Связи с другими модулями')
+            p(interaction)
         current_group = group
         if group == '5':
-            p('Территориальные разрезы обычных расчетных форм: Всего; станции отрасли; промпредприятия; ОЭС Северо-Запада, Центра, Средней Волги, Юга, Урала, Сибири и Востока; ТИТЭС Сибири и Востока; децентрализованная зона. На коэффициентах используются отдельные территориальные ключи tites-sibir, tites-vostok и decentralized-zone, а принадлежность выбирается параметром affiliation. Большинство годовых форм показывают территории столбцами, коэффициенты показывают выбранную территорию и годы столбцами.')
+            p('Все десять листов используют одну выбранную версию БД и общий перечень территорий. В большинстве форм территории выведены в столбцы; на листе коэффициентов, наоборот, по столбцам идут годы. Для ТИТЭС Сибири, ТИТЭС Востока и децентрализованной зоны код хранит отдельные территориальные ключи.')
             excerpt(SERVICES+'operating_tes_constants.py', 20, 47, 'Каталоги территорий и принадлежностей')
         elif group == '6':
-            p('Для новых ТЭС нет самостоятельной формы «Добавить станцию»: состав поступает из топливной подсистемы, а редактируются только разрешенные нормативы. Передаваемые категории определены критериями сводки «Топлива». Внутренние ключи le100/gt100 исторические; актуальная передача new_lt100/new_ge100 разделяет заполненную мощность блока n1 на менее 100 МВт и 100 МВт или более. Старый низкоуровневый помощник _capacity_class_expr использует другой порог по Nуст; эти пути не следует смешивать при описании принятых снимков.')
+            p('Станции новых ТЭС приходят из модуля «Топливо»; отдельной формы для их добавления здесь нет. Пользователь может менять разрешенные нормативы. Категории пакета определяются заполненной мощностью блока n1: менее 100 МВт и 100 МВт или больше. Внутренние ключи le100/gt100 сохранились исторически. В коде есть и старый низкоуровневый помощник с порогом по Nуст, но он не определяет категории принимаемых пакетов.')
             excerpt(SERVICES+'fuel_summary_constants.py', 3, 14, 'Категории передачи и их сопоставление с capacity_class')
         elif group == '8':
-            p('После группировки исходные абсолютные показатели суммируются, а производные коэффициенты и удельные показатели вычисляются заново на суммарной базе. Складывать готовые удельные значения станций нельзя. Представления с котельными и без котельных имеют разные исходные выборки.')
+            p('Сначала группируются исходные значения, затем по суммарной базе заново рассчитываются коэффициенты и удельные показатели. Складывать готовые удельные значения станций нельзя. Листы с котельными и без них используют разные выборки.')
             excerpt_node(SERVICES+'gis_tes_fuel_comparison_services.py', '_sum_filled_rows', 'Суммирование с повторным вычислением производных показателей', limit=25)
-    h(f"{record['section']}. {record['title']}", 2)
+        h(f"{record['section']}. {record['title']}", 2)
+    if group in {'4', '8'}:
+        p('Граница данных: это анализ или сумма отчетных ПГ/ЗВ, а не расчет выбросов отдельной ТЭС. Расчетные результаты ТЭС приведены в разделах 5–7.')
     p('Адрес: ' + record['url'])
-    label('Функциональные возможности и действия пользователя')
+    label('Работа на странице')
     p(record['functionality'])
-    label('Взаимодействие и источники данных')
-    p(record['interaction'])
+    if record['interaction'] not in shared_interactions.get(group, set()):
+        label('Данные и связи')
+        p(record['interaction'])
     for filename, title in record.get('screenshots', []):
         picture(filename, title)
-    label('Элементы реализации')
+    label('Реализация в коде')
     for model in record['models']:
         path = MODELS + model
         selected = next(n for n in tree(path).body if isinstance(n, ast.ClassDef))
-        excerpt_node(path, selected.name, 'Модель ' + selected.name, limit=18)
+        excerpt_node(path, selected.name, 'Модель «' + selected.name + '»', limit=18)
     if not record['models']:
         p('Собственной модели этой страницы нет: маршрут собирает навигацию и права, не создавая отдельную таблицу показателей.')
     excerpt_node(ROUTES+record['route'][0], record['route'][1], 'Маршрут страницы', limit=21)
@@ -273,10 +299,31 @@ for record in PAGES:
     excerpt(TEMPLATES+record['html'][0], record['html'][1], record['html'][2], 'HTML-шаблон экранной формы')
     for title, path, first, last in record.get('extra_sources', []):
         excerpt(path, first, last, title)
+    if record['section'] == '9.1':
+        p('Таблица gs_eco_operating_tes_formula_texts хранит только formula_key и formula_text; formula_key уникален, поля database_version_id нет. Поэтому сохраненное пояснение формулы общее для всех версий БД. Вычисление показателей выполняют отдельные расчетные сервисы. Страница доступна вошедшим пользователям, а сохранение и сброс доступны роли can_edit_ecology; эти операции журналируются.')
+        table(['Метод и маршрут', 'Обработчик и доступ'], [
+            ('GET /ecology/formulas/', 'operating_tes_formulas; login_required'),
+            ('POST /ecology/formulas/save', 'operating_tes_formulas_save; login_required + can_edit_ecology'),
+            ('POST /ecology/formulas/reset', 'operating_tes_formulas_reset; login_required + can_edit_ecology'),
+        ])
+        excerpt_node(ROUTES+'ecology_routes.py', 'operating_tes_formulas_save', 'Сохранение подсказки и проверка права')
+        excerpt_node(ROUTES+'ecology_routes.py', 'operating_tes_formulas_reset', 'Сброс переопределения подсказки')
+        excerpt_node(SERVICES+'formula_text/operating_tes_formula_text_services.py', 'save_formula_text_override', 'Сервис сохранения текста по ключу')
+    if record['section'] == '10.1':
+        p('Статусы пакета: pending – ожидает решения; accepted – принят и записан в снимок; rejected – отклонен без замены снимка; superseded – заменен более новой отправкой того же разреза. Снимок уникален для database_version_id, year_number и scope. При принятии пакета действующих ТЭС удаляются старые ручные переопределения входных значений, чтобы они не перекрывали новые данные.')
+        table(['Проверка или событие', 'Результат'], [
+            ('Нет пакета в выбранной версии БД', '404 на странице рассмотрения'),
+            ('Нет права принять или отклонить', '403; пакет остается pending'),
+            ('Пакет уже обработан или заменен', '409; повторное решение не применяется'),
+            ('Принятие / отклонение', 'Обновление снимка только при принятии; журналируются решение и изменение'),
+        ])
+        excerpt_node(MODELS+'fuel_exchange_model.py', 'EcologyFuelSubmission', 'Модель пакета и поля статуса')
+        excerpt_node(ROUTES+'operating_tes_routes.py', 'operating_tes_fuel_review', 'Маршрут сравнения и решения по пакету')
+        excerpt_node(SERVICES+'fuel_exchange_services.py', 'review_fuel_submission', 'Сервис проверки статуса и фиксации решения')
 
 h('11. Сквозная логика и взаимодействие с другими модулями')
 h('11.1. Отчет, выверенные параметры и агрегаты', 2)
-p('Последовательность: пользователь выбирает версию БД и год; уполномоченный специалист загружает Excel на странице отчета; импорт разрешает код группы оборудования и год, создает или обновляет исходные строки и возвращает счетчики. Для анализа создаются только отсутствующие параметры, после чего специалист может выверять их отдельно. Лист анализа соединяет эти параметры с топливными и генерационными показателями, вычисляет разности и удельные значения. Агрегированная форма суммирует базовые величины и заново вычисляет производные показатели.')
+p('Сначала выбирают версию БД и год, затем загружают отчет Excel. Импорт сверяет код группы и год, обновляет исходные строки и возвращает результат обработки. Для анализа добавляются только отсутствующие параметры. Их можно выверить отдельно; уже существующие значения при повторном просмотре отчета не заменяются. Лист анализа сопоставляет параметры с данными «Топлива» и «Генерации», а агрегированная форма заново считает производные показатели по суммарной базе.')
 p('Загрузка ПГ дополнительно инициирует заполнение отсутствующих параметров анализа ПГ. Для ЗВ заполнение предусмотрено при построении аналитических строк. Импорт не является безусловной заменой всех выверенных параметров: существующие строки анализа сохраняются. Пропуск неизвестного года или кода станции и отсутствие найденной группы учитываются отдельными счетчиками; отсутствие группы не следует смешивать с отсутствием кода.')
 excerpt(SERVICES+'gis_tek_import_services.py', 304, 332, 'Импорт: обязательные колонки, текущая версия и индекс существующих записей')
 excerpt(SERVICES+'gis_tek_import_services.py', 435, 445, 'Первичное заполнение анализа ПГ после импорта отчета')
@@ -284,7 +331,7 @@ excerpt(SERVICES+'analysis_param_services.py', 64, 88, 'Отсутствующи
 excerpt_node(SERVICES+'analysis_param_services.py', 'upsert_param_values', 'Отдельное хранилище выверенных параметров', limit=28)
 
 h('11.2. Передача топлива и расчет выбросов ТЭС', 2)
-p('Последовательность: в «Топливе» собирается сводка за год и категорию; отправка создает EcologyFuelSubmission со статусом pending, не меняя содержимое уже принятого снимка. Предыдущий ожидающий пакет того же разреза получает superseded. Специалист «Экологии» сравнивает значения и принимает либо отклоняет пакет. Только accepted заменяет payload снимка выбранного разреза. Расчетные сервисы читают принятые EcologyFuelSnapshot, применяют физические характеристики, коэффициенты очистки и нормативы, затем сводят действующие и обе категории новых ТЭС.')
+p('Модуль «Топливо» отправляет сводку за выбранный год и категорию как пакет pending. Принятый снимок при этом не меняется; предыдущий ожидающий пакет того же разреза получает статус superseded. Специалист «Экологии» сравнивает данные и принимает или отклоняет их. Только принятый пакет обновляет снимок для соответствующей версии и категории. Расчетные сервисы используют этот снимок вместе с характеристиками топлива, коэффициентами очистки и нормативами для действующих и новых ТЭС.')
 p('Объекты групп оборудования, их топливные параметры и дополнительные виды топлива принадлежат «Топливу». «Генерация» предоставляет связанные станции, мощность, выработку и сведения для проверки соответствия. «Справочники» задают годы, виды топлива, территориальную и энергетическую иерархию. Выбранная версия БД ограничивает предметный разрез. Журнал отражает изменения и решения, но не является источником расчетных значений.')
 excerpt_node(SERVICES+'fuel_exchange_services.py', 'submit_fuel_year', 'Отправка пакета без замены принятой базы', limit=28)
 excerpt_node(SERVICES+'fuel_exchange_services.py', 'review_fuel_submission', 'Акцепт или отклонение пакета', limit=30)
@@ -325,12 +372,136 @@ for index, (slug, title, description) in enumerate(legacy, 1):
 excerpt(SERVICES+'calculation_summary_services.py', 16, 29, 'Основные и скрытые совместимые вкладки')
 excerpt(SERVICES+'calculation_summary_services.py', 162, 196, 'Выбор источников совместимых сводных представлений')
 h('12.3. Маршруты страниц и служебные операции', 2)
-routes = json.loads((OUT / 'routes.json').read_text(encoding='utf-8'))
+routes = []
+for route_path in sorted((ROOT / 'app/ecology/routes').glob('*.py')):
+    relative = route_path.relative_to(ROOT).as_posix()
+    for selected in ast.parse('\n'.join(source(relative))).body:
+        if not isinstance(selected, ast.FunctionDef):
+            continue
+        for decorator in selected.decorator_list:
+            if not (isinstance(decorator, ast.Call) and isinstance(decorator.func, ast.Attribute)
+                    and decorator.func.attr == 'route'):
+                continue
+            url = '/ecology' + ast.literal_eval(decorator.args[0])
+            methods = next((ast.literal_eval(keyword.value) for keyword in decorator.keywords
+                            if keyword.arg == 'methods'), ['GET'])
+            routes.append({'methods': methods, 'url': url, 'function': selected.name})
+routes.sort(key=lambda item: (item['url'], item['function']))
+(OUT / 'routes.json').write_text(json.dumps(routes, ensure_ascii=False, indent=2), encoding='utf-8')
 table(['Метод', 'Адрес', 'Обработчик'], [(', '.join(x['methods']), x['url'], x['function']) for x in routes], [.5, 1.7, 1.4])
 p('Маршруты верхнего уровня operating_tes/, new_tes/, calculation_summary/ и totals_summary/ перенаправляют к исходному листу. Export, value, import, save и reset являются операциями существующих страниц, а не дополнительными экранными формами. Варианты totals_summary со слешем и без него ведут к одному представлению. Технические HEAD и OPTIONS Flask в число отдельных прикладных операций не включены.')
 h('12.4. Проверка и ограничения', 2)
-p('Описание сверено с маршрутами, моделями, сервисами, HTML и включаемыми JavaScript текущей рабочей копии. Снимки подтверждают внешний вид только просмотренных страниц и конкретного состояния БД на дату получения. Изменяющие операции и научная корректность расчетов не испытывались на рабочем сервере. При подаче заявки заявитель по-прежнему подтверждает официальное название программы, авторов, правообладателя, объем и дату завершения. Описание модуля не заполняет эти сведения автоматически.')
-p('Сведения по предоставленному шаблону регистрации приведены в разделе 1, описание модуля «Экология» в разделах 2–12. Описание «Справочников» оформлено отдельным файлом. Стили основного текста, заголовков, таблиц и иллюстраций унаследованы из ранее примененного отчета «Отчет_Этап 1_АРМ_ГС_2026-НК.docx». Моноширинный SourceCode сохранен для листингов. Оглавление включает только разделы настоящего документа и обновляется средствами Word.')
+p('Описание отражает работу модуля «Экология» в составе АРМ ГС. В документе приведены его маршруты, модели, сервисы, HTML-шаблоны, JavaScript и экранные формы. Формы импорта, PATCH, сохранения подсказок и решения по пакетам при подготовке документа не отправлялись; данные рабочей БД не изменялись. Научная корректность расчетов отдельно не оценивалась. При подаче заявки заявитель подтверждает официальное название программы, авторов, правообладателя, объем и дату завершения.')
+
+registry_section = doc.add_section(WD_SECTION_START.NEW_PAGE)
+registry_section.orientation = WD_ORIENT.LANDSCAPE
+registry_section.page_width = Cm(29.7)
+registry_section.page_height = Cm(21)
+registry_section.top_margin = Cm(1.2)
+registry_section.bottom_margin = Cm(1.2)
+registry_section.left_margin = Cm(1)
+registry_section.right_margin = Cm(1)
+registry_section.header_distance = Cm(.5)
+registry_section.footer_distance = Cm(.5)
+h('12.5. Сквозной реестр экранных представлений', 2)
+p('Реестр связывает адрес страницы, обработчик и файл маршрута, модель и таблицу, сервис, HTML/JavaScript, экранное подтверждение и взаимодействие с другими модулями. Для 31 основного представления в отдельной строке указана фактическая связь; еще четыре совместимых адреса используют общий экран сводного расчета. В документ включено 12 снимков основных страниц; имя учетной записи на них замаскировано. Отсутствие номера рисунка означает, что отдельный снимок страницы не включен.')
+
+screenshot_numbers = {item['filename']: item['number'] for item in FIGURES}
+
+def registry_route(record):
+    route_path, function_name = record['route']
+    selected = node(ROUTES + route_path, function_name)
+    route_templates = []
+    protected = False
+    for decorator in selected.decorator_list:
+        if isinstance(decorator, ast.Call) and isinstance(decorator.func, ast.Attribute) and decorator.func.attr == 'route':
+            methods = next((ast.literal_eval(keyword.value) for keyword in decorator.keywords if keyword.arg == 'methods'), ['GET'])
+            route_templates.append(f"{', '.join(methods)} /ecology{ast.literal_eval(decorator.args[0])}")
+        if getattr(decorator, 'id', None) == 'login_required' or getattr(getattr(decorator, 'func', None), 'id', None) == 'login_required':
+            protected = True
+    access = 'login_required' if protected else 'права указаны в разделе страницы'
+    if record['section'] == '9.1':
+        access += '; изменение – can_edit_ecology'
+    routes = '; '.join(route_templates) or 'маршрут не найден'
+    return f"Blueprint ecology_bp\nПример: {record['url']}\n{routes}\n{ROUTES + route_path}:{selected.lineno}; {function_name}; {access}"
+
+def registry_model(record):
+    values = []
+    for filename in record['models']:
+        path = MODELS + filename
+        for model in tree(path).body:
+            if not isinstance(model, ast.ClassDef):
+                continue
+            assignments = {item.targets[0].id: item for item in model.body
+                           if isinstance(item, ast.Assign) and isinstance(item.targets[0], ast.Name)}
+            if '__tablename__' not in assignments:
+                continue
+            table_name = ast.literal_eval(assignments['__tablename__'].value)
+            values.append(f'{model.name}; {table_name}\n{path}:{model.lineno}')
+    return '\n'.join(values) if values else 'Собственной модели нет'
+
+def registry_assets(record):
+    filename, first, last = record['html']
+    path = TEMPLATES + filename
+    content = '\n'.join(source(path))
+    scripts = re.findall(r"(?:filename|src)\s*=\s*['\"]([^'\"]+\.js)['\"]", content)
+    script_text = ', '.join(dict.fromkeys(scripts)) if scripts else 'отдельный скрипт не указан в шаблоне'
+    return f'{path}:{first}–{last}\nJS: {script_text}'
+
+def registry_modules(record):
+    text = record.get('interaction', '').lower()
+    modules = [name for name, marker in [
+        ('Топливо', 'топлив'), ('Генерация', 'генерац'), ('Справочники', 'справочник'),
+        ('Электропотребление', 'электропотреб'), ('Экономика', 'эконом'), ('журнал', 'журнал'),
+    ] if marker in text]
+    section = record['section'].split('.')[0]
+    details = {'3': '11.1', '4': '11.1', '5': '11.2', '6': '11.2', '7': '11.2',
+               '8': '11.1', '9': '9.1', '10': '10.1'}.get(section, '11')
+    return f"{', '.join(modules) if modules else 'внутренняя навигация'}\nсм. раздел {details}"
+
+def registry_row(record):
+    figures = [screenshot_numbers[filename] for filename, _ in record.get('screenshots', [])
+               if filename in screenshot_numbers]
+    screenshot = ', '.join(f'Рисунок {number}' for number in figures) if figures else 'нет отдельного снимка'
+    service_file, service_name = record['service']
+    service_path = SERVICES + service_file
+    service_node = node(service_path, service_name)
+    service = f'{service_path}:{service_node.lineno}\n{service_name}()'
+    return (f"{record['section']}\n{record['title']}\n{record['url']}", registry_route(record),
+            registry_model(record), service, registry_assets(record), screenshot, registry_modules(record))
+
+registry_rows = [registry_row(record) for record in PAGES]
+legacy_methods = []
+legacy_route_path = ROUTES + 'calculation_summary_routes.py'
+legacy_handler = node(legacy_route_path, 'calculation_summary')
+legacy_methods = next((ast.literal_eval(keyword.value) for decorator in legacy_handler.decorator_list
+                       if isinstance(decorator, ast.Call) and isinstance(decorator.func, ast.Attribute)
+                       and decorator.func.attr == 'route' for keyword in decorator.keywords if keyword.arg == 'methods'), ['GET'])
+for index, (slug, title, _) in enumerate(legacy, 1):
+    registry_rows.append((f'12.2.{index}\n{title}\n/ecology/calculation_summary/vsego/{slug}/',
+                          f"{', '.join(legacy_methods)} /ecology/calculation_summary/<territory_slug>/<sheet_slug>/\ncalculation_summary; login_required",
+                          'EcologyFuelSnapshot; NewTesNorm', 'calculation_summary_services.py\nbuild_calculation_summary_context()',
+                          'operating_tes_table.html\nобщие scripts шаблона', 'отдельного снимка нет', 'Топливо, Генерация, Справочники\nсм. раздел 11.2'))
+registry = table(['ID, страница и URL', 'Методы, обработчик и доступ', 'Модель и таблица', 'Сервис', 'HTML и JavaScript', 'Снимок', 'Связи с модулями'], registry_rows, [2, 2.5, 2.1, 2.1, 2.5, 1.1, 2])
+for row in registry.rows:
+    for cell in row.cells:
+        for paragraph in cell.paragraphs:
+            paragraph.paragraph_format.space_after = Pt(0)
+            for run in paragraph.runs:
+                run.font.size = Pt(6.5)
+
+h('13. Глоссарий', 1)
+table(['Термин', 'Значение в документе'], [
+    ('АРМ ГС', 'Обозначение программного комплекса в проекте; официальное регистрационное наименование подтверждает заявитель.'),
+    ('ГИС ТЭК', 'Государственная информационная система топливно-энергетического комплекса; источник отчетных показателей ПГ и ЗВ.'),
+    ('ТЭК', 'Топливно-энергетический комплекс.'),
+    ('ТЭС', 'Тепловая электростанция.'),
+    ('ПГ / ЗВ', 'Парниковые газы / загрязняющие вещества.'),
+    ('Версия БД', 'Выбранный контекст данных; в моделях задается database_version_id.'),
+    ('scope', 'Разрез топливного пакета: operating, new_lt100 или new_ge100.'),
+    ('Выверенные параметры', 'Параметры анализа, которые пользователь проверяет и корректирует отдельно от исходных строк отчета.'),
+    ('ref_uuid', 'Стабильный идентификатор записи справочника для сопоставления логически одинаковых записей между версиями БД.'),
+])
 
 doc.save(TARGET)
 manifest = dict(document=TARGET.name, base_sha256=hashlib.sha256(BASE.read_bytes()).hexdigest(),

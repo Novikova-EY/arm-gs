@@ -34,6 +34,23 @@ def test_excel_table_title_uses_energy_unit():
     )
 
 
+def test_tyumen_max_power_export_identifies_mw_in_energy_workbook():
+    sheet = {"slug": "res-2098", "sheet_name": "Тюменская ЭС"}
+    row = {
+        "key": "tyumen_max_power", "label": "Потребление ЭС", "unit": "МВт",
+        "year_values_raw": {2026: 300.375}, "year_values": {2026: "300,4"},
+    }
+    stream = export_ee_balance_to_excel(
+        years=[2026, 2031], sheets=[sheet], year_features={},
+        tables={"res-2098": {"sheet": sheet, "rows": [row]}},
+    )
+
+    ws = load_workbook(stream).active
+    assert ws["A3"].value == "Потребление ЭС, МВт"
+    assert ws["B3"].value == 300.375
+    assert ws["C3"].value is None
+
+
 def _sample_sheets():
     return [
         {

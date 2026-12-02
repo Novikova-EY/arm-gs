@@ -5,9 +5,10 @@
 {% block content %}
 {% if current_user.is_authenticated %}
 {% set _list_endpoint = station_list_endpoint | default('station_bp.station_list') %}
-{% set station_list_meta_colspan = 15 %}
+{% set _show_equipment_group_type_column = request.endpoint == 'station_bp.station_list' %}
+{% set station_list_meta_colspan = 15 + (1 if _show_equipment_group_type_column else 0) %}
 {% set table_total_colspan = station_list_meta_colspan + 4 + 2 * (end_year - start_year) %}
-{% set edit_roles = ['admin', 'generation-admin', 'generation-editor', 'fuel-admin', 'fuel-editor'] %}
+{% set edit_roles = ['superadmin', 'generation-admin', 'generation-editor', 'fuel-admin', 'fuel-editor'] %}
 {% set can_edit = current_user.role_names | select('in', edit_roles) | list | length > 0 %}
 
 <!-- Индикатор загрузки для per_page=all -->
@@ -499,19 +500,8 @@
                                     <strong>Тип <br>электро-<br>станции</strong>
                                     {% if request.args.getlist('station_type_filter') %}<i class="bi bi-funnel-fill text-warning ms-1"></i>{% endif %}
                                 </button>
-                                <ul class="dropdown-menu w-100">
-                                    {% for station_type in station_type_name if station_type.name|lower == 'не указано' %}
-                                        <li>
-                                            <label class="dropdown-item">
-                                                <input type="checkbox" name="station_type_filter"
-                                                    value="{{ station_type.id }}"
-                                                    {% if station_type.id|string in station_type_filter|map('string') %}checked{% endif %}
-                                                >
-                                                {{ station_type.name }}
-                                            </label>
-                                        </li>
-                                    {% endfor %}
-                                    {% for station_type in station_type_name if station_type.name|lower != 'не указано' %}
+                                <ul class="dropdown-menu w-100" data-filter-preserve-order>
+                                    {% for station_type in station_type_name %}
                                         <li>
                                             <label class="dropdown-item">
                                                 <input type="checkbox" name="station_type_filter"
@@ -544,18 +534,8 @@
                                     <strong>Тип <br>ТЭС</strong>
                                     {% if request.args.getlist('tes_type_filter') %}<i class="bi bi-funnel-fill text-warning ms-1"></i>{% endif %}
                                 </button>
-                                <ul class="dropdown-menu w-100">
-                                    {% for tes_type in tes_type_names if tes_type.name|lower == 'не указано' %}
-                                        <li>
-                                            <label class="dropdown-item">
-                                                <input type="checkbox" name="tes_type_filter"
-                                                    value="{{ tes_type.id }}"
-                                                    {% if tes_type.id|string in tes_type_filter|map('string') %}checked{% endif %}>
-                                                {{ tes_type.name }}
-                                            </label>
-                                        </li>
-                                    {% endfor %}
-                                    {% for tes_type in tes_type_names if tes_type.name|lower != 'не указано' %}
+                                <ul class="dropdown-menu w-100" data-filter-preserve-order>
+                                    {% for tes_type in tes_type_names %}
                                         <li>
                                             <label class="dropdown-item">
                                                 <input type="checkbox" name="tes_type_filter"
@@ -621,8 +601,8 @@
                                     <strong>Тип <br>агрегата <br>ТЭС</strong>
                                     {% if request.args.getlist('tes_machine_type_filter') %}<i class="bi bi-funnel-fill text-warning ms-1"></i>{% endif %}
                                 </button>
-                                <ul class="dropdown-menu w-100">
-                                    {% for tes_machine_type in tes_machine_type_names if tes_machine_type.name|lower == 'не указано' %}
+                                <ul class="dropdown-menu w-100" data-filter-preserve-order>
+                                    {% for tes_machine_type in tes_machine_type_names %}
                                         <li>
                                             <label class="dropdown-item">
                                                 <input type="checkbox" name="tes_machine_type_filter"
@@ -633,17 +613,6 @@
                                         </li>
                                     {% endfor %}
                                     <!-- Типы агрегатов ТЭС -->
-                                    {% for tes_machine_type in tes_machine_type_names if tes_machine_type.name|lower != 'не указано' %}
-                                        <li>
-                                            <label class="dropdown-item">
-                                                <input type="checkbox" name="tes_machine_type_filter"
-                                                    value="{{ tes_machine_type.id }}"
-                                                    {% if tes_machine_type.id|string in tes_machine_type_filter|map('string') %}checked{% endif %}>
-                                                {{ tes_machine_type.name }}
-                                            </label>
-                                        </li>
-                                    {% endfor %}
-                                        
                                     {% if pgu_tes_machine_type_names %}
                                         <li><hr class="dropdown-divider"></li>
 
@@ -673,6 +642,46 @@
                         </div>
                     </th>
 
+                    {% if _show_equipment_group_type_column %}
+                    <th style="width: 130px; text-align: center;">
+                        <div class="d-flex align-items-center justify-content-center gap-1">
+                            <div class="dropdown">
+                                <button class="btn dropdown-toggle filter-button" type="button" data-bs-toggle="dropdown">
+                                    <strong>Тип группы<br>оборудования</strong>
+                                    {% if request.args.getlist('equipment_group_type_filter') %}<i class="bi bi-funnel-fill text-warning ms-1"></i>{% endif %}
+                                </button>
+                                <ul class="dropdown-menu station-year-filter-menu" data-filter-preserve-order>
+                                    <li>
+                                        <label class="dropdown-item">
+                                            <input type="checkbox" name="equipment_group_type_filter" value="__none__"
+                                                {% if '__none__' in equipment_group_type_filter %}checked{% endif %}>
+                                            не указано
+                                        </label>
+                                    </li>
+                                    {% for equipment_group_type in equipment_group_type_names %}
+                                    <li>
+                                        <label class="dropdown-item">
+                                            <input type="checkbox" name="equipment_group_type_filter" value="{{ equipment_group_type.id }}"
+                                                {% if equipment_group_type.id|string in equipment_group_type_filter|map('string') %}checked{% endif %}>
+                                            {{ equipment_group_type.name }}
+                                        </label>
+                                    </li>
+                                    {% endfor %}
+                                </ul>
+                            </div>
+                            {% if request.args.getlist('equipment_group_type_filter') %}
+                            <button class="btn btn-sm btn-outline-danger filter-clear-btn"
+                                    type="button"
+                                    data-filter-name="equipment_group_type_filter"
+                                    title="Сбросить фильтр"
+                                    style="padding: 2px 6px; line-height: 1;">
+                                <i class="bi bi-x-lg"></i>
+                            </button>
+                            {% endif %}
+                        </div>
+                    </th>
+                    {% endif %}
+
                     {% if request.endpoint == 'fuel_bp.stations_without_equipment_group' %}
                     <th style="width: 120px; text-align: center;">
                         Группа<br>оборуд.
@@ -687,18 +696,8 @@
                                     <strong>Основное <br> топливо</strong>
                                     {% if request.args.getlist('fuel_type_filter') %}<i class="bi bi-funnel-fill text-warning ms-1"></i>{% endif %}
                                 </button>
-                                <ul class="dropdown-menu w-100">
-                                    {% for fuel_type in fuel_type_names if fuel_type.name|lower == 'не указано' %}
-                                        <li>
-                                            <label class="dropdown-item">
-                                                <input type="checkbox" name="fuel_type_filter"
-                                                    value="{{ fuel_type.id }}"
-                                                    {% if fuel_type.id|string in fuel_type_filter|map('string') %}checked{% endif %}>
-                                                {{ fuel_type.name }}
-                                            </label>
-                                        </li>
-                                    {% endfor %}
-                                    {% for fuel_type in fuel_type_names if fuel_type.name|lower != 'не указано' %}
+                                <ul class="dropdown-menu w-100" data-filter-preserve-order>
+                                    {% for fuel_type in fuel_type_names %}
                                         <li>
                                             <label class="dropdown-item">
                                                 <input type="checkbox" name="fuel_type_filter"
@@ -943,7 +942,7 @@
 </script>
 
 <!-- Фильтры ОЭС/ФО/субъект: срабатывают сразу при выборе, множественный выбор (как на stations_equipment_group_fuel_params) -->
-<script src="{{ url_for('static', filename='js/generation/stations/station_filters_first_row.js') }}"></script>
+<script src="{{ url_for('static', filename='js/generation/stations/station_filters_first_row.js') }}?v=2"></script>
 <script>
 document.addEventListener("DOMContentLoaded", function() {
     if (typeof initializeStationFilters === "function") {

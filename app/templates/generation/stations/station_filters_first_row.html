@@ -1,6 +1,7 @@
 <!-- Первая строка фильтров -->
 {% set _filters_action = station_filters_action | default(url_for(station_list_endpoint | default('station_bp.station_list'))) %}
 {% set _filters_reset_url = station_filters_reset_url | default(url_for(station_list_endpoint | default('station_bp.station_list'), reset_filters=1)) %}
+{% set _preserve_territory_order = request.endpoint == 'station_bp.station_list' %}
 <div class="col-12 mb-2">
 
     {% set _filters_open = filters_collapse_open if filters_collapse_open is defined else true %}
@@ -51,14 +52,14 @@
 
             <!-- ОЭС -->
             <div class="filter-item" style="width: {% if show_ved_filter|default(false) %}11%{% else %}15%{% endif %};">
-                <select id="union_energy_system" name="union_energy_system_filter" class="form-select select2" multiple>
-                    {% for union_energy_system in union_energy_system_list if union_energy_system.name|lower == 'не указано' %}
+                <select id="union_energy_system" name="union_energy_system_filter" class="form-select select2" multiple{% if _preserve_territory_order %} data-filter-preserve-order{% endif %}>
+                    {% for union_energy_system in union_energy_system_list if not _preserve_territory_order and union_energy_system.name|lower == 'не указано' %}
                         <option value="{{ union_energy_system.id }}" 
                             {% if union_energy_system.id|string in union_energy_system_filter|map('string') %}selected{% endif %}>
                             {{ union_energy_system.name }}
                         </option>
                     {% endfor %}
-                    {% for union_energy_system in union_energy_system_list if union_energy_system.name|lower != 'не указано' %}
+                    {% for union_energy_system in union_energy_system_list if _preserve_territory_order or union_energy_system.name|lower != 'не указано' %}
                         <option value="{{ union_energy_system.id }}" 
                             {% if union_energy_system.id|string in union_energy_system_filter|map('string') %}selected{% endif %}>
                             {{ union_energy_system.name }}
@@ -87,14 +88,14 @@
     
             <!-- Федеральный округ -->
             <div class="filter-item" style="width: {% if show_ved_filter|default(false) %}11%{% else %}15%{% endif %};">
-                <select id="federal_district" name="federal_district_filter" class="form-select select2" multiple>
-                    {% for federal_district in federal_district_list if federal_district.name|lower == 'не указано' %}
+                <select id="federal_district" name="federal_district_filter" class="form-select select2" multiple{% if _preserve_territory_order %} data-filter-preserve-order{% endif %}>
+                    {% for federal_district in federal_district_list if not _preserve_territory_order and federal_district.name|lower == 'не указано' %}
                         <option value="{{ federal_district.id }}" 
                             {% if federal_district.id|string in federal_district_filter|map('string') %}selected{% endif %}>
                             {{ federal_district.name }}
                         </option>
                     {% endfor %}
-                    {% for federal_district in federal_district_list if federal_district.name|lower != 'не указано' %}
+                    {% for federal_district in federal_district_list if _preserve_territory_order or federal_district.name|lower != 'не указано' %}
                         <option value="{{ federal_district.id }}" 
                             {% if federal_district.id|string in federal_district_filter|map('string') %}selected{% endif %}>
                             {{ federal_district.name }}

@@ -10,11 +10,26 @@ FILTER_PREFIX = "refdata_column_"
 
 
 def _column_values(row, field, mapper):
+    if field == "__row_number__":
+        value = getattr(row, "_refdata_display_number", None)
+        return [("" if value is None else str(value), None)]
+
+    if "." in field:
+        value = row
+        for part in field.split("."):
+            value = getattr(value, part, None) if value is not None else None
+        if value is None:
+            return [("", None)]
+        label = getattr(value, "name", value)
+        return [(str(label or ""), getattr(row, "display_order", None))]
+
     value = getattr(row, field)
-    if field in mapper.column_attrs:
+    relation = mapper.relationships.get(field)
+    if field in mapper.column_attrs or (
+        relation is None and (value is None or not hasattr(value, "name"))
+    ):
         return [("" if value is None else str(value), getattr(row, "display_order", None))]
 
-    relation = mapper.relationships.get(field)
     related_rows = value if relation is not None and relation.uselist else [value]
     values = []
     for related in related_rows:
@@ -32,7 +47,8 @@ def filter_refdata_query(query, fields, *, rows=None):
     if not has_request_context() or not request.path.startswith("/refdata/"):
         return query
     selected = {}
-    for index, field in enumerate(fields, start=1):
+    start_index = 0 if fields and fields[0] == "__row_number__" else 1
+    for index, field in enumerate(fields, start=start_index):
         key = f"{FILTER_PREFIX}{index}"
         if key in request.args:
             selected[field] = set(map(str, parse_multi_filter(request.args[key]) or []))
@@ -63,7 +79,8 @@ def paginate_refdata(query, fields, *, page, per_page):
     mapper = inspect(model)
     rows = query.all()
     options = {}
-    for index, field in enumerate(fields, start=1):
+    start_index = 0 if fields and fields[0] == "__row_number__" else 1
+    for index, field in enumerate(fields, start=start_index):
         key = f"{FILTER_PREFIX}{index}"
         values = {}
         for row in rows:

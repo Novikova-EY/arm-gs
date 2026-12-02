@@ -5,6 +5,8 @@
 {% block extra_head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/generation/lcoe_calculation_parameters.css') }}?v=22">
 <script src="{{ url_for('static', filename='js/generation/lcoe_calculation_parameters.js') }}?v=21" defer></script>
+<script src="{{ url_for('static', filename='js/common/excel_export_fetch.js') }}?v=1" defer></script>
+<script src="{{ url_for('static', filename='js/common/calculation_parameter_exports.js') }}?v=1" defer></script>
 {% endblock %}
 
 {% block content %}
@@ -18,6 +20,12 @@
     <div id="lcoe-parameters-root"
          data-save-url="{{ url_for('generation_bp.lcoe_calculation_parameters') }}"
          data-csrf-token="{{ csrf_token }}">
+        <div class="mb-2">
+            <button class="btn btn-outline-success d-inline-flex align-items-center justify-content-center gap-2"
+                    type="button" data-excel-export-url="{{ url_for('generation_bp.export_lcoe_calculation_parameters') }}">
+                <i class="bi bi-file-earmark-excel" aria-hidden="true"></i> Экспорт в Excel
+            </button>
+        </div>
         <div class="table-responsive page-table-scroll lcoe-parameters-scroll">
             <table id="lcoe-calculation-parameters-table" class="table table-hover table-striped table-bordered align-middle">
                 <thead>

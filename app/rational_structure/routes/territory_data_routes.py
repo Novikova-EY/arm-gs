@@ -5,6 +5,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.common.services.database_version_filter import get_current_db_version_id
 from app.logs.services.logging_service import log_to_db
+from app.rational_structure.access import can_edit_rational_structure
 from app.rational_structure.routes import rational_structure_module_bp
 from app.rational_structure.services.territory_data_export_services import export_territory_inputs
 from app.rational_structure.services.territory_input_page_services import prepare_territory_input_view
@@ -30,7 +31,7 @@ def _context():
 @rational_structure_module_bp.route("/territory_inputs", methods=["GET", "POST"])
 @login_required
 def territory_inputs():
-    if request.method == "POST" and not current_user.has_admin:
+    if request.method == "POST" and not can_edit_rational_structure():
         abort(403)
     context = _context()
     original_rows = {
@@ -54,13 +55,13 @@ def territory_inputs():
             flash(str(exc), "danger")
             prepare_territory_input_view(context, request.args)
             return render_template("rational_structure/territory_inputs.html", **context,
-                                   form=form, can_edit=current_user.has_admin), 400
+                                   form=form, can_edit=can_edit_rational_structure()), 400
         except SQLAlchemyError:
             current_app.logger.exception("Ошибка сохранения исходных данных по территориям")
             flash("Данные не сохранены: ошибка базы данных. Повторите попытку позже.", "danger")
             prepare_territory_input_view(context, request.args)
             return render_template("rational_structure/territory_inputs.html", **context,
-                                   form=form, can_edit=current_user.has_admin), 500
+                                   form=form, can_edit=can_edit_rational_structure()), 500
         zone = context["selected_zone"]
         saved_context = build_territory_input_context(
             context["version_id"], zone.id, sheet=context["sheet"])
@@ -90,7 +91,7 @@ def territory_inputs():
                                 sheet=context["sheet"]))
     prepare_territory_input_view(context, request.args)
     return render_template("rational_structure/territory_inputs.html", **context,
-                           form=form, can_edit=current_user.has_admin)
+                           form=form, can_edit=can_edit_rational_structure())
 
 
 @rational_structure_module_bp.route("/territory_inputs/export")

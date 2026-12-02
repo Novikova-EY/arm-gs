@@ -128,3 +128,23 @@
     gap: 0.375rem;
     padding-bottom: 0.4rem;
 }
+
+#stationsTableContainer .dropdown-menu[data-filter-preserve-order] {
+    width: min(18rem, calc(100vw - 2rem)) !important;
+    min-width: min(18rem, calc(100vw - 2rem));
+    max-width: calc(100vw - 2rem);
+    box-sizing: border-box;
+}
+
+#stationsTableContainer .dropdown-menu[data-filter-preserve-order] label.dropdown-item {
+    display: grid;
+    grid-template-columns: 1em minmax(0, 1fr);
+    align-items: start;
+    gap: 0.4rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+#stationsTableContainer .dropdown-menu[data-filter-preserve-order] input[type="checkbox"] {
+    margin: 0.2rem 0 0;
+}

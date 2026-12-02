@@ -13,8 +13,8 @@
     'federal_district_filter', 'regional_district_filter', 'station_fuel_type_filter', 'station_id',
     'per_page',
 ] %}
-{% set fuel_edit_roles = ['admin', 'fuel-admin', 'fuel-editor'] %}
-{% set generation_edit_roles = ['admin', 'generation-admin', 'generation-editor'] %}
+{% set fuel_edit_roles = ['superadmin', 'fuel-admin', 'fuel-editor'] %}
+{% set generation_edit_roles = ['superadmin', 'generation-admin', 'generation-editor'] %}
 {% set can_create_machine = can_create_machine | default(false) %}
 {% set can_edit_dz_machine = can_edit_dz_machine | default(false) %}
 {% set can_edit_fuel = current_user.role_names | select('in', fuel_edit_roles) | list | length > 0 %}
@@ -22,7 +22,7 @@
 {% set can_edit_generation_fields = can_edit_generation or can_edit_dz_machine %}
 {% set can_edit_any = can_edit_fuel or can_edit_generation_fields %}
 {% set can_edit_external_code = current_user.is_authenticated and current_user.is_admin %}
-{# id / external_code – не для reader/guest; только admin и editor #}
+{# id / external_code – не для reader/guest; только superadmin и editor #}
 {% set can_view_internal_ids = current_user.is_authenticated and (
     current_user.has_admin
     or (current_user.role_names | select('in', [
@@ -235,7 +235,7 @@
                                         {% set ti_codes = machine.turbine_technical_characteristics.filter_by(match_status='matched').all() if machine else [] %}
                                         {% set saved_codes = machine.technical_inspection_codes.all() if machine else [] %}
                                         {% set codes = (ti_codes | map(attribute='equipment_code') | list + saved_codes | map(attribute='equipment_code') | list) | unique | list %}
-                                        {% if can_edit_generation_fields %}
+                                        {% if can_edit_technical_inspection_codes is defined and can_edit_technical_inspection_codes() %}
                                             <div class="technical-inspection-codes-editor d-flex flex-wrap align-items-center gap-1" style="width: 100%;"
                                                 data-machine-id="{{ machine.id }}"
                                                 data-pgu-machine-id=""
@@ -772,7 +772,7 @@
                         <tr class="text-center align-middle">
                             <td class="first-column fw-bold" style="width: 50px;">Название</td>
                             {% for nm in advanced_form.machine_names %}
-                                {% set year_all_zero = nm.year.data in zero_power_years.years %}
+                                {% set year_all_zero = nm.year.data in zero_power_years.years and not nm.year_name.flags.from_station_list %}
                                 {{ nm.year(type="hidden") }}
                                 <td class="align-middle text-center">
                                     {% if can_edit_generation_fields %}

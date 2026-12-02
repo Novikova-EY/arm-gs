@@ -276,9 +276,9 @@
     'federal_district_filter', 'regional_district_filter', 'station_fuel_type_filter',
     'sort_by', 'sort_dir', 'per_page', 'start_year', 'end_year'
 ] %}
-{# Кнопка «Добавить агрегат» и редактирование – для admin, generation-admin, generation-editor #}
-{% set edit_roles = ['admin', 'generation-admin', 'generation-editor', 'generation_admin', 'generation_editor'] %}
-{% set fuel_edit_roles = ['admin', 'fuel-admin', 'fuel-editor'] %}
+{# Кнопка «Добавить агрегат» и редактирование – для superadmin, generation-admin, generation-editor #}
+{% set edit_roles = ['superadmin', 'generation-admin', 'generation-editor', 'generation_admin', 'generation_editor'] %}
+{% set fuel_edit_roles = ['superadmin', 'fuel-admin', 'fuel-editor'] %}
 {% set can_edit = can_edit if can_edit is defined else (current_user.role_names | select('in', edit_roles) | list | length > 0) %}
 {% set can_edit_fuel = can_edit_fuel if can_edit_fuel is defined else (current_user.role_names | select('in', fuel_edit_roles) | list | length > 0) %}
 {% set can_edit_fuel_dz = can_edit_fuel_dz | default(false) %}
@@ -289,7 +289,7 @@
 {% set is_ves_or_ses_station = is_ves_or_ses_station | default(false) %}
 {% set can_edit_any = can_edit or can_edit_fuel or can_edit_fuel_dz %}
 {% set can_edit_external_code = current_user.is_authenticated and current_user.is_admin %}
-{# id / external_code / Код КТО – не для reader/guest; только admin и editor #}
+{# id / external_code / Код КТО – не для reader/guest; только superadmin и editor #}
 {% set can_view_internal_ids = current_user.is_authenticated and (
     current_user.has_admin
     or (current_user.role_names | select('in', [
@@ -399,7 +399,7 @@
 </style>
 {% if not current_user.is_admin %}
 <style>
-/* Столбец «Удалить» в таблице агрегатов – только для суперадмина (admin) */
+/* Столбец «Удалить» в таблице агрегатов – только для суперадмина (superadmin) */
 .machines-table .col-delete { display: none; }
 </style>
 {% endif %}

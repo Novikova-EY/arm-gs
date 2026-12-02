@@ -38,7 +38,7 @@ def test_russian_name_only_can_edit():
 
 
 def test_system_admin_can_edit():
-    user = _user(("admin", "Администратор"))
+    user = _user(("superadmin", "Суперадминистратор"))
     assert can_edit_energy_consumption(user) is True
 
 

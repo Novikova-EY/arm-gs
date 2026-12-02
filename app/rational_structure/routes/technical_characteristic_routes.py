@@ -5,6 +5,13 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.common.services.database_version_filter import get_current_db_version_id
 from app.logs.services.logging_service import log_to_db
+from app.rational_structure.access import (
+    can_edit_machine_ids,
+    can_edit_rational_structure,
+    machine_id_edit_required,
+    rational_structure_edit_required,
+    technical_inspection_code_edit_required,
+)
 from app.rational_structure.routes import rational_structure_module_bp
 from app.rational_structure.equipment_types import DEFAULT_PAGE, EQUIPMENT_TYPES, MATCHABLE_TYPES, PAGES
 from app.rational_structure.services.technical_characteristic_export_services import export_technical_characteristics
@@ -18,6 +25,7 @@ from app.rational_structure.services.technical_characteristic_page_services impo
 from app.rational_structure.services.technical_characteristic_machine_services import (
     get_machine_station_id, get_machine_technical_inspection_codes, get_pgu_machine_technical_inspection_codes,
 )
+from app.rational_structure.services.rational_structure_logging_services import TechnicalCharacteristicAudit
 from app.rational_structure.services.technical_inspection_code_services import TechnicalInspectionCodes
 from app.rational_structure.models import TurbineTechnicalCharacteristic
 from app.generation.models.machine.machine_model import Machine
@@ -50,7 +58,13 @@ def technical_characteristics_hub():
 @login_required
 def technical_characteristics(page_key):
     context = build_technical_characteristic_context(request.args, get_current_db_version_id(), page_key=page_key)
-    return render_template("rational_structure/technical_characteristics.html", **context, import_form=FlaskForm(), can_import=current_user.has_admin)
+    return render_template(
+        "rational_structure/technical_characteristics.html",
+        **context,
+        import_form=FlaskForm(),
+        can_import=can_edit_rational_structure(),
+        can_edit_machine_ids=can_edit_machine_ids(),
+    )
 
 
 @rational_structure_module_bp.route("/technical_characteristics/export")
@@ -70,9 +84,8 @@ def export_technical_characteristics_excel():
 
 @rational_structure_module_bp.route("/technical_characteristics/import", methods=["POST"])
 @login_required
+@rational_structure_edit_required
 def import_technical_characteristics_excel():
-    if not current_user.has_admin:
-        abort(403)
     report_year = request.form.get("year", type=int)
     page_key = request.form.get("section", DEFAULT_PAGE)
     if page_key not in PAGES:
@@ -113,9 +126,8 @@ def import_technical_characteristics_excel():
 
 @rational_structure_module_bp.route("/technical_characteristics/import/<job_id>")
 @login_required
+@rational_structure_edit_required
 def technical_characteristic_import_status(job_id):
-    if not current_user.has_admin:
-        abort(403)
     job = get_technical_characteristic_import_job(job_id)
     if job is None or job.get("username") != current_user.username:
         abort(404)
@@ -151,6 +163,7 @@ def technical_characteristic_import_status(job_id):
 
 @rational_structure_module_bp.route("/technical_characteristics/save_machine_id", methods=["PATCH"])
 @login_required
+@machine_id_edit_required
 def save_machine_id():
     """Сохранение ID агрегата для записи технических характеристик."""
     if not request.is_json:
@@ -211,7 +224,9 @@ def save_machine_id():
             if pgu_machine.id_parent_machine != new_machine_id:
                 return jsonify({"ok": False, "error": "Компонент ПГУ не принадлежит указанному агрегату"}), 400
 
-        codes = TechnicalInspectionCodes()
+        audit = TechnicalCharacteristicAudit(current_user.username, "Ручное сопоставление агрегата")
+        audit.track(turbine)
+        codes = TechnicalInspectionCodes(audit)
         if new_machine_id is not None:
             codes.remember(turbine.equipment_code, new_machine_id, new_pgu_machine_id,
                            current_user.username, replace=True, sync_characteristics=True)
@@ -222,6 +237,7 @@ def save_machine_id():
         turbine.pgu_machine_id = new_pgu_machine_id
         turbine.match_status = "matched" if new_machine_id is not None else "not_checked"
         turbine.match_details = {}
+        audit.queue_logs()
         db.session.commit()
 
         # Возвращаем обновленный статус
@@ -239,6 +255,7 @@ def save_machine_id():
 
 @rational_structure_module_bp.route("/technical_characteristics/save_technical_inspection_code", methods=["PATCH"])
 @login_required
+@technical_inspection_code_edit_required
 def save_technical_inspection_code():
     """Сохранение кода Техинспекции для агрегата."""
     if not request.is_json:
@@ -294,7 +311,8 @@ def save_technical_inspection_code():
             machine_id = machine.id
             existing_codes = get_machine_technical_inspection_codes(machine_id, version_id)
 
-        code_service = TechnicalInspectionCodes()
+        audit = TechnicalCharacteristicAudit(current_user.username, "Редактирование кодов Техинспекции")
+        code_service = TechnicalInspectionCodes(audit)
         if multi_code_update:
             desired_codes = set(equipment_codes)
             for old_code in existing_codes:
@@ -312,6 +330,7 @@ def save_technical_inspection_code():
                 return jsonify({"ok": False, "error": "Исходный код не связан с этим агрегатом"}), 400
             code_service.change_code(old_code, equipment_code, machine_id,
                                      pgu_machine_id, current_user.username)
+        audit.queue_logs()
         db.session.commit()
         result = {"ok": True, "equipment_code": equipment_codes[0] if len(equipment_codes) == 1 else ""}
         if multi_code_update:

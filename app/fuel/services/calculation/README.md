@@ -240,8 +240,8 @@ Access: ограничения действуют только пока откр
 
 Ввод, который реально двигает расчет: **emin** и **emax** (при включенном чекбоксе). Остальные числовые поля – результат `Ограничения_Click` / внешнего цикла BDis.
 
-UI: `/fuel/restrictions` – просмотр; `?edit=1` (admin) – правка emin/emax (+ ключи), сохранение в `gs_fue_restrictions`.
-Импорт/экспорт Excel (admin): шапка как в Access (`year, oes, name, obl, emin, emax, …`), ключ `(year, oes, obl)`.
+UI: `/fuel/restrictions` – просмотр; `?edit=1` (superadmin) – правка emin/emax (+ ключи), сохранение в `gs_fue_restrictions`.
+Импорт/экспорт Excel (superadmin): шапка как в Access (`year, oes, name, obl, emin, emax, …`), ключ `(year, oes, obl)`.
 Источник Access: таблица **«Ограничения»** в **«Топливо на ГС.mdb»** / **«СиПР ЭЭС\_….mdb»** (не ОТЭТ.mdb).
 
 ---

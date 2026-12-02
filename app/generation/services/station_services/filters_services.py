@@ -37,6 +37,10 @@ from app.refdata.models.refdata_for_stations.condition_type_model import Conditi
 from app.refdata.models.refdata_for_stations.machine.pgu_tes_machine_type_model import (
     PGUTesMachineType,
 )
+from app.fuel.models.fue_equipment_group_set_station_model import EquipmentGroupSetStation
+from app.refdata.models.refdata_for_stations.technologies.equipment_group_model import (
+    EquipmentGroupType,
+)
 from app.common.services.get_services.years.years_get_services import (
     get_current_year,
     get_filter_start_year,
@@ -529,6 +533,74 @@ def _remap_condition_type_filter(filters, args):
     filters["condition_type_filter"] = mapped[0] if mapped else None
 
 
+def build_station_equipment_group_type_filter(station_cls, selected_types=None):
+    """Фильтр станций по типам групп оборудования текущей версии БД."""
+    selected_ids = []
+    include_unspecified = False
+    for value in selected_types or []:
+        if str(value).strip() == "__none__":
+            include_unspecified = True
+            continue
+        try:
+            selected_ids.append(int(value))
+        except (TypeError, ValueError):
+            continue
+
+    if not selected_ids and not include_unspecified:
+        return None
+
+    from flask import g, has_app_context
+
+    include_all_versions = has_app_context() and getattr(g, "include_all_db_versions", False)
+    version_id = None if include_all_versions else get_current_db_version_id()
+
+    link_version = None
+    type_version = None
+    if not include_all_versions:
+        link_version = (
+            EquipmentGroupSetStation.database_version_id == version_id
+            if version_id is not None
+            else EquipmentGroupSetStation.database_version_id.is_(None)
+        )
+        type_version = (
+            EquipmentGroupType.database_version_id == version_id
+            if version_id is not None
+            else EquipmentGroupType.database_version_id.is_(None)
+        )
+
+    conditions = []
+    if selected_ids:
+        type_conditions = [EquipmentGroupType.id.in_(selected_ids)]
+        if type_version is not None:
+            type_conditions.append(type_version)
+        link_conditions = [
+            EquipmentGroupSetStation.equipment_group_type.has(and_(*type_conditions))
+        ]
+        if link_version is not None:
+            link_conditions.append(link_version)
+        conditions.append(station_cls.equipment_group_type_links_v2.any(and_(*link_conditions)))
+
+    if include_unspecified:
+        typed_group_conditions = [
+            EquipmentGroupSetStation.equipment_group_type_id.isnot(None),
+        ]
+        type_conditions = []
+        if type_version is not None:
+            type_conditions.append(type_version)
+        typed_group_conditions.append(
+            EquipmentGroupSetStation.equipment_group_type.has(and_(*type_conditions))
+            if type_conditions
+            else EquipmentGroupSetStation.equipment_group_type_id.isnot(None)
+        )
+        if link_version is not None:
+            typed_group_conditions.append(link_version)
+        conditions.append(
+            ~station_cls.equipment_group_type_links_v2.any(and_(*typed_group_conditions))
+        )
+
+    return or_(*conditions) if len(conditions) > 1 else conditions[0]
+
+
 def extract_filters_from_args(args):
     # Нормализуем condition_type_filter: парсим int, игнорируем None/0
     condition_type = args.get("condition_type_filter", type=int)
@@ -570,6 +642,7 @@ def extract_filters_from_args(args):
         "ved_tes_mismatch": args.get("ved_tes_mismatch", "0") == "1",
         "tes_machine_type_filter": args.getlist("tes_machine_type_filter", type=int),
         "pgu_tes_machine_type_filter": args.getlist("pgu_tes_machine_type_filter", type=int),
+        "equipment_group_type_filter": args.getlist("equipment_group_type_filter"),
         "date_commission_filter": _parse_year_filter(args.getlist("date_commission_filter")),
         "date_exploitation_filter": _parse_year_filter(args.getlist("date_exploitation_filter")),
         "date_decompressing_expected_filter": _parse_year_filter(args.getlist("date_decompressing_expected_filter")),
@@ -1678,6 +1751,7 @@ def has_any_filters(args):
         args.getlist('ved_type_filter'),
         args.get('ved_tes_mismatch') == '1',
         args.getlist('tes_machine_type_filter'),
+        args.getlist('equipment_group_type_filter'),
         args.getlist('fuel_type_filter'),
         args.getlist('station_fuel_type_filter'),
         args.getlist('pgu_tes_machine_type_filter'),

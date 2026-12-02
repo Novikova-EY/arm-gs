@@ -1,0 +1,4 @@
+RATIONAL_STRUCTURE_ADMIN = "rational-structure-admin"
+RATIONAL_STRUCTURE_EDITOR = "rational-structure-editor"
+RATIONAL_STRUCTURE_READER = "rational-structure-reader"
+RATIONAL_STRUCTURE_WRITE_ROLES = frozenset({RATIONAL_STRUCTURE_ADMIN, RATIONAL_STRUCTURE_EDITOR, "superadmin"})

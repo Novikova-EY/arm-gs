@@ -433,6 +433,8 @@ def territorial_station_session(station_session, monkeypatch):
     s.commit()
     monkeypatch.setattr(db, 'session', scoped_session(lambda: s))
     monkeypatch.setattr(service, 'get_current_year', lambda: 2026)
+    from app.generation.services.station_services import filters_services
+    monkeypatch.setattr(filters_services, 'get_current_year', lambda: 2026)
     monkeypatch.setattr(service, 'get_decentralized_zone_energy_system_type_id', lambda: None)
     with Flask(__name__).app_context():
         g.current_db_version = 7

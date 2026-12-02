@@ -91,7 +91,7 @@ def history_app(monkeypatch):
 
     @app.before_request
     def version():
-        g.current_db_version = 7
+        g.current_db_version = app.config.get("TEST_DB_VERSION", 7)
 
     @app.get("/login")
     def login():
@@ -565,7 +565,7 @@ def test_legacy_unscoped_events_are_excluded_even_for_admin(history_app, history
                                "details": [{"object": "Secret", "changes": ["Private values"]}]})
         connection.execute(table.insert().values(**record))
         connection.execute(update(DataRefreshState.__table__).values(revision=2))
-    monkeypatch.setattr(Reader, "role_names", ["admin"])
+    monkeypatch.setattr(Reader, "role_names", ["superadmin"])
     response = read_events(history_app, token).json
     assert len(response["events"]) == 1
     assert "Secret" not in str(response)

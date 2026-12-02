@@ -86,7 +86,7 @@ def database_versions():
         version_delete      = request.form.getlist("version_delete[]")
   
         deleted_ids = set()
-        # Удаление записей (только для admin)
+        # Удаление записей (только для superadmin)
         if version_delete:
             if not current_user.is_admin:
                 flash("Удаление версий доступно только администратору.", "danger")
@@ -465,7 +465,7 @@ def export_database_versions():
 
 @station_bp.route("/set_active_version/<int:version_id>", methods=["POST"], endpoint="set_active_version_route_v2")
 @login_required
-@roles_required(["admin"])
+@roles_required(["superadmin"])
 def set_active_version_route(version_id):
     """Маршрут для установки активной версии БД."""
     
@@ -485,7 +485,7 @@ def set_active_version_route(version_id):
 
 @station_bp.route("/save_version_snapshot/<int:version_id>", methods=["POST"], endpoint="save_version_snapshot_route_v2")
 @login_required
-@roles_required(["admin"])
+@roles_required(["superadmin"])
 def save_version_snapshot_route(version_id):
     """Маршрут для сохранения снимка версии БД."""
     
@@ -505,7 +505,7 @@ def save_version_snapshot_route(version_id):
 
 @station_bp.route("/load_version_snapshot/<int:version_id>", methods=["POST"], endpoint="load_version_snapshot_route_v2")
 @login_required
-@roles_required(["admin"])
+@roles_required(["superadmin"])
 def load_version_snapshot_route(version_id):
     """Маршрут для загрузки снимка версии БД."""
     
@@ -730,7 +730,7 @@ def database_versions():
         version_descriptions= request.form.getlist("version_descriptions[]")
         version_delete      = request.form.getlist("version_delete[]")
   
-        # Удаление записей (только для admin)
+        # Удаление записей (только для superadmin)
         if version_delete:
             if not current_user.is_admin:
                 flash("Удаление версий доступно только администратору.", "danger")
@@ -1076,7 +1076,7 @@ def set_active_version_route(version_id):
 
 @station_bp.route("/save_version_snapshot/<int:version_id>", methods=["POST"])
 @login_required
-@roles_required(["admin"])
+@roles_required(["superadmin"])
 def save_version_snapshot_route(version_id):
     """Маршрут для сохранения снимка версии БД."""
     
@@ -1096,7 +1096,7 @@ def save_version_snapshot_route(version_id):
 
 @station_bp.route("/load_version_snapshot/<int:version_id>", methods=["POST"])
 @login_required
-@roles_required(["admin"])
+@roles_required(["superadmin"])
 def load_version_snapshot_route(version_id):
     """Маршрут для загрузки снимка версии БД."""
     

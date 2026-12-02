@@ -77,24 +77,44 @@ def _headers(sheet: Worksheet) -> tuple[int, dict[int, str], dict[int, str]]:
 
 def read_technical_characteristics(raw: bytes, report_year: int | None = None) -> list[dict]:
     """Читает все годы; report_year оставлен для совместимости существующих вызовов."""
+    workbook = cached_workbook = None
     try:
         workbook = load_workbook(BytesIO(raw), data_only=False)
+        cached_workbook = load_workbook(BytesIO(raw), data_only=True)
     except (BadZipFile, InvalidFileException, ParseError, OSError, KeyError) as exc:
+        if workbook is not None:
+            workbook.close()
+        if cached_workbook is not None:
+            cached_workbook.close()
         raise ValueError("Не удалось прочитать книгу .xlsx. Проверьте формат файла.") from exc
     try:
         sheets = {normalize_import_column_name(name): name for name in workbook.sheetnames}
-        available = {name: kind for name, kind in SHEET_TYPES.items()
-                     if normalize_import_column_name(name) in sheets}
+        sheet_types = {
+            normalize_import_column_name(name): kind
+            for name, kind in SHEET_TYPES.items()
+        }
+        sheet_types.update({
+            normalize_import_column_name("Паровые турбины"): "steam",
+            normalize_import_column_name("Газовые турбины"): "gas",
+        })
+        available = {
+            sheets[normalized_name]: kind
+            for normalized_name, kind in sheet_types.items()
+            if normalized_name in sheets
+        }
         if not available:
             raise ValueError("В книге отсутствуют листы оборудования: " + ", ".join(SHEET_TYPES))
-        turbine_sheets = {name for name, kind in SHEET_TYPES.items() if kind in ("steam", "gas")}
-        missing = turbine_sheets - available.keys()
-        if missing and turbine_sheets.intersection(available):
-            raise ValueError("В книге отсутствуют листы: " + ", ".join(sorted(missing)))
+        turbine_types = {"steam", "gas"}
+        available_turbine_types = turbine_types.intersection(available.values())
+        missing = [name for name, kind in SHEET_TYPES.items()
+                   if kind in turbine_types and kind not in available.values()]
+        if missing and available_turbine_types:
+            raise ValueError("В книге отсутствуют листы: " + ", ".join(missing))
         records, seen = [], set()
         kinds = {attr: kind for attr, _, kind in ALL_COLUMNS}
         for sheet_name, turbine_type in available.items():
-            sheet = workbook[sheets[normalize_import_column_name(sheet_name)]]
+            sheet = workbook[sheet_name]
+            cached_sheet = cached_workbook[sheet_name]
             header_end, fields, extras = _headers(sheet)
             year_column = next(column for column, field in fields.items() if field == "report_year")
             for cells in sheet.iter_rows(min_row=header_end + 1):
@@ -107,13 +127,21 @@ def read_technical_characteristics(raw: bytes, report_year: int | None = None) -
                 record = {"turbine_type": turbine_type, "extra_values": {}}
                 for cell in cells:
                     value = cell.value
+                    if cell.data_type == "f":
+                        cached_cell = cached_sheet[cell.coordinate]
+                        if cached_cell.value is None or cached_cell.data_type == "e":
+                            raise ValueError(
+                                f"Лист «{sheet.title}», {cell.coordinate}: у формулы нет сохраненного результата; "
+                                "замените формулы значениями или пересохраните файл в Excel."
+                            )
+                        value = cached_cell.value
+                    elif cell.data_type == "e":
+                        raise ValueError(f"Лист «{sheet.title}», {cell.coordinate}: замените ошибку Excel значением.")
                     field = fields.get(cell.column)
                     if field is None and cell.column not in extras:
                         if value is not None:
                             raise ValueError(f"Лист «{sheet.title}», {cell.coordinate}: у данных нет заголовка.")
                         continue
-                    if cell.data_type in ("f", "e"):
-                        raise ValueError(f"Лист «{sheet.title}», {cell.coordinate}: замените формулы и ошибки значениями.")
                     if field is None:
                         record["extra_values"][extras[cell.column]] = _text(value)
                         continue
@@ -141,3 +169,4 @@ def read_technical_characteristics(raw: bytes, report_year: int | None = None) -
         return records
     finally:
         workbook.close()
+        cached_workbook.close()

@@ -12,9 +12,9 @@
   "designSpec": {
     "theme": "Century Gothic для заголовков и основного текста; белый фон; черный текст; фирменные бирюзовый, темно-синий и голубой; золото для акцента; тонкие светло-серые линии.",
     "layoutGrammar": "Заголовок и номер страницы занимают фирменную верхнюю полосу. Основное поле начинается ниже шапки, схемы и карточки строятся на ровных прямоугольных сетках. Нижняя зона остается свободной от мелкого текста.",
-    "objectPolicy": "Использованы реальные скриншоты интерфейса из «АРМ_результаты 2026». Заголовки, подписи, пояснения, схемы и остальные текстовые объекты слайдов остаются нативными и редактируемыми; скриншоты вставлены отдельными изображениями.",
+    "objectPolicy": "Использованы реальные скриншоты интерфейса из «АРМ_результаты 2026». Заголовки, подписи, пояснения, схемы и остальные текстовые объекты слайдов остаются нативными и редактируемыми; скриншоты вставлены отдельными изображениями. Все три аналитических слайда построены из редактируемых текстов и фигур; расчетные предположения явно подписаны.",
     "densityRule": "Один главный вывод на слайд; не более пяти последовательных шагов; основной кегль 8–12 пт для слайда 16:9, заголовки карточек 9–11 пт. Схемы упрощены ради чтения и редактирования.",
-    "slidePlan": "Обложка, назначение АРМ, карта модулей, путь данных, агрегация, версии и контекст, два редактируемых макета экранов, цикл пользователя, контроль и обмен, архитектура, вывод, заключение."
+    "slidePlan": "Обзор назначения и устройства АРМ, реальные интерфейсы, пользовательский цикл, архитектура, аналитический срез кода, оценка эффекта и качества данных, технический контур и заключение."
   },
   "theme": {
     "fonts": {
@@ -4935,6 +4935,1900 @@
             "fontSize": 12,
             "color": "#003B8A",
             "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "custom",
+      "title": "КОДОВОЙ СРЕЗ: МОДУЛИ, МОДЕЛИ И ОБМЕН ДАННЫМИ",
+      "notes": "Срез вычислен по репозиторию приложения. 18 каталогов верхнего уровня: 11 предметных и 7 общих. Подсчет HTML-тегов формы: 393 тега в 174 шаблонах среди 522 HTML-файлов. В ORM коде найдено 183 объявления таблиц и 2 296 вызовов Column. 40 файлов-сервисов реализуют формирование XLSX (искались специализированные экспортные модули с признаками Excel в исходном коде). 12 направлений обмена перечислены в материалах ТЗ и презентации: генерация в экономику; топливо в балансы, экологию, рациональную структуру; нагрузки в балансы и спрос; спрос в балансы, долгосрочный прогноз и нагрузки; характеристики территорий в спрос и долгосрочный прогноз; долгосрочный прогноз в рациональную структуру. Число уникальных смысловых параметров и сквозных связей между ними нельзя честно вывести из одного исходного кода без словаря данных.",
+      "minObjects": 8,
+      "elements": [
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 0.52,
+          "y": 1.02,
+          "w": 8.95,
+          "h": 0.32,
+          "content": "Срез по исходному коду: прикладные разделы, модели данных и экспортные сценарии.",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 11,
+            "color": "#242424",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 0.52,
+          "y": 1.5,
+          "w": 2.08,
+          "h": 1.16,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#EFF5F4",
+            "line": "#C8D5D4"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 0.52,
+          "y": 1.5,
+          "w": 0.055,
+          "h": 1.16,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#007976",
+            "line": "#007976"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 0.68,
+          "y": 1.61,
+          "w": 1.78,
+          "h": 0.4,
+          "content": "18",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 25,
+            "color": "#007976",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 0.68,
+          "y": 2.04,
+          "w": 1.78,
+          "h": 0.22,
+          "content": "ПАКЕТОВ ПРИЛОЖЕНИЯ",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 11,
+            "color": "#007976",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 0.68,
+          "y": 2.29,
+          "w": 1.78,
+          "h": 0.29999999999999993,
+          "content": "11 предметных + 7 общих",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#242424",
+            "bold": false,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 2.82,
+          "y": 1.5,
+          "w": 2.08,
+          "h": 1.16,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#EEF3F8",
+            "line": "#C8D5D4"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 2.82,
+          "y": 1.5,
+          "w": 0.055,
+          "h": 1.16,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#0067BC",
+            "line": "#0067BC"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 2.98,
+          "y": 1.61,
+          "w": 1.78,
+          "h": 0.4,
+          "content": "393",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 25,
+            "color": "#0067BC",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 2.98,
+          "y": 2.04,
+          "w": 1.78,
+          "h": 0.22,
+          "content": "HTML-ФОРМЫ",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 11,
+            "color": "#0067BC",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 2.98,
+          "y": 2.29,
+          "w": 1.78,
+          "h": 0.29999999999999993,
+          "content": "в 174 шаблонах страниц",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#242424",
+            "bold": false,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 5.12,
+          "y": 1.5,
+          "w": 2.08,
+          "h": 1.16,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#EFF5F4",
+            "line": "#C8D5D4"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 5.12,
+          "y": 1.5,
+          "w": 0.055,
+          "h": 1.16,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#AF985D",
+            "line": "#AF985D"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 5.28,
+          "y": 1.61,
+          "w": 1.78,
+          "h": 0.4,
+          "content": "183",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 25,
+            "color": "#AF985D",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 5.28,
+          "y": 2.04,
+          "w": 1.78,
+          "h": 0.22,
+          "content": "ТАБЛИЧНЫЕ МОДЕЛИ",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 11,
+            "color": "#AF985D",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 5.28,
+          "y": 2.29,
+          "w": 1.78,
+          "h": 0.29999999999999993,
+          "content": "объявления ORM",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#242424",
+            "bold": false,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 7.42,
+          "y": 1.5,
+          "w": 2.08,
+          "h": 1.16,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#EEF3F8",
+            "line": "#C8D5D4"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 7.42,
+          "y": 1.5,
+          "w": 0.055,
+          "h": 1.16,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#003B8A",
+            "line": "#003B8A"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 7.58,
+          "y": 1.61,
+          "w": 1.78,
+          "h": 0.4,
+          "content": "2 296",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 23,
+            "color": "#003B8A",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 7.58,
+          "y": 2.04,
+          "w": 1.78,
+          "h": 0.22,
+          "content": "ПОЛЕЙ СХЕМЫ",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 11,
+            "color": "#003B8A",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 7.58,
+          "y": 2.29,
+          "w": 1.78,
+          "h": 0.29999999999999993,
+          "content": "включая служебные",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#242424",
+            "bold": false,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 0.52,
+          "y": 2.88,
+          "w": 4.37,
+          "h": 1.18,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#F8F5EC",
+            "line": "#C8D5D4"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 0.52,
+          "y": 2.88,
+          "w": 0.055,
+          "h": 1.18,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#AF985D",
+            "line": "#AF985D"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 0.68,
+          "y": 2.9899999999999998,
+          "w": 4.07,
+          "h": 0.4,
+          "content": "40",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 24,
+            "color": "#AF985D",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 0.68,
+          "y": 3.42,
+          "w": 4.07,
+          "h": 0.22,
+          "content": "XLSX-ЭКСПОРТ",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 11,
+            "color": "#AF985D",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 0.68,
+          "y": 3.67,
+          "w": 4.07,
+          "h": 0.31999999999999995,
+          "content": "отдельных сервисных реализаций генерации Excel-файлов",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#242424",
+            "bold": false,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 5.12,
+          "y": 2.88,
+          "w": 4.37,
+          "h": 1.18,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#EEF3F8",
+            "line": "#C8D5D4"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 5.12,
+          "y": 2.88,
+          "w": 0.055,
+          "h": 1.18,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#0067BC",
+            "line": "#0067BC"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 5.28,
+          "y": 2.9899999999999998,
+          "w": 4.07,
+          "h": 0.4,
+          "content": "12",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 24,
+            "color": "#0067BC",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 5.28,
+          "y": 3.42,
+          "w": 4.07,
+          "h": 0.22,
+          "content": "ОБМЕН МЕЖДУ МОДУЛЯМИ",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 11,
+            "color": "#0067BC",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 5.28,
+          "y": 3.67,
+          "w": 4.07,
+          "h": 0.31999999999999995,
+          "content": "направлений передачи данных явно описаны в материалах проекта",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#242424",
+            "bold": false,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 0.55,
+          "y": 4.3,
+          "w": 8.95,
+          "h": 0.58,
+          "content": "Методика: формы посчитаны по HTML-тегам, таблицы и поля - по ORM-описаниям Python. 2 296 полей не равны числу уникальных предметных показателей. Для точного счета параметров и связей нужен единый словарь данных.",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#566064",
+            "bold": false,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "custom",
+      "title": "ЭФФЕКТ ЕДИНОЙ БАЗЫ: ЧАСЫ НУЖНО ПОДТВЕРДИТЬ ЗАМЕРОМ",
+      "notes": "Иллюстративная модель, а не измеренный результат: 10 специалистов умножить на 8 файлов в месяц, на 1 час ручной обработки одного файла и на 50 процентов операций, которые устраняются. Получается 40 часов в месяц, или четверть полной ставки при условных 160 часах в месяце. Заменить допущения результатами хронометража после внедрения. 36,6 млн рублей за трехлетний цикл приводятся в ТЗ в ценах 2021 года как стоимость договора на внешний объем работ, не как экономия внутреннего рабочего времени. Данные наполненности взяты из презентации по ТЗ, слайд «Оценка наполненности базы данных»: в 117 из 147 таблиц были данные; 77,8 процента заполненности ячеек остальных модулей и 95,3 процента заполненности строк Топлива по специальному критерию.",
+      "minObjects": 8,
+      "elements": [
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 0.52,
+          "y": 1.02,
+          "w": 8.95,
+          "h": 0.34,
+          "content": "Переход от файлов к общей базе сокращает повторный ввод, сверку версий и ручную подготовку сводов.",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 11,
+            "color": "#242424",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 0.52,
+          "y": 1.52,
+          "w": 5.78,
+          "h": 1.55,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#EFF5F4",
+            "line": "#C8D5D4"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 0.52,
+          "y": 1.52,
+          "w": 0.06,
+          "h": 1.55,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#007976",
+            "line": "#007976"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 0.74,
+          "y": 1.68,
+          "w": 2.25,
+          "h": 0.48,
+          "content": "40 ч/мес.",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 25,
+            "color": "#007976",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 3.02,
+          "y": 1.72,
+          "w": 3.0,
+          "h": 0.34,
+          "content": "ИЛЛЮСТРАТИВНЫЙ СЦЕНАРИЙ",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 11,
+            "color": "#007976",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 0.74,
+          "y": 2.22,
+          "w": 5.24,
+          "h": 0.7,
+          "content": "10 специалистов × 8 файлов в месяц × 1 ч ручной обработки × 50% устраненных операций. Это расчет по допущениям, не измеренный эффект.",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#242424",
+            "bold": false,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 6.52,
+          "y": 1.52,
+          "w": 2.97,
+          "h": 1.55,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#F8F5EC",
+            "line": "#C8D5D4"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 6.52,
+          "y": 1.52,
+          "w": 0.06,
+          "h": 1.55,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#AF985D",
+            "line": "#AF985D"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 6.73,
+          "y": 1.67,
+          "w": 2.55,
+          "h": 0.46,
+          "content": "36,6 млн руб.",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 23,
+            "color": "#AF985D",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 6.73,
+          "y": 2.18,
+          "w": 2.54,
+          "h": 0.74,
+          "content": "Оценка ТЗ на цикл 3 года, в ценах 2021 года. Стоимость привлечения внешнего исполнителя, не экономия часов сотрудников.",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#242424",
+            "bold": false,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 0.55,
+          "y": 3.29,
+          "w": 8.95,
+          "h": 0.24,
+          "content": "ФАКТИЧЕСКИЕ ПОКАЗАТЕЛИ НАПОЛНЕННОСТИ БАЗЫ ИЗ ПРЕЗЕНТАЦИИ ПО ТЗ",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#003B8A",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 0.52,
+          "y": 3.6,
+          "w": 2.87,
+          "h": 0.83,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#EEF3F8",
+            "line": "#C8D5D4"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 0.52,
+          "y": 3.6,
+          "w": 0.045,
+          "h": 0.83,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#0067BC",
+            "line": "#0067BC"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 0.64,
+          "y": 3.69,
+          "w": 2.64,
+          "h": 0.24,
+          "content": "117 / 147",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 17,
+            "color": "#0067BC",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 0.64,
+          "y": 3.98,
+          "w": 2.64,
+          "h": 0.39999999999999997,
+          "content": "таблиц с данными",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#242424",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 3.55,
+          "y": 3.6,
+          "w": 2.87,
+          "h": 0.83,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#EFF5F4",
+            "line": "#C8D5D4"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 3.55,
+          "y": 3.6,
+          "w": 0.045,
+          "h": 0.83,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#007976",
+            "line": "#007976"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 3.67,
+          "y": 3.69,
+          "w": 2.64,
+          "h": 0.24,
+          "content": "77,8%",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 17,
+            "color": "#007976",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 3.67,
+          "y": 3.98,
+          "w": 2.64,
+          "h": 0.39999999999999997,
+          "content": "заполненность ячеек модулей*",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#242424",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 6.58,
+          "y": 3.6,
+          "w": 2.91,
+          "h": 0.83,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#F8F5EC",
+            "line": "#C8D5D4"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 6.58,
+          "y": 3.6,
+          "w": 0.045,
+          "h": 0.83,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#AF985D",
+            "line": "#AF985D"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 6.7,
+          "y": 3.69,
+          "w": 2.68,
+          "h": 0.24,
+          "content": "95,3%",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 17,
+            "color": "#AF985D",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 6.7,
+          "y": 3.98,
+          "w": 2.68,
+          "h": 0.39999999999999997,
+          "content": "строк модуля «Топливо»*",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#242424",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 0.55,
+          "y": 4.6,
+          "w": 8.95,
+          "h": 0.36,
+          "content": "Чтобы получить фактические сэкономленные часы: замерить время ввода, сверки, исправления и подготовки отчета до и после перехода. *Оценка технической наполненности, не качества данных.",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#566064",
+            "bold": false,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "custom",
+      "title": "ТЕХНИЧЕСКИЙ КОНТУР И МЕТРИКИ АРМ",
+      "notes": "Слайд заполнен конкретными определениями показателей и источниками. Данные наполненности базы уже приведены в приложенной презентации по ТЗ: 117 из 147 таблиц содержат данные, заполненность ячеек остальных модулей 77,8%, строк Топлива 95,3% по специальному критерию. Реальных эксплуатационных значений времени ответа, доступности, ошибок, CI, активности пользователей и экономии в исходных материалах нет. Их нужно собирать в работе: APM для p95, мониторинг для uptime, системные журналы для ошибок/MTTR, аудит для активности, CI для покрытия/сбоев, утвержденный шаблон хронометража для трудоемкости.",
+      "minObjects": 8,
+      "elements": [
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 0.52,
+          "y": 1.02,
+          "w": 8.95,
+          "h": 0.32,
+          "content": "Веб-клиент, прикладные модули и PostgreSQL работают в едином контуре; обмен вынесен в API и форматы документов.",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 11,
+            "color": "#242424",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 0.52,
+          "y": 1.52,
+          "w": 2.08,
+          "h": 1.18,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#EFF5F4",
+            "line": "#C8D5D4"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 0.52,
+          "y": 1.52,
+          "w": 0.055,
+          "h": 1.18,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#007976",
+            "line": "#007976"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 0.67,
+          "y": 1.62,
+          "w": 0.31,
+          "h": 0.27,
+          "content": "1",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 13,
+            "color": "#007976",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 0.67,
+          "y": 1.91,
+          "w": 1.78,
+          "h": 0.22,
+          "content": "БРАУЗЕР",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 11,
+            "color": "#007976",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 0.67,
+          "y": 2.17,
+          "w": 1.78,
+          "h": 0.43,
+          "content": "Jinja2-шаблоны, HTML-формы и JavaScript.",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#242424",
+            "bold": false,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 2.82,
+          "y": 1.52,
+          "w": 2.08,
+          "h": 1.18,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#EEF3F8",
+            "line": "#C8D5D4"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 2.82,
+          "y": 1.52,
+          "w": 0.055,
+          "h": 1.18,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#0067BC",
+            "line": "#0067BC"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 2.9699999999999998,
+          "y": 1.62,
+          "w": 0.31,
+          "h": 0.27,
+          "content": "2",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 13,
+            "color": "#0067BC",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 2.9699999999999998,
+          "y": 1.91,
+          "w": 1.78,
+          "h": 0.22,
+          "content": "ПРИЛОЖЕНИЕ",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 11,
+            "color": "#0067BC",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 2.9699999999999998,
+          "y": 2.17,
+          "w": 1.78,
+          "h": 0.43,
+          "content": "Python и Flask; предметные модули и проверки.",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#242424",
+            "bold": false,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 5.12,
+          "y": 1.52,
+          "w": 2.08,
+          "h": 1.18,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#F8F5EC",
+            "line": "#C8D5D4"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 5.12,
+          "y": 1.52,
+          "w": 0.055,
+          "h": 1.18,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#AF985D",
+            "line": "#AF985D"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 5.2700000000000005,
+          "y": 1.62,
+          "w": 0.31,
+          "h": 0.27,
+          "content": "3",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 13,
+            "color": "#AF985D",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 5.2700000000000005,
+          "y": 1.91,
+          "w": 1.78,
+          "h": 0.22,
+          "content": "ХРАНИЛИЩЕ",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 11,
+            "color": "#AF985D",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 5.2700000000000005,
+          "y": 2.17,
+          "w": 1.78,
+          "h": 0.43,
+          "content": "PostgreSQL и SQLAlchemy; Redis для кэша и сессий.",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#242424",
+            "bold": false,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 7.42,
+          "y": 1.52,
+          "w": 2.08,
+          "h": 1.18,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#EFF5F4",
+            "line": "#C8D5D4"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 7.42,
+          "y": 1.52,
+          "w": 0.055,
+          "h": 1.18,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#007976",
+            "line": "#007976"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 7.57,
+          "y": 1.62,
+          "w": 0.31,
+          "h": 0.27,
+          "content": "4",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 13,
+            "color": "#007976",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 7.57,
+          "y": 1.91,
+          "w": 1.78,
+          "h": 0.22,
+          "content": "ОБМЕН",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 11,
+            "color": "#007976",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 7.57,
+          "y": 2.17,
+          "w": 1.78,
+          "h": 0.43,
+          "content": "JSON API, Excel-выгрузки и интеграция с системами.",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#242424",
+            "bold": false,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 2.59,
+          "y": 1.92,
+          "w": 0.19,
+          "h": 0.3,
+          "content": "›",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 18,
+            "color": "#AF985D",
+            "bold": true,
+            "align": "center",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 4.89,
+          "y": 1.92,
+          "w": 0.19,
+          "h": 0.3,
+          "content": "›",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 18,
+            "color": "#AF985D",
+            "bold": true,
+            "align": "center",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 7.19,
+          "y": 1.92,
+          "w": 0.19,
+          "h": 0.3,
+          "content": "›",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 18,
+            "color": "#AF985D",
+            "bold": true,
+            "align": "center",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 0.52,
+          "y": 2.92,
+          "w": 8.98,
+          "h": 0.64,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#FFFFFF",
+            "line": "#C8D5D4"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 0.52,
+          "y": 2.92,
+          "w": 0.055,
+          "h": 0.64,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#003B8A",
+            "line": "#003B8A"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 0.72,
+          "y": 3.06,
+          "w": 1.6,
+          "h": 0.25,
+          "content": "КОНТРОЛЬ ДОСТУПА",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#003B8A",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 2.28,
+          "y": 3.06,
+          "w": 6.95,
+          "h": 0.28,
+          "content": "Роли и права пользователей · версии БД · журналирование действий · проверки и миграции схемы",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#242424",
+            "bold": false,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 0.55,
+          "y": 3.72,
+          "w": 8.95,
+          "h": 0.23,
+          "content": "ПОКАЗАТЕЛИ: ЧТО СНИМАТЬ И ГДЕ БРАТЬ ДАННЫЕ",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#003B8A",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 0.52,
+          "y": 4.02,
+          "w": 2.91,
+          "h": 0.57,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#EFF5F4",
+            "line": "#C8D5D4"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 0.52,
+          "y": 4.02,
+          "w": 0.05,
+          "h": 0.57,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#007976",
+            "line": "#007976"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 0.66,
+          "y": 4.074999999999999,
+          "w": 2.66,
+          "h": 0.19,
+          "content": "СКОРОСТЬ",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#007976",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 0.66,
+          "y": 4.295,
+          "w": 2.66,
+          "h": 0.245,
+          "content": "p95, мс по страницам/API; APM",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#242424",
+            "bold": false,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 3.55,
+          "y": 4.02,
+          "w": 2.91,
+          "h": 0.57,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#EEF3F8",
+            "line": "#C8D5D4"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 3.55,
+          "y": 4.02,
+          "w": 0.05,
+          "h": 0.57,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#0067BC",
+            "line": "#0067BC"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 3.69,
+          "y": 4.074999999999999,
+          "w": 2.66,
+          "h": 0.19,
+          "content": "ДОСТУПНОСТЬ",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#0067BC",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 3.69,
+          "y": 4.295,
+          "w": 2.66,
+          "h": 0.245,
+          "content": "доля времени работы; мониторинг",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#242424",
+            "bold": false,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 6.58,
+          "y": 4.02,
+          "w": 2.91,
+          "h": 0.57,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#F8F5EC",
+            "line": "#C8D5D4"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 6.58,
+          "y": 4.02,
+          "w": 0.05,
+          "h": 0.57,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#AF985D",
+            "line": "#AF985D"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 6.72,
+          "y": 4.074999999999999,
+          "w": 2.66,
+          "h": 0.19,
+          "content": "НАДЕЖНОСТЬ",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#AF985D",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 6.72,
+          "y": 4.295,
+          "w": 2.66,
+          "h": 0.245,
+          "content": "ошибки и MTTR; журналы",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#242424",
+            "bold": false,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 0.52,
+          "y": 4.66,
+          "w": 2.91,
+          "h": 0.57,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#EEF3F8",
+            "line": "#C8D5D4"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 0.52,
+          "y": 4.66,
+          "w": 0.05,
+          "h": 0.57,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#003B8A",
+            "line": "#003B8A"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 0.66,
+          "y": 4.715,
+          "w": 2.66,
+          "h": 0.19,
+          "content": "КАЧЕСТВО КОДА",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#003B8A",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 0.66,
+          "y": 4.9350000000000005,
+          "w": 2.66,
+          "h": 0.245,
+          "content": "покрытие тестами, сбои CI",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#242424",
+            "bold": false,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 3.55,
+          "y": 4.66,
+          "w": 2.91,
+          "h": 0.57,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#EFF5F4",
+            "line": "#C8D5D4"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 3.55,
+          "y": 4.66,
+          "w": 0.05,
+          "h": 0.57,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#007976",
+            "line": "#007976"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 3.69,
+          "y": 4.715,
+          "w": 2.66,
+          "h": 0.19,
+          "content": "ИСПОЛЬЗОВАНИЕ",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#007976",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 3.69,
+          "y": 4.9350000000000005,
+          "w": 2.66,
+          "h": 0.245,
+          "content": "пользователи, модули, экспорты",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#242424",
+            "bold": false,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 6.58,
+          "y": 4.66,
+          "w": 2.91,
+          "h": 0.57,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#EEF3F8",
+            "line": "#C8D5D4"
+          }
+        },
+        {
+          "type": "shape",
+          "unit": "in",
+          "x": 6.58,
+          "y": 4.66,
+          "w": 0.05,
+          "h": 0.57,
+          "shape": "rect",
+          "role": "structure-shape",
+          "style": {
+            "fill": "#0067BC",
+            "line": "#0067BC"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 6.72,
+          "y": 4.715,
+          "w": 2.66,
+          "h": 0.19,
+          "content": "ТРУДОЕМКОСТЬ",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#0067BC",
+            "bold": true,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 6.72,
+          "y": 4.9350000000000005,
+          "w": 2.66,
+          "h": 0.245,
+          "content": "часы на операцию; шаблон замеров",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#242424",
+            "bold": false,
+            "align": "left",
+            "valign": "mid",
+            "fit": "shrink"
+          }
+        },
+        {
+          "type": "text",
+          "unit": "in",
+          "x": 0.55,
+          "y": 5.29,
+          "w": 8.95,
+          "h": 0.24,
+          "content": "Уже есть baseline наполненности БД: 117/147 таблиц, 77,8% ячеек, 95,3% строк Топлива (слайд 14). Остальные метрики требуют замеров в эксплуатации.",
+          "role": "editable-text",
+          "style": {
+            "fontFace": "Century Gothic",
+            "fontSize": 10,
+            "color": "#566064",
+            "bold": false,
             "align": "left",
             "valign": "mid",
             "fit": "shrink"

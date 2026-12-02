@@ -9,6 +9,7 @@ from app.common.services.excel_numeric_cell import parse_excel_numeric
 from app.common.services.help_services import rounded_decimal
 from app.extensions import db
 from app.fuel.services.calculation.fuel_calculation_edit_data_services import build_fuel_nazvl_to_name_map
+from app.fuel.services.main_fuel_services import MAIN_FUEL_FIELDS, main_fuel
 from app.fuel.models.fue_equipment_group_fuel_param_model import EquipmentGroupFuelParam
 from app.fuel.models.fue_equipment_group_model import EquipmentGroup
 from app.fuel.models.fue_equipment_group_set_model import EquipmentGroupSet
@@ -25,19 +26,6 @@ from app.rational_structure.services.equipment_runtime_columns import RUNTIME_CH
 from app.refdata.models.refdata_for_stations.station.station_type_model import StationType
 from app.refdata.models.refdata_for_stations.technologies.equipment_group_model import EquipmentGroupType
 from app.refdata.models.territories.regional_district_model import RegionalDistrict
-
-# Крупные виды топлива из «Расход топлива, всего (B)». Марки угля входят в UGOL,
-# поэтому повторно с газом/мазутом их не сравниваем.
-MAIN_FUEL_FIELDS = ("gaz", "isk_gaz", "mazut", "torf", "slan", "proch", "ugol")
-
-
-def main_fuel(params):
-    if params is None:
-        return None
-    present = [(field, getattr(params, field)) for field in MAIN_FUEL_FIELDS
-               if getattr(params, field) is not None and getattr(params, field) > 0]
-    return max(present, key=lambda item: item[1])[0].upper() if present else None
-
 
 def _group_data(version_id):
     groups = {group.id: group for group in db.session.scalars(
@@ -366,5 +354,7 @@ def load_runtime_machine_rows(version_id, year, general_scheme_end_year, sipr_en
                              "fuel_code": fuel_code,
                              "parent_machine_number": machine.machine_number,
                              "parent_machine_name": names.get(machine.id) or machine.machine_name,
+                             "date_exploitation_expected": machine.date_exploitation_expected,
+                             "date_exploitation": machine.date_exploitation,
                              "values": values, "formulas": {}, "errors": []})
     return rows

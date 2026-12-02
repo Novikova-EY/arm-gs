@@ -65,7 +65,10 @@ function fixture() {
             pageTitle: 'Исходные данные по территориям',
         }},
         title: 'Исходные данные по территориям',
-        addEventListener: (name, handler) => { handlers[name] = handler; },
+        addEventListener: (name, handler, capture) => {
+            handlers[name] = handler;
+            if (name === 'click') handlers.captureClick = capture;
+        },
         querySelectorAll: () => [],
     };
     vm.runInNewContext(source, {
@@ -115,6 +118,35 @@ test('logs button clicks and avoids duplicate generic logs for autosaved cells',
     assert.equal(events.length, 1);
     assert.equal(events[0].event_type, 'button_click');
     assert.equal(events[0].label, 'Показать пустые строки');
+});
+
+test('logs clicks on tile content inside an opted-in hub', async () => {
+    const ui = fixture();
+    const tile = new HTMLAnchorElement({label: 'Гидротурбины (Техинспекция)'});
+    const span = new Element();
+    span.closest = selector => selector.includes('[data-log-tiles] a.home-outline__tile') ? tile : null;
+
+    ui.handlers.click({target: span});
+
+    const [event] = await recordedEvents(ui.beacons);
+    assert.equal(ui.beacons.length, 1);
+    assert.equal(event.event_type, 'button_click');
+    assert.equal(event.label, 'Гидротурбины (Техинспекция)');
+});
+
+test('logs module hub tiles and expandable sections even when a widget stops bubbling', async () => {
+    const ui = fixture();
+    const tile = new HTMLAnchorElement({label: 'Данные по территориям'});
+    const summary = new Element({label: 'Источник и особенности расчета'});
+    tile.closest = selector => selector.endsWith('summary, a.home-outline__tile') ? tile : null;
+    summary.closest = selector => selector.includes(', summary,') ? summary : null;
+
+    assert.equal(ui.handlers.captureClick, true);
+    ui.handlers.click({target: tile});
+    ui.handlers.click({target: summary});
+    assert.deepEqual((await recordedEvents(ui.beacons)).map(event => event.label), [
+        'Данные по территориям', 'Источник и особенности расчета',
+    ]);
 });
 
 test('does not send password values to the interaction log', async () => {

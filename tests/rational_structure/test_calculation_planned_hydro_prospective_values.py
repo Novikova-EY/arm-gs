@@ -174,6 +174,52 @@ def test_planned_hydro_card_costs_are_shown_in_the_calculation_table(monkeypatch
     assert values_by_name["ГАЭС"]["fixed_cost"] == "6.25"
 
 
+def test_planned_fixed_costs_default_to_zero_when_tep_has_no_value(monkeypatch):
+    rows = [
+        SimpleNamespace(
+            id=index,
+            energy_zone_id=1,
+            name=technology_type,
+            technology_type_id=index,
+            equipment_group_type_id=None,
+            fuel_category=None,
+            planned_station_id=100 + index,
+            technology_number=index,
+            source_row=index,
+            numeric_values={},
+        )
+        for index, technology_type in enumerate(("АЭС", "ГЭС", "ГАЭС"), start=1)
+    ]
+    monkeypatch.setattr(services, "_technology_type_names", lambda *_args: {
+        1: "АЭС", 2: "ГЭС", 3: "ГАЭС",
+    })
+    monkeypatch.setattr(services, "_technology_aggregate_details", lambda *_args: {
+        row.id: [{"power": Decimal("120")}] for row in rows
+    })
+    monkeypatch.setattr(services, "_average_thermal_unit_power_by_row", lambda *_args: {})
+    monkeypatch.setattr(services, "_automatic_fuel_cost_values", lambda *_args, **_kwargs: {})
+    monkeypatch.setattr(services, "_prospective_aes_values_by_station", lambda *_args: {
+        101: {"capital_cost": Decimal("10")},
+    })
+    monkeypatch.setattr(services, "_prospective_hydro_values_by_station", lambda *_args: {
+        102: {"capital_cost": Decimal("20")},
+    })
+    monkeypatch.setattr(services, "_technology_capacity_factor", lambda *_args: None)
+    monkeypatch.setattr(services, "_lcoe_parameters_for_fuel_cost", lambda: {"columns": [], "rows": []})
+    monkeypatch.setattr(services, "_aes_equipment_group_names_by_zone", lambda *_args: {})
+
+    context_rows = services._technology_context_rows(
+        SimpleNamespace(technologies=rows),
+        1,
+        [SimpleNamespace(id=1, number="1", name="Энергозона 1")],
+        2042,
+    )
+
+    assert {row["name"]: row["numeric_values"]["fixed_cost"] for row in context_rows} == {
+        "АЭС": "0", "ГЭС": "0", "ГАЭС": "0",
+    }
+
+
 def test_refresh_keeps_planned_hydro_capital_and_modernization_costs_at_zero(calculation_database, monkeypatch):
     row = SimpleNamespace(
         id=1,

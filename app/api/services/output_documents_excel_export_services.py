@@ -5,13 +5,17 @@ from __future__ import annotations
 import json
 import re
 from datetime import datetime
+from pathlib import Path
 from io import BytesIO
 from typing import Any
 
 from openpyxl import Workbook
 from openpyxl.styles import Font
 
-from app.api.services.output_documents_catalog import DATASET_DATABASE_VERSIONS
+from app.api.services.output_documents_catalog import (
+    DATASET_DATABASE_VERSIONS,
+    MOCK_DATASETS,
+)
 
 
 DATASET_GENERATION_STATIONS = "generation_stations"
@@ -162,6 +166,30 @@ def load_output_document_payload_for_excel(
         payload = dict(payload)
         payload.setdefault("dataset", DATASET_DATABASE_VERSIONS)
         return payload
+
+    if name in MOCK_DATASETS:
+        from app.rational_structure.services.daily_graph_services import (
+            DAILY_GRAPH_EXPORT_DATASET,
+            daily_graph_export_dataset,
+        )
+
+        if name == DAILY_GRAPH_EXPORT_DATASET:
+            if database_version is not None:
+                from app.api.services.database_versions_api_services import (
+                    ensure_database_version_exists,
+                )
+
+                ensure_database_version_exists(int(database_version))
+            return daily_graph_export_dataset(database_version=database_version)
+
+        mock_path = (
+            Path(__file__).resolve().parents[2]
+            / "static"
+            / "mocks"
+            / f"{name}.json"
+        )
+        with mock_path.open(encoding="utf-8") as mock_file:
+            return json.load(mock_file)
 
     if database_version is None:
         raise ValueError("database_version_required")

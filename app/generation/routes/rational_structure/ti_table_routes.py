@@ -6,6 +6,11 @@ from app.generation.models.machine.machine_tes_type_model import MachineTesType
 from app.refdata.models.territories.regional_district_model import RegionalDistrict
 from app.refdata.models.refdata_for_stations.technologies.equipment_group_model import EquipmentGroupType
 from flask import render_template
+from flask_login import current_user, login_required
+from flask_wtf import FlaskForm
+
+from app.rational_structure.access import can_edit_rational_structure, rational_structure_edit_required
+from app.rational_structure.services.rational_structure_logging_services import queue_rational_change
 from sqlalchemy.orm import joinedload
 from app.common.services.help_services import (
     _clean_name,
@@ -28,6 +33,7 @@ def _filter_items_by_version(items, version_id):
 
 
 @rational_structure_bp.route("/ti_table")
+@login_required
 def ti_table():
     current_version_id = get_current_db_version_id()
     machines_query = Machine.query.options(
@@ -75,7 +81,8 @@ def ti_table():
             "resurs_gas": m.resurs_gas if m.resurs_gas else "–",
         })
 
-    return render_template("generation/stations/ti_table.html", rows=data)
+    return render_template("generation/stations/ti_table.html", rows=data,
+                           can_edit=can_edit_rational_structure(), upload_form=FlaskForm())
 
 
 import re
@@ -85,7 +92,11 @@ from sqlalchemy.orm import joinedload
 
 import pandas as pd
 @rational_structure_bp.route("/api/upload_and_update_machines", methods=["POST"])
+@login_required
+@rational_structure_edit_required
 def upload_and_update_machines():
+    if not FlaskForm().validate_on_submit():
+        return jsonify(error="Обновите страницу и повторите загрузку."), 400
     try:
         import pandas as pd
         from datetime import datetime
@@ -197,12 +208,19 @@ def upload_and_update_machines():
                 if not id_ti or int(id_ti) == 0:
                     id_ti = 0
                     
-                matched_machine.id_equipment_group = eq_group.id
-                matched_machine.id_ti = id_ti
-                matched_machine.year_modern = year_modern
-                matched_machine.year_demontaz = year_demontaz
-                matched_machine.resurs_coal = resurs_coal
-                matched_machine.resurs_gas = resurs_gas
+                updates = {
+                    "id_equipment_group": eq_group.id, "id_ti": id_ti,
+                    "year_modern": year_modern, "year_demontaz": year_demontaz,
+                    "resurs_coal": resurs_coal, "resurs_gas": resurs_gas,
+                }
+                queue_rational_change(
+                    current_user.username, "Изменен агрегат при импорте данных Техинспекции",
+                    before={key: getattr(matched_machine, key) for key in updates}, after=updates,
+                    version_id=current_version_id, entity_id=matched_machine.id,
+                    context=f"Файл {file.filename}; станция {station.name}; агрегат {matched_machine.id}",
+                )
+                for key, value in updates.items():
+                    setattr(matched_machine, key, value)
 
                 updated += 1
                 log_rows.append([station_name, gen_company_name, machine_number, machine_name, "✅ Обновлено"])
@@ -232,12 +250,14 @@ def upload_and_update_machines():
         return jsonify({"updated": updated, "skipped": skipped, "log_file": log_filename})
 
     except Exception as outer:
+        db.session.rollback()
         print("‼️ Общая ошибка:", outer)
         return jsonify({"error": str(outer)}), 500
 
 
 
 @rational_structure_bp.route("/export/machine_ti_subjects")
+@login_required
 def export_machine_ti_subjects():
     import pandas as pd
     from io import BytesIO

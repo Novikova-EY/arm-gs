@@ -140,7 +140,7 @@ def test_current_year_save_requires_catalog_membership(
 ):
     from app.auth.routes import decorators
 
-    admin = SimpleNamespace(is_authenticated=True, roles=[SimpleNamespace(name="admin")])
+    admin = SimpleNamespace(is_authenticated=True, roles=[SimpleNamespace(name="superadmin")])
     monkeypatch.setattr(decorators, "current_user", admin)
     monkeypatch.setattr(routes, "current_user", admin)
     updates = []

@@ -12,6 +12,7 @@ from sqlalchemy import and_
 from app.common.services.database_version_services import get_current_version
 from app.common.services.help_services import (
     apply_thousand_grouping_to_display,
+    coalesce_posted_numeric_with_stored,
     format_decimal_trim_for_display,
 )
 from app.common.services.get_services.years.years_get_services import get_year_feature_dict
@@ -82,11 +83,11 @@ def _format_cell_display(value: Any, rounding_digits: int) -> str:
     return apply_thousand_grouping_to_display(shown) if shown else "–"
 
 
-def _format_cell_input_value(value: Any) -> str:
-    """Полная точность для полей ввода (как в Excel), без группировки разрядов."""
+def _format_cell_input_value(value: Any, rounding_digits: int) -> str:
+    """Округляет значение в поле ввода, сохраняя исходное значение при неизменном сохранении."""
     if value is None:
         return ""
-    shown = format_decimal_trim_for_display(value, digits=0)
+    shown = format_decimal_trim_for_display(value, digits=rounding_digits)
     if not shown or shown == "–":
         return ""
     return shown.replace(" ", "").replace("\u00a0", "")
@@ -155,7 +156,7 @@ def build_accum_monetary_income_page_context(
                 for year in display_years
             },
             "cells_input": {
-                year: _format_cell_input_value(cells.get(year))
+                year: _format_cell_input_value(cells.get(year), rounding_digits)
                 for year in display_years
             },
         }
@@ -193,7 +194,9 @@ def _territory_label_for_log(fd_id: int) -> str:
     return (fd.name_abr or fd.name or fd.name_full or f"id={fd_id}").strip()
 
 
-def save_accum_monetary_income_from_post(form_data: Any) -> tuple[int, int]:
+def save_accum_monetary_income_from_post(
+    form_data: Any, *, rounding_digits: int = 1
+) -> tuple[int, int]:
     version_id = get_current_version()
     user = _username()
     updated = 0
@@ -223,6 +226,7 @@ def save_accum_monetary_income_from_post(form_data: Any) -> tuple[int, int]:
         dec = _parse_decimal(val_raw)
         row = _get_or_create_fd_row(version_id, fd_id, year_n, user)
         old_val = row.accum_monetary_income_mln_rub
+        dec = coalesce_posted_numeric_with_stored(old_val, dec, rounding_digits)
         if is_same_decimal(to_decimal(old_val), to_decimal(dec)):
             skipped += 1
             continue

@@ -17,6 +17,7 @@ for module in ("electrical_intensity", "economics", "energy_consumption", "energ
 
 from app.common.models.database_version_model import DatabaseVersion
 from app.extensions import cache, db
+from app.logs.models.log_model import Log
 from app.generation.models.machine.machine_model import Machine
 from app.generation.models.machine.machine_name_model import MachineName
 from app.generation.models.machine.machine_power_model import MachinePower
@@ -32,7 +33,7 @@ from app.rational_structure.services.technical_characteristic_page_services impo
 from app.refdata.models.gen_companies.gen_company_model import GenCompany
 from app.refdata.models.years.year_model import Year
 from app.common.services.help_services import format_decimal_for_display, format_number_trim_trailing
-from config import END_YEAR, START_YEAR, SCHEMA_FUEL, SCHEMA_GENERATION, SCHEMA_RATIONAL_STRUCTURE, SCHEMA_REFDATA
+from config import END_YEAR, START_YEAR, SCHEMA_FUEL, SCHEMA_GENERATION, SCHEMA_LOGS, SCHEMA_RATIONAL_STRUCTURE, SCHEMA_REFDATA
 
 REAL_SESSION = db.session
 
@@ -153,6 +154,7 @@ def database(monkeypatch):
     app.config.update(SQLALCHEMY_DATABASE_URI="sqlite://", SQLALCHEMY_ENGINE_OPTIONS={
         "execution_options": {"schema_translate_map": {
             SCHEMA_RATIONAL_STRUCTURE: None, SCHEMA_REFDATA: None, SCHEMA_GENERATION: None, SCHEMA_FUEL: None,
+            SCHEMA_LOGS: None,
         }},
     })
     monkeypatch.setattr(db, "session", REAL_SESSION)
@@ -160,7 +162,7 @@ def database(monkeypatch):
     cache.init_app(app, config={"CACHE_TYPE": "SimpleCache"})
     with app.app_context():
         for model in (DatabaseVersion, Year, GenCompany, Station, Machine, MachineName, MachinePower,
-                      PGUMachine, PGUMachineName, PGUMachinePower, Turbine, TechnicalInspectionCode):
+                      PGUMachine, PGUMachineName, PGUMachinePower, Turbine, TechnicalInspectionCode, Log):
             model.__table__.create(db.engine)
         db.session.add_all([DatabaseVersion(id=1, version_number="v1"), DatabaseVersion(id=2, version_number="v2")])
         db.session.add_all([Year(number=year, database_version_id=1) for year in (2023, 2024, 2025)])
@@ -243,7 +245,12 @@ def http_client(database, monkeypatch):
     class TestUser(UserMixin):
         id = "1"
         username = "tester"
-        has_admin = True
+        role_names = ["rational-structure-editor"]
+
+        @property
+        def roles(self):
+            from types import SimpleNamespace
+            return [SimpleNamespace(name=name) for name in self.role_names]
 
     user = TestUser()
     database.config.update(TESTING=True, SECRET_KEY="test-only", WTF_CSRF_ENABLED=True)
@@ -428,7 +435,7 @@ def test_http_page_marks_only_current_navigation_and_selected_controls(http_clie
 
 def test_http_upload_requires_admin(http_client):
     client, user = http_client
-    user.has_admin = False
+    user.role_names = ["rational-structure-reader"]
     response = client.post("/rational_structure/technical_characteristics/import")
     assert response.status_code == 403
     assert list(db.session.scalars(select(Turbine))) == []
@@ -447,10 +454,6 @@ def test_async_http_upload_returns_job_and_flashes_result_when_finished(http_cli
     from app.rational_structure.services import technical_characteristic_import_jobs as jobs
 
     monkeypatch.setattr(jobs._import_executor, "submit", lambda task: task())
-    monkeypatch.setattr(jobs, "import_technical_characteristics", lambda *args: {
-        "created": 2, "updated": 1, "steam": 1, "gas": 2,
-        "hydro": 0, "boiler_energy": 0, "boiler_water": 0,
-    })
     client, _ = http_client
     response = client.post(
         "/rational_structure/technical_characteristics/import",
@@ -459,6 +462,11 @@ def test_async_http_upload_returns_job_and_flashes_result_when_finished(http_cli
     )
     assert response.status_code == 202
     job_id = response.json["job_id"]
+    recorded = list(db.session.scalars(select(Log)))
+    assert len(recorded) == 2
+    assert all(entry.username == "tester" and entry.database_version_id == 1
+               and entry.action == "Добавлены технические характеристики оборудования"
+               for entry in recorded)
 
     status = client.get(f"/rational_structure/technical_characteristics/import/{job_id}")
     assert status.status_code == 200
@@ -467,7 +475,7 @@ def test_async_http_upload_returns_job_and_flashes_result_when_finished(http_cli
         "redirect_url": "/rational_structure/technical_characteristics?year=2024",
     }
     with client.session_transaction() as session:
-        assert any(category == "success" and "Добавлено: 2, обновлено: 1" in message
+        assert any(category == "success" and "Добавлено: 2, обновлено: 0" in message
                    for category, message in session["_flashes"])
 
 
@@ -537,8 +545,8 @@ def test_header_choices_sort_json_as_text_and_keep_numeric_order(database):
     db.session.commit()
     context = build_technical_characteristic_context(MultiDict({"year": "2024"}), 1)
     headers = {column["key"]: column for column in context["header_columns"]}
-    assert [label for _, label in headers["installed_electric_power"]["options"]] == ["(Пустые)", "2", "10", "100"]
-    assert [label for _, label in headers["commissioning_year"]["options"]] == ["(Пустые)", "1980", "1990", "2000"]
+    assert [option["label"] for option in headers["installed_electric_power"]["options"]] == ["(Пустые)", "2", "10", "100"]
+    assert [option["label"] for option in headers["commissioning_year"]["options"]] == ["(Пустые)", "1980", "1990", "2000"]
 
 
 def test_header_choices_cover_all_pages_and_ignore_other_years_and_versions(database):
@@ -556,9 +564,32 @@ def test_header_choices_cover_all_pages_and_ignore_other_years_and_versions(data
     assert "Старое поле" not in context["extra_labels"]
     stations = next(column for column in context["header_columns"] if column["key"] == "station_name")
     assert len(stations["options"]) == 55
-    assert "ТЭЦ-054" in [label for token, label in stations["options"]]
+    assert "ТЭЦ-054" in [option["label"] for option in stations["options"]]
     filtered = build_technical_characteristic_context(MultiDict({"column_station_name": json.dumps("ТЭЦ-054", ensure_ascii=False)}), 1)
     assert [row.station_name for row in filtered["pagination"].items] == ["ТЭЦ-054"]
+
+
+def test_match_status_header_options_filter_rows(http_client):
+    client, _ = http_client
+    statuses = {"matched": "Совпало", "unmatched": "Не найдено", "not_checked": "Не проверялось"}
+    db.session.add_all([
+        Turbine(database_version_id=1, turbine_type="steam", equipment_code=str(index),
+                report_year=2024, match_status=status)
+        for index, status in enumerate(statuses)
+    ])
+    db.session.commit()
+    url = "/rational_structure/technical_characteristics"
+    response = client.get(url, query_string={"year": 2024})
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    attr = re.search(r'data-refdata-filter-key="column_match_status"\s+data-refdata-filter-options="([^"]*)"', html)
+    options = json.loads(unescape(attr.group(1)))
+    assert {json.loads(option["value"]): option["label"] for option in options} == statuses
+
+    for option in options:
+        response = client.get(url, query_string={"year": 2024, "column_match_status": option["value"]})
+        assert response.status_code == 200
+        assert re.findall(r'data-match-status="([^"]+)"', response.get_data(as_text=True)) == [json.loads(option["value"])]
 
 
 def test_pagination_and_search_preserve_multivalue_header_filters(http_client):
@@ -605,7 +636,7 @@ def test_pagination_and_search_preserve_multivalue_header_filters(http_client):
 
 def test_excel_export_includes_all_filtered_rows_and_keeps_text_safe(http_client):
     client, user = http_client
-    user.has_admin = False
+    user.role_names = ["rational-structure-reader"]
     db.session.add_all([
         Turbine(database_version_id=1, turbine_type="steam", equipment_code=f"00{index}", report_year=2024,
                 station_name="Тестовая ТЭЦ", equipment_brand="=1+1", installed_electric_power=Decimal("60.25"),

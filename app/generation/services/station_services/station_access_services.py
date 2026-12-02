@@ -17,7 +17,7 @@ FUEL_DECENTRALIZED_CREATOR_ROLE_FULL_NAMES = frozenset(
 )
 DECENTRALIZED_ZONE_MACHINE_EDIT_ROLES = frozenset(
     {
-        "admin",
+        "superadmin",
         "fuel-admin",
         "fuel-editor",
         "generation-admin",
@@ -217,7 +217,7 @@ def can_fuel_user_edit_decentralized_station_details(user, station: "Station") -
 
 
 def can_edit_decentralized_zone_machine_details(user, station: "Station") -> bool:
-    """Редактирование карточки агрегата на станции ДЭЗ – топливо/генерация admin+editor."""
+    """Редактирование карточки агрегата на станции ДЭЗ – топливо/генерация superadmin+editor."""
     if not getattr(user, "is_authenticated", False):
         return False
     if not is_decentralized_zone_station(station):

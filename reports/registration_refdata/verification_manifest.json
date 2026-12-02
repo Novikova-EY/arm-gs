@@ -314,7 +314,7 @@
     },
     {
       "key": "technology_availability",
-      "title": "Доступность технологии",
+      "title": "Технологии и доступность групп оборудования",
       "list_url": "/refdata/technology_availability",
       "add_url": "/refdata/add_technology_availability",
       "model": "TechnologyAvailability",
@@ -355,47 +355,95 @@
       ]
     }
   ],
+  "registered_pages": 51,
+  "registry_rows": 26,
+  "excel_imports": 7,
+  "excel_exports": 25,
+  "missing_template_refs": [
+    [
+      "4.15.2",
+      "add_station_type",
+      "app/templates/refdata/stations/station_type/station_type_add.html"
+    ],
+    [
+      "4.17.2",
+      "add_machine_type",
+      "app/templates/refdata/machines/machine_type/machine_type_add.html"
+    ],
+    [
+      "4.18.2",
+      "add_tes_type",
+      "app/templates/refdata/tess/tes_type/tes_type_add.html"
+    ],
+    [
+      "4.19.2",
+      "add_tes_machine_type",
+      "app/templates/refdata/tes_machines/tes_machine_type/tes_machine_type_add.html"
+    ],
+    [
+      "4.20.2",
+      "add_pgu_tes_machine_type",
+      "app/templates/refdata/refdata_for_stations/pgu_tes_machine_type/pgu_tes_machine_type_add.html"
+    ],
+    [
+      "4.23.2",
+      "add_technology_availability",
+      "app/templates/refdata/technologies/technology_availability/technology_availability_add.html"
+    ]
+  ],
   "excerpts": [
     {
       "path": "app/refdata/routes/__init__.py",
       "first": 1,
-      "last": 18,
+      "last": 10,
       "label": "Регистрация Blueprint и маршрутов"
+    },
+    {
+      "path": "app/refdata/models/refdata_uuid_mixin.py",
+      "first": 16,
+      "last": 25,
+      "label": "Поле ref_uuid для справочника"
+    },
+    {
+      "path": "app/refdata/models/refdata_uuid_mixin.py",
+      "first": 35,
+      "last": 44,
+      "label": "Проверка уникальности ref_uuid при вставке"
     },
     {
       "path": "app/refdata/services/refdata_all_versions_common.py",
       "first": 43,
-      "last": 64,
+      "last": 52,
       "label": "Разрешение связей между версиями"
     },
     {
       "path": "app/refdata/routes/refdata_all_versions_guard.py",
       "first": 11,
-      "last": 23,
+      "last": 20,
       "label": "Серверная проверка межверсионной операции"
     },
     {
       "path": "app/refdata/models/years/year_service_model.py",
       "first": 13,
-      "last": 34,
+      "last": 22,
       "label": "Модель параметров периода"
     },
     {
       "path": "app/refdata/routes/refdata_routes.py",
       "first": 19,
-      "last": 44,
+      "last": 28,
       "label": "Маршрут главной страницы"
     },
     {
       "path": "app/refdata/routes/refdata_routes.py",
       "first": 47,
-      "last": 69,
+      "last": 56,
       "label": "Проверки маршрута изменения года"
     },
     {
       "path": "app/refdata/services/year_management_services.py",
       "first": 156,
-      "last": 188,
+      "last": 165,
       "label": "Изменение признаков годов и периода СиПР"
     },
     {
@@ -407,7 +455,7 @@
     {
       "path": "app/templates/refdata/refdata.html",
       "first": 17,
-      "last": 35,
+      "last": 26,
       "label": "HTML выбора текущего года"
     },
     {
@@ -419,7 +467,7 @@
     {
       "path": "app/refdata/models/years/year_model.py",
       "first": 12,
-      "last": 35,
+      "last": 21,
       "label": "Модель данных – фрагмент объявления"
     },
     {
@@ -431,67 +479,43 @@
     {
       "path": "app/refdata/routes/years/year_routes.py",
       "first": 38,
-      "last": 53,
+      "last": 47,
       "label": "Маршрут списка – вход и параметры"
     },
     {
-      "path": "app/refdata/routes/years/year_routes.py",
-      "first": 135,
-      "last": 140,
-      "label": "Маршрут списка – передача изменений сервису"
-    },
-    {
       "path": "app/refdata/services/years/year_services.py",
-      "first": 64,
-      "last": 72,
+      "first": 76,
+      "last": 85,
       "label": "Сервис списка – выборка и пагинация"
-    },
-    {
-      "path": "app/refdata/services/years/year_services.py",
-      "first": 149,
-      "last": 158,
-      "label": "Сервис изменения – сохранение и журналирование"
     },
     {
       "path": "app/templates/refdata/years/year/year.html",
       "first": 15,
-      "last": 28,
+      "last": 24,
       "label": "HTML/Jinja2 списка – элементы формы"
-    },
-    {
-      "path": "app/refdata/models/years/year_model.py",
-      "first": 27,
-      "last": 27,
-      "label": "Модель добавляемого объекта Year – основной реквизит"
     },
     {
       "path": "app/refdata/routes/years/year_routes.py",
       "first": 220,
-      "last": 232,
+      "last": 229,
       "label": "Маршрут добавления – вход в форму"
     },
     {
-      "path": "app/refdata/routes/years/year_routes.py",
-      "first": 251,
-      "last": 260,
-      "label": "Маршрут добавления – вызов сервиса"
-    },
-    {
       "path": "app/refdata/services/years/year_services.py",
-      "first": 201,
-      "last": 210,
+      "first": 217,
+      "last": 226,
       "label": "Сервис добавления – создание сущности"
     },
     {
       "path": "app/templates/refdata/years/year/year_add.html",
       "first": 19,
-      "last": 33,
+      "last": 28,
       "label": "HTML/Jinja2 формы добавления"
     },
     {
       "path": "app/refdata/models/territories/federal_district_model.py",
       "first": 13,
-      "last": 35,
+      "last": 22,
       "label": "Модель данных – фрагмент объявления"
     },
     {
@@ -503,67 +527,43 @@
     {
       "path": "app/refdata/routes/territories/federal_district_routes.py",
       "first": 36,
-      "last": 51,
+      "last": 45,
       "label": "Маршрут списка – вход и параметры"
     },
     {
-      "path": "app/refdata/routes/territories/federal_district_routes.py",
-      "first": 146,
-      "last": 151,
-      "label": "Маршрут списка – передача изменений сервису"
-    },
-    {
       "path": "app/refdata/services/territories/federal_district_services.py",
-      "first": 153,
-      "last": 171,
+      "first": 157,
+      "last": 166,
       "label": "Сервис списка – выборка и пагинация"
-    },
-    {
-      "path": "app/refdata/services/territories/federal_district_services.py",
-      "first": 263,
-      "last": 272,
-      "label": "Сервис изменения – сохранение и журналирование"
     },
     {
       "path": "app/templates/refdata/territories/federal_district/federal_district.html",
       "first": 236,
-      "last": 249,
+      "last": 245,
       "label": "HTML/Jinja2 списка – элементы формы"
-    },
-    {
-      "path": "app/refdata/models/territories/federal_district_model.py",
-      "first": 22,
-      "last": 22,
-      "label": "Модель добавляемого объекта FederalDistrict – основной реквизит"
     },
     {
       "path": "app/refdata/routes/territories/federal_district_routes.py",
       "first": 190,
-      "last": 202,
+      "last": 199,
       "label": "Маршрут добавления – вход в форму"
     },
     {
-      "path": "app/refdata/routes/territories/federal_district_routes.py",
-      "first": 235,
-      "last": 245,
-      "label": "Маршрут добавления – вызов сервиса"
-    },
-    {
       "path": "app/refdata/services/territories/federal_district_services.py",
-      "first": 329,
-      "last": 350,
+      "first": 336,
+      "last": 345,
       "label": "Сервис добавления – создание сущности"
     },
     {
       "path": "app/templates/refdata/territories/federal_district/federal_district_add.html",
       "first": 22,
-      "last": 36,
+      "last": 31,
       "label": "HTML/Jinja2 формы добавления"
     },
     {
       "path": "app/refdata/models/territories/regional_district_model.py",
       "first": 14,
-      "last": 32,
+      "last": 23,
       "label": "Модель данных – фрагмент объявления"
     },
     {
@@ -575,133 +575,85 @@
     {
       "path": "app/refdata/routes/territories/regional_district_routes.py",
       "first": 42,
-      "last": 57,
+      "last": 51,
       "label": "Маршрут списка – вход и параметры"
     },
     {
-      "path": "app/refdata/routes/territories/regional_district_routes.py",
-      "first": 175,
-      "last": 180,
-      "label": "Маршрут списка – передача изменений сервису"
-    },
-    {
       "path": "app/refdata/services/territories/regional_district_services.py",
-      "first": 193,
-      "last": 214,
+      "first": 207,
+      "last": 216,
       "label": "Сервис списка – выборка и пагинация"
-    },
-    {
-      "path": "app/refdata/services/territories/regional_district_services.py",
-      "first": 386,
-      "last": 395,
-      "label": "Сервис изменения – сохранение и журналирование"
     },
     {
       "path": "app/templates/refdata/territories/regional_district/regional_district.html",
       "first": 493,
-      "last": 506,
+      "last": 502,
       "label": "HTML/Jinja2 списка – элементы формы"
-    },
-    {
-      "path": "app/refdata/models/territories/regional_district_model.py",
-      "first": 28,
-      "last": 28,
-      "label": "Модель добавляемого объекта RegionalDistrict – основной реквизит"
     },
     {
       "path": "app/refdata/routes/territories/regional_district_routes.py",
       "first": 245,
-      "last": 257,
+      "last": 254,
       "label": "Маршрут добавления – вход в форму"
     },
     {
-      "path": "app/refdata/routes/territories/regional_district_routes.py",
-      "first": 302,
-      "last": 315,
-      "label": "Маршрут добавления – вызов сервиса"
-    },
-    {
       "path": "app/refdata/services/territories/regional_district_services.py",
-      "first": 457,
-      "last": 482,
+      "first": 474,
+      "last": 483,
       "label": "Сервис добавления – создание сущности"
     },
     {
       "path": "app/templates/refdata/territories/regional_district/regional_district_add.html",
       "first": 23,
-      "last": 37,
+      "last": 32,
       "label": "HTML/Jinja2 формы добавления"
     },
     {
       "path": "app/refdata/models/territories/foreign_border_country_model.py",
       "first": 13,
-      "last": 31,
+      "last": 22,
       "label": "Модель данных – фрагмент объявления"
     },
     {
       "path": "app/refdata/routes/territories/foreign_border_country_routes.py",
       "first": 37,
-      "last": 52,
+      "last": 46,
       "label": "Маршрут списка – вход и параметры"
     },
     {
-      "path": "app/refdata/routes/territories/foreign_border_country_routes.py",
-      "first": 147,
-      "last": 152,
-      "label": "Маршрут списка – передача изменений сервису"
-    },
-    {
       "path": "app/refdata/services/territories/foreign_border_country_services.py",
-      "first": 71,
-      "last": 86,
+      "first": 75,
+      "last": 84,
       "label": "Сервис списка – выборка и пагинация"
-    },
-    {
-      "path": "app/refdata/services/territories/foreign_border_country_services.py",
-      "first": 185,
-      "last": 198,
-      "label": "Сервис изменения – сохранение и журналирование"
     },
     {
       "path": "app/templates/refdata/territories/foreign_border_country/foreign_border_country.html",
       "first": 164,
-      "last": 177,
+      "last": 173,
       "label": "HTML/Jinja2 списка – элементы формы"
-    },
-    {
-      "path": "app/refdata/models/territories/foreign_border_country_model.py",
-      "first": 30,
-      "last": 30,
-      "label": "Модель добавляемого объекта ForeignBorderCountry – основной реквизит"
     },
     {
       "path": "app/refdata/routes/territories/foreign_border_country_routes.py",
       "first": 189,
-      "last": 201,
+      "last": 198,
       "label": "Маршрут добавления – вход в форму"
     },
     {
-      "path": "app/refdata/routes/territories/foreign_border_country_routes.py",
-      "first": 233,
-      "last": 242,
-      "label": "Маршрут добавления – вызов сервиса"
-    },
-    {
       "path": "app/refdata/services/territories/foreign_border_country_services.py",
-      "first": 272,
-      "last": 286,
+      "first": 279,
+      "last": 288,
       "label": "Сервис добавления – создание сущности"
     },
     {
       "path": "app/templates/refdata/territories/foreign_border_country/foreign_border_country_add.html",
       "first": 19,
-      "last": 33,
+      "last": 28,
       "label": "HTML/Jinja2 формы добавления"
     },
     {
       "path": "app/refdata/models/energy_systems/union_energy_system_model.py",
       "first": 15,
-      "last": 33,
+      "last": 24,
       "label": "Модель данных – фрагмент объявления"
     },
     {
@@ -713,67 +665,43 @@
     {
       "path": "app/refdata/routes/energy_systems/union_energy_system_routes.py",
       "first": 40,
-      "last": 55,
+      "last": 49,
       "label": "Маршрут списка – вход и параметры"
     },
     {
-      "path": "app/refdata/routes/energy_systems/union_energy_system_routes.py",
-      "first": 155,
-      "last": 160,
-      "label": "Маршрут списка – передача изменений сервису"
-    },
-    {
       "path": "app/refdata/services/energy_systems/union_energy_system_services.py",
-      "first": 184,
-      "last": 203,
+      "first": 193,
+      "last": 202,
       "label": "Сервис списка – выборка и пагинация"
-    },
-    {
-      "path": "app/refdata/services/energy_systems/union_energy_system_services.py",
-      "first": 318,
-      "last": 329,
-      "label": "Сервис изменения – сохранение и журналирование"
     },
     {
       "path": "app/templates/refdata/energy_systems/union_energy_system/union_energy_system.html",
       "first": 9,
-      "last": 22,
+      "last": 18,
       "label": "HTML/Jinja2 списка – элементы формы"
-    },
-    {
-      "path": "app/refdata/models/energy_systems/union_energy_system_model.py",
-      "first": 25,
-      "last": 25,
-      "label": "Модель добавляемого объекта UnionEnergySystem – основной реквизит"
     },
     {
       "path": "app/refdata/routes/energy_systems/union_energy_system_routes.py",
       "first": 203,
-      "last": 215,
+      "last": 212,
       "label": "Маршрут добавления – вход в форму"
     },
     {
-      "path": "app/refdata/routes/energy_systems/union_energy_system_routes.py",
-      "first": 258,
-      "last": 269,
-      "label": "Маршрут добавления – вызов сервиса"
-    },
-    {
       "path": "app/refdata/services/energy_systems/union_energy_system_services.py",
-      "first": 407,
-      "last": 430,
+      "first": 419,
+      "last": 428,
       "label": "Сервис добавления – создание сущности"
     },
     {
       "path": "app/templates/refdata/energy_systems/union_energy_system/union_energy_system_add.html",
       "first": 23,
-      "last": 37,
+      "last": 32,
       "label": "HTML/Jinja2 формы добавления"
     },
     {
       "path": "app/refdata/models/energy_systems/regional_energy_system_model.py",
       "first": 16,
-      "last": 35,
+      "last": 25,
       "label": "Модель данных – фрагмент объявления"
     },
     {
@@ -785,67 +713,43 @@
     {
       "path": "app/refdata/routes/energy_systems/regional_energy_system_routes.py",
       "first": 44,
-      "last": 59,
+      "last": 53,
       "label": "Маршрут списка – вход и параметры"
     },
     {
-      "path": "app/refdata/routes/energy_systems/regional_energy_system_routes.py",
-      "first": 163,
-      "last": 168,
-      "label": "Маршрут списка – передача изменений сервису"
-    },
-    {
       "path": "app/refdata/services/energy_systems/regional_energy_system_services.py",
-      "first": 123,
-      "last": 143,
+      "first": 132,
+      "last": 141,
       "label": "Сервис списка – выборка и пагинация"
-    },
-    {
-      "path": "app/refdata/services/energy_systems/regional_energy_system_services.py",
-      "first": 303,
-      "last": 314,
-      "label": "Сервис изменения – сохранение и журналирование"
     },
     {
       "path": "app/templates/refdata/energy_systems/regional_energy_system/regional_energy_system.html",
       "first": 10,
-      "last": 23,
+      "last": 19,
       "label": "HTML/Jinja2 списка – элементы формы"
-    },
-    {
-      "path": "app/refdata/models/energy_systems/regional_energy_system_model.py",
-      "first": 23,
-      "last": 23,
-      "label": "Модель добавляемого объекта RegionalEnergySystem – основной реквизит"
     },
     {
       "path": "app/refdata/routes/energy_systems/regional_energy_system_routes.py",
       "first": 216,
-      "last": 228,
+      "last": 225,
       "label": "Маршрут добавления – вход в форму"
     },
     {
-      "path": "app/refdata/routes/energy_systems/regional_energy_system_routes.py",
-      "first": 265,
-      "last": 276,
-      "label": "Маршрут добавления – вызов сервиса"
-    },
-    {
       "path": "app/refdata/services/energy_systems/regional_energy_system_services.py",
-      "first": 389,
-      "last": 403,
+      "first": 401,
+      "last": 410,
       "label": "Сервис добавления – создание сущности"
     },
     {
       "path": "app/templates/refdata/energy_systems/regional_energy_system/regional_energy_system_add.html",
       "first": 93,
-      "last": 107,
+      "last": 102,
       "label": "HTML/Jinja2 формы добавления"
     },
     {
       "path": "app/refdata/models/energy_systems/energy_unit_model.py",
       "first": 13,
-      "last": 33,
+      "last": 22,
       "label": "Модель данных – фрагмент объявления"
     },
     {
@@ -857,133 +761,85 @@
     {
       "path": "app/refdata/routes/energy_systems/energy_unit_routes.py",
       "first": 47,
-      "last": 62,
+      "last": 56,
       "label": "Маршрут списка – вход и параметры"
     },
     {
-      "path": "app/refdata/routes/energy_systems/energy_unit_routes.py",
-      "first": 184,
-      "last": 189,
-      "label": "Маршрут списка – передача изменений сервису"
-    },
-    {
       "path": "app/refdata/services/energy_systems/energy_unit_services.py",
-      "first": 191,
-      "last": 212,
+      "first": 205,
+      "last": 214,
       "label": "Сервис списка – выборка и пагинация"
-    },
-    {
-      "path": "app/refdata/services/energy_systems/energy_unit_services.py",
-      "first": 330,
-      "last": 341,
-      "label": "Сервис изменения – сохранение и журналирование"
     },
     {
       "path": "app/templates/refdata/energy_systems/energy_unit/energy_unit.html",
       "first": 10,
-      "last": 23,
+      "last": 19,
       "label": "HTML/Jinja2 списка – элементы формы"
-    },
-    {
-      "path": "app/refdata/models/energy_systems/energy_unit_model.py",
-      "first": 18,
-      "last": 18,
-      "label": "Модель добавляемого объекта EnergyUnit – основной реквизит"
     },
     {
       "path": "app/refdata/routes/energy_systems/energy_unit_routes.py",
       "first": 252,
-      "last": 264,
+      "last": 261,
       "label": "Маршрут добавления – вход в форму"
     },
     {
-      "path": "app/refdata/routes/energy_systems/energy_unit_routes.py",
-      "first": 316,
-      "last": 329,
-      "label": "Маршрут добавления – вызов сервиса"
-    },
-    {
       "path": "app/refdata/services/energy_systems/energy_unit_services.py",
-      "first": 411,
-      "last": 435,
+      "first": 428,
+      "last": 437,
       "label": "Сервис добавления – создание сущности"
     },
     {
       "path": "app/templates/refdata/energy_systems/energy_unit/energy_unit_add.html",
       "first": 7,
-      "last": 21,
+      "last": 16,
       "label": "HTML/Jinja2 формы добавления"
     },
     {
       "path": "app/refdata/models/energy_systems/energy_area_model.py",
       "first": 13,
-      "last": 31,
+      "last": 22,
       "label": "Модель данных – фрагмент объявления"
     },
     {
       "path": "app/refdata/routes/energy_systems/energy_area_routes.py",
       "first": 45,
-      "last": 60,
+      "last": 54,
       "label": "Маршрут списка – вход и параметры"
     },
     {
-      "path": "app/refdata/routes/energy_systems/energy_area_routes.py",
-      "first": 164,
-      "last": 169,
-      "label": "Маршрут списка – передача изменений сервису"
-    },
-    {
       "path": "app/refdata/services/energy_systems/energy_area_services.py",
-      "first": 199,
-      "last": 220,
+      "first": 223,
+      "last": 232,
       "label": "Сервис списка – выборка и пагинация"
-    },
-    {
-      "path": "app/refdata/services/energy_systems/energy_area_services.py",
-      "first": 311,
-      "last": 322,
-      "label": "Сервис изменения – сохранение и журналирование"
     },
     {
       "path": "app/templates/refdata/energy_systems/energy_area/energy_area.html",
       "first": 10,
-      "last": 23,
+      "last": 19,
       "label": "HTML/Jinja2 списка – элементы формы"
-    },
-    {
-      "path": "app/refdata/models/energy_systems/energy_area_model.py",
-      "first": 18,
-      "last": 18,
-      "label": "Модель добавляемого объекта EnergyArea – основной реквизит"
     },
     {
       "path": "app/refdata/routes/energy_systems/energy_area_routes.py",
       "first": 228,
-      "last": 240,
+      "last": 237,
       "label": "Маршрут добавления – вход в форму"
     },
     {
-      "path": "app/refdata/routes/energy_systems/energy_area_routes.py",
-      "first": 284,
-      "last": 297,
-      "label": "Маршрут добавления – вызов сервиса"
-    },
-    {
       "path": "app/refdata/services/energy_systems/energy_area_services.py",
-      "first": 382,
-      "last": 401,
+      "first": 409,
+      "last": 418,
       "label": "Сервис добавления – создание сущности"
     },
     {
       "path": "app/templates/refdata/energy_systems/energy_area/energy_area_add.html",
       "first": 7,
-      "last": 21,
+      "last": 16,
       "label": "HTML/Jinja2 формы добавления"
     },
     {
       "path": "app/refdata/models/energy_systems/energy_system_type_model.py",
       "first": 14,
-      "last": 32,
+      "last": 23,
       "label": "Модель данных – фрагмент объявления"
     },
     {
@@ -995,67 +851,43 @@
     {
       "path": "app/refdata/routes/energy_systems/energy_system_type_routes.py",
       "first": 35,
-      "last": 50,
+      "last": 44,
       "label": "Маршрут списка – вход и параметры"
     },
     {
-      "path": "app/refdata/routes/energy_systems/energy_system_type_routes.py",
-      "first": 135,
-      "last": 140,
-      "label": "Маршрут списка – передача изменений сервису"
-    },
-    {
       "path": "app/refdata/services/energy_systems/energy_system_type_services.py",
-      "first": 82,
-      "last": 99,
+      "first": 86,
+      "last": 95,
       "label": "Сервис списка – выборка и пагинация"
-    },
-    {
-      "path": "app/refdata/services/energy_systems/energy_system_type_services.py",
-      "first": 173,
-      "last": 184,
-      "label": "Сервис изменения – сохранение и журналирование"
     },
     {
       "path": "app/templates/refdata/energy_systems/energy_system_type/energy_system_type.html",
       "first": 164,
-      "last": 177,
+      "last": 173,
       "label": "HTML/Jinja2 списка – элементы формы"
-    },
-    {
-      "path": "app/refdata/models/energy_systems/energy_system_type_model.py",
-      "first": 19,
-      "last": 19,
-      "label": "Модель добавляемого объекта EnergySystemType – основной реквизит"
     },
     {
       "path": "app/refdata/routes/energy_systems/energy_system_type_routes.py",
       "first": 174,
-      "last": 186,
+      "last": 183,
       "label": "Маршрут добавления – вход в форму"
     },
     {
-      "path": "app/refdata/routes/energy_systems/energy_system_type_routes.py",
-      "first": 219,
-      "last": 229,
-      "label": "Маршрут добавления – вызов сервиса"
-    },
-    {
       "path": "app/refdata/services/energy_systems/energy_system_type_services.py",
-      "first": 238,
-      "last": 253,
+      "first": 245,
+      "last": 254,
       "label": "Сервис добавления – создание сущности"
     },
     {
       "path": "app/templates/refdata/energy_systems/energy_system_type/energy_system_type_add.html",
       "first": 22,
-      "last": 36,
+      "last": 31,
       "label": "HTML/Jinja2 формы добавления"
     },
     {
       "path": "app/refdata/models/energy_systems/synchronous_area_model.py",
       "first": 13,
-      "last": 33,
+      "last": 22,
       "label": "Модель данных – фрагмент объявления"
     },
     {
@@ -1067,67 +899,43 @@
     {
       "path": "app/refdata/routes/energy_systems/synchronous_area_routes.py",
       "first": 35,
-      "last": 50,
+      "last": 44,
       "label": "Маршрут списка – вход и параметры"
     },
     {
-      "path": "app/refdata/routes/energy_systems/synchronous_area_routes.py",
-      "first": 167,
-      "last": 172,
-      "label": "Маршрут списка – передача изменений сервису"
-    },
-    {
       "path": "app/refdata/services/energy_systems/synchronous_area_services.py",
-      "first": 97,
-      "last": 114,
+      "first": 101,
+      "last": 110,
       "label": "Сервис списка – выборка и пагинация"
-    },
-    {
-      "path": "app/refdata/services/energy_systems/synchronous_area_services.py",
-      "first": 236,
-      "last": 247,
-      "label": "Сервис изменения – сохранение и журналирование"
     },
     {
       "path": "app/templates/refdata/energy_systems/synchronous_area/synchronous_area.html",
       "first": 202,
-      "last": 215,
+      "last": 211,
       "label": "HTML/Jinja2 списка – элементы формы"
-    },
-    {
-      "path": "app/refdata/models/energy_systems/synchronous_area_model.py",
-      "first": 21,
-      "last": 21,
-      "label": "Модель добавляемого объекта SynchronousArea – основной реквизит"
     },
     {
       "path": "app/refdata/routes/energy_systems/synchronous_area_routes.py",
       "first": 206,
-      "last": 218,
+      "last": 215,
       "label": "Маршрут добавления – вход в форму"
     },
     {
-      "path": "app/refdata/routes/energy_systems/synchronous_area_routes.py",
-      "first": 254,
-      "last": 264,
-      "label": "Маршрут добавления – вызов сервиса"
-    },
-    {
       "path": "app/refdata/services/energy_systems/synchronous_area_services.py",
-      "first": 334,
-      "last": 356,
+      "first": 341,
+      "last": 350,
       "label": "Сервис добавления – создание сущности"
     },
     {
       "path": "app/templates/refdata/energy_systems/synchronous_area/synchronous_area_add.html",
       "first": 22,
-      "last": 36,
+      "last": 31,
       "label": "HTML/Jinja2 формы добавления"
     },
     {
       "path": "app/refdata/models/energy_systems/energy_zone_model.py",
       "first": 13,
-      "last": 31,
+      "last": 22,
       "label": "Модель данных – фрагмент объявления"
     },
     {
@@ -1139,67 +947,43 @@
     {
       "path": "app/refdata/routes/energy_systems/energy_zone_routes.py",
       "first": 33,
-      "last": 48,
+      "last": 42,
       "label": "Маршрут списка – вход и параметры"
     },
     {
-      "path": "app/refdata/routes/energy_systems/energy_zone_routes.py",
-      "first": 136,
-      "last": 141,
-      "label": "Маршрут списка – передача изменений сервису"
-    },
-    {
       "path": "app/refdata/services/energy_systems/energy_zone_services.py",
-      "first": 99,
-      "last": 116,
+      "first": 103,
+      "last": 112,
       "label": "Сервис списка – выборка и пагинация"
-    },
-    {
-      "path": "app/refdata/services/energy_systems/energy_zone_services.py",
-      "first": 199,
-      "last": 210,
-      "label": "Сервис изменения – сохранение и журналирование"
     },
     {
       "path": "app/templates/refdata/energy_systems/energy_zone/energy_zone.html",
       "first": 169,
-      "last": 182,
+      "last": 178,
       "label": "HTML/Jinja2 списка – элементы формы"
-    },
-    {
-      "path": "app/refdata/models/energy_systems/energy_zone_model.py",
-      "first": 19,
-      "last": 19,
-      "label": "Модель добавляемого объекта EnergyZone – основной реквизит"
     },
     {
       "path": "app/refdata/routes/energy_systems/energy_zone_routes.py",
       "first": 174,
-      "last": 186,
+      "last": 183,
       "label": "Маршрут добавления – вход в форму"
     },
     {
-      "path": "app/refdata/routes/energy_systems/energy_zone_routes.py",
-      "first": 219,
-      "last": 229,
-      "label": "Маршрут добавления – вызов сервиса"
-    },
-    {
       "path": "app/refdata/services/energy_systems/energy_zone_services.py",
-      "first": 272,
-      "last": 291,
+      "first": 279,
+      "last": 288,
       "label": "Сервис добавления – создание сущности"
     },
     {
       "path": "app/templates/refdata/energy_systems/energy_zone/energy_zone_add.html",
       "first": 22,
-      "last": 36,
+      "last": 31,
       "label": "HTML/Jinja2 формы добавления"
     },
     {
       "path": "app/refdata/models/gen_companies/gen_company_model.py",
       "first": 13,
-      "last": 31,
+      "last": 22,
       "label": "Модель данных – фрагмент объявления"
     },
     {
@@ -1211,67 +995,43 @@
     {
       "path": "app/refdata/routes/gen_companies/gen_company_routes.py",
       "first": 36,
-      "last": 51,
+      "last": 45,
       "label": "Маршрут списка – вход и параметры"
     },
     {
-      "path": "app/refdata/routes/gen_companies/gen_company_routes.py",
-      "first": 127,
-      "last": 132,
-      "label": "Маршрут списка – передача изменений сервису"
-    },
-    {
       "path": "app/refdata/services/gen_companies/gen_company_services.py",
-      "first": 90,
-      "last": 107,
+      "first": 94,
+      "last": 103,
       "label": "Сервис списка – выборка и пагинация"
-    },
-    {
-      "path": "app/refdata/services/gen_companies/gen_company_services.py",
-      "first": 176,
-      "last": 187,
-      "label": "Сервис изменения – сохранение и журналирование"
     },
     {
       "path": "app/templates/refdata/gen_companies/gen_company.html",
       "first": 159,
-      "last": 172,
+      "last": 168,
       "label": "HTML/Jinja2 списка – элементы формы"
-    },
-    {
-      "path": "app/refdata/models/gen_companies/gen_company_model.py",
-      "first": 18,
-      "last": 18,
-      "label": "Модель добавляемого объекта GenCompany – основной реквизит"
     },
     {
       "path": "app/refdata/routes/gen_companies/gen_company_routes.py",
       "first": 166,
-      "last": 178,
+      "last": 175,
       "label": "Маршрут добавления – вход в форму"
     },
     {
-      "path": "app/refdata/routes/gen_companies/gen_company_routes.py",
-      "first": 212,
-      "last": 222,
-      "label": "Маршрут добавления – вызов сервиса"
-    },
-    {
       "path": "app/refdata/services/gen_companies/gen_company_services.py",
-      "first": 244,
-      "last": 259,
+      "first": 251,
+      "last": 260,
       "label": "Сервис добавления – создание сущности"
     },
     {
       "path": "app/templates/refdata/gen_companies/gen_company_add.html",
       "first": 22,
-      "last": 36,
+      "last": 31,
       "label": "HTML/Jinja2 формы добавления"
     },
     {
       "path": "app/refdata/models/fuels/fuel_type_model.py",
       "first": 13,
-      "last": 34,
+      "last": 22,
       "label": "Модель данных – фрагмент объявления"
     },
     {
@@ -1283,67 +1043,43 @@
     {
       "path": "app/refdata/routes/fuels/fuel_type_routes.py",
       "first": 37,
-      "last": 52,
+      "last": 46,
       "label": "Маршрут списка – вход и параметры"
     },
     {
-      "path": "app/refdata/routes/fuels/fuel_type_routes.py",
-      "first": 151,
-      "last": 156,
-      "label": "Маршрут списка – передача изменений сервису"
-    },
-    {
       "path": "app/refdata/services/fuels/fuel_type_services.py",
-      "first": 110,
-      "last": 129,
+      "first": 122,
+      "last": 131,
       "label": "Сервис списка – выборка и пагинация"
-    },
-    {
-      "path": "app/refdata/services/fuels/fuel_type_services.py",
-      "first": 232,
-      "last": 244,
-      "label": "Сервис изменения – сохранение и журналирование"
     },
     {
       "path": "app/templates/refdata/fuels/fuel_type/fuel_type.html",
       "first": 261,
-      "last": 274,
+      "last": 270,
       "label": "HTML/Jinja2 списка – элементы формы"
-    },
-    {
-      "path": "app/refdata/models/fuels/fuel_type_model.py",
-      "first": 20,
-      "last": 20,
-      "label": "Модель добавляемого объекта FuelType – основной реквизит"
     },
     {
       "path": "app/refdata/routes/fuels/fuel_type_routes.py",
       "first": 212,
-      "last": 224,
+      "last": 221,
       "label": "Маршрут добавления – вход в форму"
     },
     {
-      "path": "app/refdata/routes/fuels/fuel_type_routes.py",
-      "first": 260,
-      "last": 270,
-      "label": "Маршрут добавления – вызов сервиса"
-    },
-    {
       "path": "app/refdata/services/fuels/fuel_type_services.py",
-      "first": 307,
-      "last": 320,
+      "first": 322,
+      "last": 331,
       "label": "Сервис добавления – создание сущности"
     },
     {
       "path": "app/templates/refdata/fuels/fuel_type/fuel_type_add.html",
       "first": 20,
-      "last": 34,
+      "last": 29,
       "label": "HTML/Jinja2 формы добавления"
     },
     {
       "path": "app/refdata/models/fuels/fuel_model.py",
       "first": 13,
-      "last": 35,
+      "last": 22,
       "label": "Модель данных – фрагмент объявления"
     },
     {
@@ -1355,217 +1091,145 @@
     {
       "path": "app/refdata/routes/fuels/fuel_routes.py",
       "first": 62,
-      "last": 77,
+      "last": 71,
       "label": "Маршрут списка – вход и параметры"
     },
     {
-      "path": "app/refdata/routes/fuels/fuel_routes.py",
-      "first": 196,
-      "last": 201,
-      "label": "Маршрут списка – передача изменений сервису"
-    },
-    {
       "path": "app/refdata/services/fuels/fuel_services.py",
-      "first": 145,
-      "last": 167,
+      "first": 169,
+      "last": 178,
       "label": "Сервис списка – выборка и пагинация"
-    },
-    {
-      "path": "app/refdata/services/fuels/fuel_services.py",
-      "first": 374,
-      "last": 385,
-      "label": "Сервис изменения – сохранение и журналирование"
     },
     {
       "path": "app/templates/refdata/fuels/fuel/fuel.html",
       "first": 326,
-      "last": 339,
+      "last": 335,
       "label": "HTML/Jinja2 списка – элементы формы"
-    },
-    {
-      "path": "app/refdata/models/fuels/fuel_model.py",
-      "first": 18,
-      "last": 18,
-      "label": "Модель добавляемого объекта Fuel – основной реквизит"
     },
     {
       "path": "app/refdata/routes/fuels/fuel_routes.py",
       "first": 290,
-      "last": 302,
+      "last": 299,
       "label": "Маршрут добавления – вход в форму"
     },
     {
-      "path": "app/refdata/routes/fuels/fuel_routes.py",
-      "first": 341,
-      "last": 354,
-      "label": "Маршрут добавления – вызов сервиса"
-    },
-    {
       "path": "app/refdata/services/fuels/fuel_services.py",
-      "first": 449,
-      "last": 465,
+      "first": 476,
+      "last": 485,
       "label": "Сервис добавления – создание сущности"
     },
     {
       "path": "app/templates/refdata/fuels/fuel/fuel_add.html",
       "first": 21,
-      "last": 35,
+      "last": 30,
       "label": "HTML/Jinja2 формы добавления"
     },
     {
       "path": "app/refdata/routes/fuels/fuel_routes.py",
       "first": 43,
-      "last": 59,
+      "last": 52,
       "label": "Маршрут JSON-дерева топлива"
     },
     {
       "path": "app/refdata/services/fuels/fuel_services.py",
-      "first": 121,
-      "last": 142,
+      "first": 145,
+      "last": 154,
       "label": "Проверка допустимости родительского вида топлива"
     },
     {
       "path": "app/refdata/models/refdata_for_stations/station/station_type_model.py",
-      "first": 13,
-      "last": 31,
+      "first": 16,
+      "last": 25,
       "label": "Модель данных – фрагмент объявления"
     },
     {
       "path": "app/refdata/models/refdata_for_stations/station/station_type_model.py",
-      "first": 33,
-      "last": 33,
+      "first": 36,
+      "last": 36,
       "label": "Связь модели с другой сущностью"
     },
     {
       "path": "app/refdata/routes/refdata_for_stations/stations/station_type_routes.py",
       "first": 42,
-      "last": 57,
+      "last": 51,
       "label": "Маршрут списка – вход и параметры"
     },
     {
-      "path": "app/refdata/routes/refdata_for_stations/stations/station_type_routes.py",
-      "first": 145,
-      "last": 150,
-      "label": "Маршрут списка – передача изменений сервису"
-    },
-    {
       "path": "app/refdata/services/refdata_for_stations/stations/station_type_services.py",
-      "first": 81,
-      "last": 98,
+      "first": 85,
+      "last": 94,
       "label": "Сервис списка – выборка и пагинация"
-    },
-    {
-      "path": "app/refdata/services/refdata_for_stations/stations/station_type_services.py",
-      "first": 187,
-      "last": 199,
-      "label": "Сервис изменения – сохранение и журналирование"
     },
     {
       "path": "app/templates/refdata/refdata_for_stations/stations/station_type/station_type.html",
       "first": 192,
-      "last": 205,
+      "last": 201,
       "label": "HTML/Jinja2 списка – элементы формы"
-    },
-    {
-      "path": "app/refdata/models/refdata_for_stations/station/station_type_model.py",
-      "first": 20,
-      "last": 20,
-      "label": "Модель добавляемого объекта StationType – основной реквизит"
     },
     {
       "path": "app/refdata/routes/refdata_for_stations/stations/station_type_routes.py",
       "first": 185,
-      "last": 197,
+      "last": 194,
       "label": "Маршрут добавления – вход в форму"
     },
     {
-      "path": "app/refdata/routes/refdata_for_stations/stations/station_type_routes.py",
-      "first": 231,
-      "last": 241,
-      "label": "Маршрут добавления – вызов сервиса"
-    },
-    {
       "path": "app/refdata/services/refdata_for_stations/stations/station_type_services.py",
-      "first": 260,
-      "last": 273,
+      "first": 267,
+      "last": 276,
       "label": "Сервис добавления – создание сущности"
     },
     {
       "path": "app/templates/refdata/refdata_for_stations/stations/station_type/station_type_add.html",
       "first": 20,
-      "last": 34,
+      "last": 29,
       "label": "HTML/Jinja2 формы добавления"
     },
     {
       "path": "app/refdata/models/refdata_for_stations/condition_type_model.py",
       "first": 13,
-      "last": 35,
+      "last": 22,
       "label": "Модель данных – фрагмент объявления"
     },
     {
       "path": "app/refdata/routes/refdata_for_stations/condition_type_routes.py",
       "first": 35,
-      "last": 50,
+      "last": 44,
       "label": "Маршрут списка – вход и параметры"
     },
     {
-      "path": "app/refdata/routes/refdata_for_stations/condition_type_routes.py",
-      "first": 124,
-      "last": 129,
-      "label": "Маршрут списка – передача изменений сервису"
-    },
-    {
       "path": "app/refdata/services/refdata_for_stations/condition_type_services.py",
-      "first": 65,
-      "last": 81,
+      "first": 69,
+      "last": 78,
       "label": "Сервис списка – выборка и пагинация"
-    },
-    {
-      "path": "app/refdata/services/refdata_for_stations/condition_type_services.py",
-      "first": 149,
-      "last": 161,
-      "label": "Сервис изменения – сохранение и журналирование"
     },
     {
       "path": "app/templates/refdata/refdata_for_stations/condition_type/condition_type.html",
       "first": 158,
-      "last": 171,
+      "last": 167,
       "label": "HTML/Jinja2 списка – элементы формы"
-    },
-    {
-      "path": "app/refdata/models/refdata_for_stations/condition_type_model.py",
-      "first": 18,
-      "last": 18,
-      "label": "Модель добавляемого объекта ConditionType – основной реквизит"
     },
     {
       "path": "app/refdata/routes/refdata_for_stations/condition_type_routes.py",
       "first": 165,
-      "last": 177,
+      "last": 174,
       "label": "Маршрут добавления – вход в форму"
     },
     {
-      "path": "app/refdata/routes/refdata_for_stations/condition_type_routes.py",
-      "first": 212,
-      "last": 222,
-      "label": "Маршрут добавления – вызов сервиса"
-    },
-    {
       "path": "app/refdata/services/refdata_for_stations/condition_type_services.py",
-      "first": 215,
-      "last": 230,
+      "first": 222,
+      "last": 231,
       "label": "Сервис добавления – создание сущности"
     },
     {
       "path": "app/templates/refdata/refdata_for_stations/condition_type/condition_type_add.html",
       "first": 22,
-      "last": 36,
+      "last": 31,
       "label": "HTML/Jinja2 формы добавления"
     },
     {
       "path": "app/refdata/models/refdata_for_stations/machine/machine_type_model.py",
       "first": 13,
-      "last": 31,
+      "last": 22,
       "label": "Модель данных – фрагмент объявления"
     },
     {
@@ -1577,67 +1241,43 @@
     {
       "path": "app/refdata/routes/refdata_for_stations/machines/machine_type_routes.py",
       "first": 35,
-      "last": 50,
+      "last": 44,
       "label": "Маршрут списка – вход и параметры"
     },
     {
-      "path": "app/refdata/routes/refdata_for_stations/machines/machine_type_routes.py",
-      "first": 124,
-      "last": 129,
-      "label": "Маршрут списка – передача изменений сервису"
-    },
-    {
       "path": "app/refdata/services/refdata_for_stations/machines/machine_type_services.py",
-      "first": 69,
-      "last": 86,
+      "first": 73,
+      "last": 82,
       "label": "Сервис списка – выборка и пагинация"
-    },
-    {
-      "path": "app/refdata/services/refdata_for_stations/machines/machine_type_services.py",
-      "first": 154,
-      "last": 166,
-      "label": "Сервис изменения – сохранение и журналирование"
     },
     {
       "path": "app/templates/refdata/refdata_for_stations/machines/machine_type/machine_type.html",
       "first": 160,
-      "last": 173,
+      "last": 169,
       "label": "HTML/Jinja2 списка – элементы формы"
-    },
-    {
-      "path": "app/refdata/models/refdata_for_stations/machine/machine_type_model.py",
-      "first": 19,
-      "last": 19,
-      "label": "Модель добавляемого объекта MachineType – основной реквизит"
     },
     {
       "path": "app/refdata/routes/refdata_for_stations/machines/machine_type_routes.py",
       "first": 164,
-      "last": 176,
+      "last": 173,
       "label": "Маршрут добавления – вход в форму"
     },
     {
-      "path": "app/refdata/routes/refdata_for_stations/machines/machine_type_routes.py",
-      "first": 210,
-      "last": 220,
-      "label": "Маршрут добавления – вызов сервиса"
-    },
-    {
       "path": "app/refdata/services/refdata_for_stations/machines/machine_type_services.py",
-      "first": 213,
-      "last": 226,
+      "first": 220,
+      "last": 229,
       "label": "Сервис добавления – создание сущности"
     },
     {
       "path": "app/templates/refdata/refdata_for_stations/machines/machine_type/machine_type_add.html",
       "first": 20,
-      "last": 34,
+      "last": 29,
       "label": "HTML/Jinja2 формы добавления"
     },
     {
       "path": "app/refdata/models/refdata_for_stations/machine/tes_type_model.py",
       "first": 13,
-      "last": 31,
+      "last": 22,
       "label": "Модель данных – фрагмент объявления"
     },
     {
@@ -1649,67 +1289,43 @@
     {
       "path": "app/refdata/routes/refdata_for_stations/machines/tes_type_routes.py",
       "first": 42,
-      "last": 57,
+      "last": 51,
       "label": "Маршрут списка – вход и параметры"
     },
     {
-      "path": "app/refdata/routes/refdata_for_stations/machines/tes_type_routes.py",
-      "first": 145,
-      "last": 150,
-      "label": "Маршрут списка – передача изменений сервису"
-    },
-    {
       "path": "app/refdata/services/refdata_for_stations/machines/tes_type_services.py",
-      "first": 82,
-      "last": 99,
+      "first": 86,
+      "last": 95,
       "label": "Сервис списка – выборка и пагинация"
-    },
-    {
-      "path": "app/refdata/services/refdata_for_stations/machines/tes_type_services.py",
-      "first": 188,
-      "last": 200,
-      "label": "Сервис изменения – сохранение и журналирование"
     },
     {
       "path": "app/templates/refdata/refdata_for_stations/machines/tes_type/tes_type.html",
       "first": 192,
-      "last": 205,
+      "last": 201,
       "label": "HTML/Jinja2 списка – элементы формы"
-    },
-    {
-      "path": "app/refdata/models/refdata_for_stations/machine/tes_type_model.py",
-      "first": 20,
-      "last": 20,
-      "label": "Модель добавляемого объекта TesType – основной реквизит"
     },
     {
       "path": "app/refdata/routes/refdata_for_stations/machines/tes_type_routes.py",
       "first": 185,
-      "last": 197,
+      "last": 194,
       "label": "Маршрут добавления – вход в форму"
     },
     {
-      "path": "app/refdata/routes/refdata_for_stations/machines/tes_type_routes.py",
-      "first": 231,
-      "last": 241,
-      "label": "Маршрут добавления – вызов сервиса"
-    },
-    {
       "path": "app/refdata/services/refdata_for_stations/machines/tes_type_services.py",
-      "first": 261,
-      "last": 274,
+      "first": 268,
+      "last": 277,
       "label": "Сервис добавления – создание сущности"
     },
     {
       "path": "app/templates/refdata/refdata_for_stations/machines/tes_type/tes_type_add.html",
       "first": 20,
-      "last": 34,
+      "last": 29,
       "label": "HTML/Jinja2 формы добавления"
     },
     {
       "path": "app/refdata/models/refdata_for_stations/machine/tes_machine_type_model.py",
       "first": 13,
-      "last": 31,
+      "last": 22,
       "label": "Модель данных – фрагмент объявления"
     },
     {
@@ -1721,640 +1337,479 @@
     {
       "path": "app/refdata/routes/refdata_for_stations/machines/tes_machine_type_routes.py",
       "first": 42,
-      "last": 57,
+      "last": 51,
       "label": "Маршрут списка – вход и параметры"
     },
     {
-      "path": "app/refdata/routes/refdata_for_stations/machines/tes_machine_type_routes.py",
-      "first": 145,
-      "last": 150,
-      "label": "Маршрут списка – передача изменений сервису"
-    },
-    {
       "path": "app/refdata/services/refdata_for_stations/machines/tes_machine_type_services.py",
-      "first": 81,
-      "last": 98,
+      "first": 85,
+      "last": 94,
       "label": "Сервис списка – выборка и пагинация"
-    },
-    {
-      "path": "app/refdata/services/refdata_for_stations/machines/tes_machine_type_services.py",
-      "first": 187,
-      "last": 199,
-      "label": "Сервис изменения – сохранение и журналирование"
     },
     {
       "path": "app/templates/refdata/refdata_for_stations/machines/tes_machine_type/tes_machine_type.html",
       "first": 192,
-      "last": 205,
+      "last": 201,
       "label": "HTML/Jinja2 списка – элементы формы"
-    },
-    {
-      "path": "app/refdata/models/refdata_for_stations/machine/tes_machine_type_model.py",
-      "first": 20,
-      "last": 20,
-      "label": "Модель добавляемого объекта TesMachineType – основной реквизит"
     },
     {
       "path": "app/refdata/routes/refdata_for_stations/machines/tes_machine_type_routes.py",
       "first": 185,
-      "last": 197,
+      "last": 194,
       "label": "Маршрут добавления – вход в форму"
     },
     {
-      "path": "app/refdata/routes/refdata_for_stations/machines/tes_machine_type_routes.py",
-      "first": 231,
-      "last": 241,
-      "label": "Маршрут добавления – вызов сервиса"
-    },
-    {
       "path": "app/refdata/services/refdata_for_stations/machines/tes_machine_type_services.py",
-      "first": 263,
-      "last": 276,
+      "first": 270,
+      "last": 279,
       "label": "Сервис добавления – создание сущности"
     },
     {
       "path": "app/templates/refdata/refdata_for_stations/machines/tes_machine_type/tes_machine_type_add.html",
       "first": 20,
-      "last": 34,
+      "last": 29,
       "label": "HTML/Jinja2 формы добавления"
     },
     {
       "path": "app/refdata/models/refdata_for_stations/machine/pgu_tes_machine_type_model.py",
       "first": 13,
-      "last": 35,
+      "last": 22,
       "label": "Модель данных – фрагмент объявления"
     },
     {
       "path": "app/refdata/routes/refdata_for_stations/machines/pgu_tes_machine_type_routes.py",
       "first": 35,
-      "last": 50,
+      "last": 44,
       "label": "Маршрут списка – вход и параметры"
     },
     {
-      "path": "app/refdata/routes/refdata_for_stations/machines/pgu_tes_machine_type_routes.py",
-      "first": 124,
-      "last": 129,
-      "label": "Маршрут списка – передача изменений сервису"
-    },
-    {
       "path": "app/refdata/services/refdata_for_stations/machines/pgu_tes_machine_type_services.py",
-      "first": 69,
-      "last": 86,
+      "first": 73,
+      "last": 82,
       "label": "Сервис списка – выборка и пагинация"
-    },
-    {
-      "path": "app/refdata/services/refdata_for_stations/machines/pgu_tes_machine_type_services.py",
-      "first": 154,
-      "last": 166,
-      "label": "Сервис изменения – сохранение и журналирование"
     },
     {
       "path": "app/templates/refdata/refdata_for_stations/machines/pgu_tes_machine_type/pgu_tes_machine_type.html",
       "first": 160,
-      "last": 173,
+      "last": 169,
       "label": "HTML/Jinja2 списка – элементы формы"
-    },
-    {
-      "path": "app/refdata/models/refdata_for_stations/machine/pgu_tes_machine_type_model.py",
-      "first": 18,
-      "last": 18,
-      "label": "Модель добавляемого объекта PGUTesMachineType – основной реквизит"
     },
     {
       "path": "app/refdata/routes/refdata_for_stations/machines/pgu_tes_machine_type_routes.py",
       "first": 164,
-      "last": 176,
+      "last": 173,
       "label": "Маршрут добавления – вход в форму"
     },
     {
-      "path": "app/refdata/routes/refdata_for_stations/machines/pgu_tes_machine_type_routes.py",
-      "first": 210,
-      "last": 220,
-      "label": "Маршрут добавления – вызов сервиса"
-    },
-    {
       "path": "app/refdata/services/refdata_for_stations/machines/pgu_tes_machine_type_services.py",
-      "first": 218,
-      "last": 231,
+      "first": 225,
+      "last": 234,
       "label": "Сервис добавления – создание сущности"
     },
     {
       "path": "app/templates/refdata/refdata_for_stations/machines/pgu_tes_machine_type/pgu_tes_machine_type_add.html",
       "first": 20,
-      "last": 34,
+      "last": 29,
       "label": "HTML/Jinja2 формы добавления"
     },
     {
       "path": "app/refdata/models/refdata_for_stations/technologies/equipment_group_model.py",
-      "first": 14,
-      "last": 32,
+      "first": 21,
+      "last": 30,
       "label": "Модель данных – фрагмент объявления"
     },
     {
       "path": "app/refdata/routes/refdata_for_stations/technologies/equipment_group_routes.py",
-      "first": 58,
-      "last": 73,
+      "first": 74,
+      "last": 83,
       "label": "Маршрут списка – вход и параметры"
     },
     {
-      "path": "app/refdata/routes/refdata_for_stations/technologies/equipment_group_routes.py",
-      "first": 186,
-      "last": 193,
-      "label": "Маршрут списка – передача изменений сервису"
-    },
-    {
       "path": "app/refdata/services/refdata_for_stations/technologies/equipment_group_services.py",
-      "first": 345,
-      "last": 366,
+      "first": 651,
+      "last": 660,
       "label": "Сервис списка – выборка и пагинация"
     },
     {
-      "path": "app/refdata/services/refdata_for_stations/technologies/equipment_group_services.py",
-      "first": 496,
-      "last": 508,
-      "label": "Сервис изменения – сохранение и журналирование"
-    },
-    {
       "path": "app/templates/refdata/refdata_for_stations/technologies/equipment_group/equipment_group.html",
-      "first": 333,
-      "last": 346,
+      "first": 19,
+      "last": 28,
       "label": "HTML/Jinja2 списка – элементы формы"
     },
     {
-      "path": "app/refdata/models/refdata_for_stations/technologies/equipment_group_model.py",
-      "first": 21,
-      "last": 21,
-      "label": "Модель добавляемого объекта EquipmentGroupType – основной реквизит"
-    },
-    {
       "path": "app/refdata/routes/refdata_for_stations/technologies/equipment_group_routes.py",
-      "first": 244,
-      "last": 256,
+      "first": 160,
+      "last": 169,
       "label": "Маршрут добавления – вход в форму"
     },
     {
-      "path": "app/refdata/routes/refdata_for_stations/technologies/equipment_group_routes.py",
-      "first": 290,
-      "last": 302,
-      "label": "Маршрут добавления – вызов сервиса"
-    },
-    {
       "path": "app/refdata/services/refdata_for_stations/technologies/equipment_group_services.py",
-      "first": 590,
-      "last": 610,
+      "first": 968,
+      "last": 977,
       "label": "Сервис добавления – создание сущности"
     },
     {
       "path": "app/templates/refdata/refdata_for_stations/technologies/equipment_group/equipment_group_add.html",
-      "first": 22,
-      "last": 36,
+      "first": 7,
+      "last": 16,
       "label": "HTML/Jinja2 формы добавления"
     },
     {
       "path": "app/refdata/models/refdata_for_stations/technologies/technology_type_model.py",
-      "first": 13,
-      "last": 32,
+      "first": 33,
+      "last": 42,
       "label": "Модель данных – фрагмент объявления"
     },
     {
       "path": "app/refdata/models/refdata_for_stations/technologies/technology_type_model.py",
-      "first": 34,
-      "last": 34,
+      "first": 68,
+      "last": 73,
       "label": "Связь модели с другой сущностью"
     },
     {
       "path": "app/refdata/routes/refdata_for_stations/technologies/technology_type_routes.py",
-      "first": 35,
-      "last": 50,
+      "first": 36,
+      "last": 45,
       "label": "Маршрут списка – вход и параметры"
     },
     {
-      "path": "app/refdata/routes/refdata_for_stations/technologies/technology_type_routes.py",
-      "first": 137,
-      "last": 142,
-      "label": "Маршрут списка – передача изменений сервису"
-    },
-    {
       "path": "app/refdata/services/refdata_for_stations/technologies/technology_type_services.py",
-      "first": 80,
-      "last": 97,
+      "first": 126,
+      "last": 135,
       "label": "Сервис списка – выборка и пагинация"
     },
     {
-      "path": "app/refdata/services/refdata_for_stations/technologies/technology_type_services.py",
-      "first": 223,
-      "last": 235,
-      "label": "Сервис изменения – сохранение и журналирование"
-    },
-    {
       "path": "app/templates/refdata/refdata_for_stations/technologies/technology_type/technology_type.html",
-      "first": 193,
-      "last": 206,
+      "first": 207,
+      "last": 216,
       "label": "HTML/Jinja2 списка – элементы формы"
     },
     {
-      "path": "app/refdata/models/refdata_for_stations/technologies/technology_type_model.py",
-      "first": 21,
-      "last": 21,
-      "label": "Модель добавляемого объекта TechnologyType – основной реквизит"
-    },
-    {
       "path": "app/refdata/routes/refdata_for_stations/technologies/technology_type_routes.py",
-      "first": 177,
-      "last": 189,
+      "first": 184,
+      "last": 193,
       "label": "Маршрут добавления – вход в форму"
     },
     {
-      "path": "app/refdata/routes/refdata_for_stations/technologies/technology_type_routes.py",
-      "first": 230,
-      "last": 240,
-      "label": "Маршрут добавления – вызов сервиса"
-    },
-    {
       "path": "app/refdata/services/refdata_for_stations/technologies/technology_type_services.py",
-      "first": 312,
-      "last": 325,
+      "first": 356,
+      "last": 365,
       "label": "Сервис добавления – создание сущности"
     },
     {
       "path": "app/templates/refdata/refdata_for_stations/technologies/technology_type/technology_type_add.html",
-      "first": 20,
+      "first": 25,
       "last": 34,
       "label": "HTML/Jinja2 формы добавления"
     },
     {
       "path": "app/refdata/models/refdata_for_stations/technologies/technology_availability_model.py",
       "first": 13,
-      "last": 31,
+      "last": 22,
       "label": "Модель данных – фрагмент объявления"
+    },
+    {
+      "path": "app/refdata/models/refdata_for_stations/technologies/equipment_group_technology_model.py",
+      "first": 11,
+      "last": 20,
+      "label": "Модель версионного профиля технологических характеристик"
     },
     {
       "path": "app/refdata/models/refdata_for_stations/technologies/technology_availability_model.py",
       "first": 32,
-      "last": 32,
+      "last": 34,
       "label": "Связь модели с другой сущностью"
     },
     {
       "path": "app/refdata/routes/refdata_for_stations/technologies/technology_availability_routes.py",
-      "first": 35,
-      "last": 50,
+      "first": 24,
+      "last": 33,
       "label": "Маршрут списка – вход и параметры"
     },
     {
-      "path": "app/refdata/routes/refdata_for_stations/technologies/technology_availability_routes.py",
-      "first": 124,
-      "last": 129,
-      "label": "Маршрут списка – передача изменений сервису"
-    },
-    {
       "path": "app/refdata/services/refdata_for_stations/technologies/technology_availability_services.py",
-      "first": 69,
-      "last": 86,
+      "first": 73,
+      "last": 82,
       "label": "Сервис списка – выборка и пагинация"
     },
     {
-      "path": "app/refdata/services/refdata_for_stations/technologies/technology_availability_services.py",
-      "first": 154,
-      "last": 166,
-      "label": "Сервис изменения – сохранение и журналирование"
-    },
-    {
       "path": "app/templates/refdata/refdata_for_stations/technologies/technology_availability/technology_availability.html",
-      "first": 160,
-      "last": 173,
+      "first": 23,
+      "last": 32,
       "label": "HTML/Jinja2 списка – элементы формы"
     },
     {
-      "path": "app/refdata/models/refdata_for_stations/technologies/technology_availability_model.py",
-      "first": 19,
-      "last": 19,
-      "label": "Модель добавляемого объекта TechnologyAvailability – основной реквизит"
-    },
-    {
       "path": "app/refdata/routes/refdata_for_stations/technologies/technology_availability_routes.py",
-      "first": 164,
-      "last": 176,
+      "first": 144,
+      "last": 148,
       "label": "Маршрут добавления – вход в форму"
     },
     {
-      "path": "app/refdata/routes/refdata_for_stations/technologies/technology_availability_routes.py",
-      "first": 210,
-      "last": 220,
-      "label": "Маршрут добавления – вызов сервиса"
-    },
-    {
       "path": "app/refdata/services/refdata_for_stations/technologies/technology_availability_services.py",
-      "first": 213,
-      "last": 226,
+      "first": 220,
+      "last": 229,
       "label": "Сервис добавления – создание сущности"
     },
     {
       "path": "app/templates/refdata/refdata_for_stations/technologies/technology_availability/technology_availability_add.html",
       "first": 20,
-      "last": 34,
+      "last": 29,
       "label": "HTML/Jinja2 формы добавления"
     },
     {
       "path": "app/refdata/models/electricity_production_cost/electricity_production_cost_type_model.py",
       "first": 14,
-      "last": 37,
+      "last": 23,
       "label": "Модель данных – фрагмент объявления"
     },
     {
       "path": "app/refdata/routes/electricity_production_cost/electricity_production_cost_type_routes.py",
       "first": 31,
-      "last": 46,
+      "last": 40,
       "label": "Маршрут списка – вход и параметры"
     },
     {
-      "path": "app/refdata/routes/electricity_production_cost/electricity_production_cost_type_routes.py",
-      "first": 132,
-      "last": 137,
-      "label": "Маршрут списка – передача изменений сервису"
-    },
-    {
       "path": "app/refdata/services/electricity_production_cost/electricity_production_cost_type_services.py",
-      "first": 78,
+      "first": 82,
       "last": 91,
       "label": "Сервис списка – выборка и пагинация"
     },
     {
-      "path": "app/refdata/services/electricity_production_cost/electricity_production_cost_type_services.py",
-      "first": 221,
-      "last": 234,
-      "label": "Сервис изменения – сохранение и журналирование"
-    },
-    {
       "path": "app/templates/refdata/electricity_production_cost/electricity_production_cost_type/electricity_production_cost_type.html",
       "first": 165,
-      "last": 178,
+      "last": 174,
       "label": "HTML/Jinja2 списка – элементы формы"
-    },
-    {
-      "path": "app/refdata/models/electricity_production_cost/electricity_production_cost_type_model.py",
-      "first": 27,
-      "last": 27,
-      "label": "Модель добавляемого объекта ElectricityProductionCostType – основной реквизит"
     },
     {
       "path": "app/refdata/routes/electricity_production_cost/electricity_production_cost_type_routes.py",
       "first": 174,
-      "last": 186,
+      "last": 183,
       "label": "Маршрут добавления – вход в форму"
     },
     {
-      "path": "app/refdata/routes/electricity_production_cost/electricity_production_cost_type_routes.py",
-      "first": 227,
-      "last": 237,
-      "label": "Маршрут добавления – вызов сервиса"
-    },
-    {
       "path": "app/refdata/services/electricity_production_cost/electricity_production_cost_type_services.py",
-      "first": 331,
-      "last": 345,
+      "first": 338,
+      "last": 347,
       "label": "Сервис добавления – создание сущности"
     },
     {
       "path": "app/templates/refdata/electricity_production_cost/electricity_production_cost_type/electricity_production_cost_type_add.html",
       "first": 19,
-      "last": 33,
+      "last": 28,
       "label": "HTML/Jinja2 формы добавления"
     },
     {
       "path": "app/refdata/models/economic_activity/economic_activity_type_model.py",
       "first": 13,
-      "last": 31,
+      "last": 22,
       "label": "Модель данных – фрагмент объявления"
     },
     {
       "path": "app/refdata/routes/economic_activity/economic_activity_type_routes.py",
       "first": 35,
-      "last": 50,
+      "last": 44,
       "label": "Маршрут списка – вход и параметры"
     },
     {
-      "path": "app/refdata/routes/economic_activity/economic_activity_type_routes.py",
-      "first": 166,
-      "last": 171,
-      "label": "Маршрут списка – передача изменений сервису"
-    },
-    {
       "path": "app/refdata/services/economic_activity/economic_activity_type_services.py",
-      "first": 111,
-      "last": 128,
+      "first": 115,
+      "last": 124,
       "label": "Сервис списка – выборка и пагинация"
-    },
-    {
-      "path": "app/refdata/services/economic_activity/economic_activity_type_services.py",
-      "first": 273,
-      "last": 285,
-      "label": "Сервис изменения – сохранение и журналирование"
     },
     {
       "path": "app/templates/refdata/economic_activity/economic_activity_type/economic_activity_type.html",
       "first": 214,
-      "last": 227,
+      "last": 223,
       "label": "HTML/Jinja2 списка – элементы формы"
-    },
-    {
-      "path": "app/refdata/models/economic_activity/economic_activity_type_model.py",
-      "first": 30,
-      "last": 30,
-      "label": "Модель добавляемого объекта EconomicActivityType – основной реквизит"
     },
     {
       "path": "app/refdata/routes/economic_activity/economic_activity_type_routes.py",
       "first": 206,
-      "last": 218,
+      "last": 215,
       "label": "Маршрут добавления – вход в форму"
     },
     {
-      "path": "app/refdata/routes/economic_activity/economic_activity_type_routes.py",
-      "first": 260,
-      "last": 270,
-      "label": "Маршрут добавления – вызов сервиса"
-    },
-    {
       "path": "app/refdata/services/economic_activity/economic_activity_type_services.py",
-      "first": 368,
-      "last": 381,
+      "first": 375,
+      "last": 384,
       "label": "Сервис добавления – создание сущности"
     },
     {
       "path": "app/templates/refdata/economic_activity/economic_activity_type/economic_activity_type_add.html",
       "first": 20,
-      "last": 34,
+      "last": 29,
       "label": "HTML/Jinja2 формы добавления"
     },
     {
       "path": "app/refdata/services/territories/regional_district_services.py",
-      "first": 48,
-      "last": 69,
+      "first": 53,
+      "last": 62,
       "label": "Вызов синхронизации модуля электропотребления"
     },
     {
       "path": "app/refdata/services/refdata_for_stations/technologies/equipment_group_services.py",
-      "first": 84,
-      "last": 109,
+      "first": 164,
+      "last": 173,
       "label": "Объединение дублирующихся типов групп – фрагмент"
     }
   ],
   "source_sha256": {
     "app/refdata/routes/__init__.py": "e4e62ceb63b9d0b9da4cf31e34f75708c9459c81be020a82b03b1d07a91e6f46",
-    "app/refdata/services/refdata_all_versions_common.py": "2c1f18d9cb3cf56ec61514153e7d83115ea1a2d44918824d89ee930910888941",
+    "app/refdata/models/refdata_uuid_mixin.py": "981a842ee423b66e4a974c847700048beef546c41fdb0ce24039d1ce029cfa4c",
+    "app/refdata/services/refdata_all_versions_common.py": "86913a8e6145df198530d93848ec7db76635ece34721fe3e7fc706722c901a2f",
     "app/refdata/routes/refdata_all_versions_guard.py": "14c9fded265abc8ddbe76185a165b2b44fccbec823466197317b8f9f291bbf54",
     "app/refdata/models/years/year_service_model.py": "167ff9ff8ded4618a00e1d4463ea149660264aed0a5a05213746ff308e46e174",
     "app/refdata/routes/refdata_routes.py": "8826bcb9e9ec354a78b3e1c7309ed9a4497a70323b1a40ad2bf594352b2cc6d0",
     "app/refdata/services/year_management_services.py": "36cac6d0dfda852022f6be547ebc0ce6c2d684bafa8b2217ee40845e07a0089f",
-    "app/templates/refdata/refdata.html": "c9df4227a5701cd48c2e41a1cefdeae5917ec978fdd470663be57599fcbadced",
+    "app/templates/refdata/refdata.html": "15f5d6dab27476a99026a9d614f252c283de16f01f0aeb395f3d8a47fade139d",
     "app/refdata/routes/years/year_routes.py": "e8a79d7b1bcb97f9ac1a978573cb18a13a720e33dd0db73687b4600658e426d6",
     "app/refdata/models/years/year_model.py": "a7c54b3f7e94c76a072d51db7320b094e0012a2d0aebbc432a319b44a35e2b9c",
-    "app/templates/refdata/years/year/year.html": "f487b8fea44bb351f24031f483ea63e82266bdcd7ed8f0153ac15bd788b755de",
-    "app/refdata/services/years/year_services.py": "08516ce543b5c9d642b3b0494d328b3159c27db4560089a712d410dc04e28449",
+    "app/templates/refdata/years/year/year.html": "1685f18e3044dc7cf19d36d9bdc7a973876457265461c2fc57ddaca683b07047",
+    "app/refdata/services/years/year_services.py": "effc23b5db26d14ee8975763186960ee08a87a942419b92495e2b1a17f19fd4e",
     "app/templates/refdata/years/year/year_add.html": "16184aa97e41aa91303d942232fc62a211a7ce85ebae69b7660c7556b108ba3f",
     "app/refdata/forms/years/year_forms.py": "8fe9484c58659c86aefca733057cdc8d455b441e17e8b271f9051b493f3faa5b",
     "app/refdata/routes/territories/federal_district_routes.py": "f9319488509230d509cb90ff6447ad4effe853ae70ebbf6cc5837d8a90be4cb0",
     "app/refdata/models/territories/federal_district_model.py": "102ec9b94b55631b6495c9634ce9b727f5ae369a933e4b08bffd7751eb2bcbdc",
     "app/templates/refdata/territories/federal_district/federal_district.html": "601b34a394ad54403da793a31cbbdcd92b46f99d768d3091de03dc6b75d74ba8",
-    "app/refdata/services/territories/federal_district_services.py": "36ed806941ec2d0fc25aedd14b1389e604c3acd2fd0d6a326fc79fd396439da8",
+    "app/refdata/services/territories/federal_district_services.py": "63999d98bdf295ce1350c14c5f2bc635a16bef720b8a043fd834fb795d84b8b4",
     "app/templates/refdata/territories/federal_district/federal_district_add.html": "53a8ea8e9fd5630941b015f64380eca2c671636df1feb6d4ce1b5064d9b1fc51",
     "app/refdata/forms/territories/federal_district_forms.py": "9fc56cd441fec40b63fa998277a2fe5345e13f0d3985fa37ed8ac5f01c6375a9",
     "app/refdata/routes/territories/regional_district_routes.py": "6da353869cdd14d321d234f8a63e1181eed7aa73b231a19197480cfb37fd5f49",
     "app/refdata/models/territories/regional_district_model.py": "22053945b5fea15551654808e1931655c3aa358c99bd0cfe6a00b0ccf0e0610b",
     "app/templates/refdata/territories/regional_district/regional_district.html": "c9447fe8aae6b6f3d16caec4d9fb23875ec55cf6a79826f8be4fc8af7ab829c9",
-    "app/refdata/services/territories/regional_district_services.py": "af1cb476b6a3ba45644c1ed63a16475124095bb49d9bbacc53e03824fff90b46",
+    "app/refdata/services/territories/regional_district_services.py": "dc070f8caacd6f9b2948a81369a89d9f8cc85cb46c61757e273a83c4a2472a18",
     "app/templates/refdata/territories/regional_district/regional_district_add.html": "7f4f0070a2aecc9adb65e891c855e6d03b78e8d93573b3869450f22961f439e3",
     "app/refdata/forms/territories/regional_district_forms.py": "9aa89f4b2166bf094b2db531d2f8e086df4a8d1342a6b35f72da6d7e63a5e9f0",
     "app/refdata/routes/territories/foreign_border_country_routes.py": "2910db5af0b9c5861eefad5c465a91b28a101b08767a95592fa80589435c42ee",
     "app/refdata/models/territories/foreign_border_country_model.py": "c12f7c51f540d1ca48148d3948b5fe851d1490f5ecaa2e284e05cd591fb1b87e",
     "app/templates/refdata/territories/foreign_border_country/foreign_border_country.html": "9f47114c9b7c70580d5a8f7a6a3b80173826624b061b3a1aaca5698430e5a567",
-    "app/refdata/services/territories/foreign_border_country_services.py": "5e538fecf04f5edb16312563f5b4b39d710485e7d1d92d6de5ea0666a5fa5ef4",
+    "app/refdata/services/territories/foreign_border_country_services.py": "c1c0796323fa30af20a7512ffe640e279e9d6e645dbd4ed4faf476151a18a840",
     "app/templates/refdata/territories/foreign_border_country/foreign_border_country_add.html": "e5677629c2e6617d32e06cbb40a13c4a96bb40bbdd5edcfdb6c375e1e7791a93",
     "app/refdata/forms/territories/foreign_border_country_forms.py": "5796a2654fe3ae86811832adefdcc6b384a461a572cd87a109d85eb853b4cc2c",
     "app/refdata/routes/energy_systems/union_energy_system_routes.py": "d3307c3d17e55ae56e3892fb2144a45abb07b04187b5bc9ed697e27e70973040",
     "app/refdata/models/energy_systems/union_energy_system_model.py": "d72bf7f7cf9a0dd9e7f3b0ba5384a6ca47f5703302e12db12982499a57a5c03a",
     "app/templates/refdata/energy_systems/union_energy_system/union_energy_system.html": "0d9c3fc20751d667b6571e635e2562847e063dd7ad49fc26301e4da8d4ee5481",
-    "app/refdata/services/energy_systems/union_energy_system_services.py": "9b97f03ba7ddc09650641c1408432cbd7c85183d2211968c20d30e37859fcc27",
+    "app/refdata/services/energy_systems/union_energy_system_services.py": "3086bb16d1b5a40c7cb2b38667e9be89daaff60482b41744c453d442140d436a",
     "app/templates/refdata/energy_systems/union_energy_system/union_energy_system_add.html": "c8403d82dbaefcce15f26d67e93452c5e2efb0b636f55ce02f81877ea4c1f071",
     "app/refdata/forms/energy_systems/union_energy_system_forms.py": "9678ebf81f10ffcac26a31b14d53d5917b167504be6ab8f3172f36415679a634",
     "app/refdata/routes/energy_systems/regional_energy_system_routes.py": "6c789c5c197cbdd39bec48e5c2252fda59ceeeee55a9f4bef81e0d09f6782525",
     "app/refdata/models/energy_systems/regional_energy_system_model.py": "b1f424744312e575772cbd98597f19f9807d5d67874871f7f20fefd2a3100479",
     "app/templates/refdata/energy_systems/regional_energy_system/regional_energy_system.html": "5b40f0daedf990a565157ef81061a0ee930c84290e604b1cd9dea4abc2ac43b4",
-    "app/refdata/services/energy_systems/regional_energy_system_services.py": "ed7783390fde12da7551f6d95fb2e696ef6c8d40dce6151d324936f688dca50a",
+    "app/refdata/services/energy_systems/regional_energy_system_services.py": "b998505bb72d992c25642b9ebcd7d6f09666a5ebe0bea91a41f354d44d44cb0f",
     "app/templates/refdata/energy_systems/regional_energy_system/regional_energy_system_add.html": "645be64eba5bb0feb7f96161f9c04517c7eeb85c979ceb16c9f00fb6047b71fd",
     "app/refdata/forms/energy_systems/regional_energy_system_forms.py": "6441cfc652b3ff15a465a103fa7f5fef318d1bfa91dea585f1fceb9e5721f96a",
     "app/refdata/routes/energy_systems/energy_unit_routes.py": "4d9dbdb02a41b07e4b98307e807e7914689e75d1faebe2f957164fe4360b0e18",
     "app/refdata/models/energy_systems/energy_unit_model.py": "ada52d742cb7d4aef9881ef052e8907d078e006b6964cfc1971a2c7d1be0dc21",
-    "app/templates/refdata/energy_systems/energy_unit/energy_unit.html": "b11164bab81c9d8be199fbbcc0e6f443feccd907d405dfed01bc68f18df366ca",
-    "app/refdata/services/energy_systems/energy_unit_services.py": "f48e9b93062b54e1670f04d96373f097d7e1d9285d24664d7df3aeb040c0e2d2",
+    "app/templates/refdata/energy_systems/energy_unit/energy_unit.html": "c68b47bf6dfb4c33fe97b7685212a7b82fb4394f94844bad5650c4739fa91be8",
+    "app/refdata/services/energy_systems/energy_unit_services.py": "d66125f22ebe0e3a4a303bcd454d8f92f0addd911671236eb177d81b6f7581b0",
     "app/templates/refdata/energy_systems/energy_unit/energy_unit_add.html": "85f3f4114c446cf8b34cccda3b8b12515bf615635dd5f6ed90723014fc781e76",
     "app/refdata/forms/energy_systems/energy_unit_forms.py": "15e7efa99390c4dc2a1ba50dfaf03f687f961af8bd3b187008522a5f10926865",
     "app/refdata/routes/energy_systems/energy_area_routes.py": "238598b55c3371ce2053e98d4f8ff331bc96c3a34d577e11c57963907eec9c5b",
     "app/refdata/models/energy_systems/energy_area_model.py": "77b3a879224fde7b6e3c896cf2ae07124f24ece20fff40ed1325ba0013e9c055",
-    "app/templates/refdata/energy_systems/energy_area/energy_area.html": "59923ba2aa5f9153089681a4258099e044045c0511350b3d36feaabd9a5a1f9d",
-    "app/refdata/services/energy_systems/energy_area_services.py": "cde8d8e0308ec57ae7329f887faebf90c9074dd73cdf423013824f43249bb966",
+    "app/templates/refdata/energy_systems/energy_area/energy_area.html": "4b1c824519fb32913260b6307ed4ba729ae7c95f2a271c44dbbdd79e24620674",
+    "app/refdata/services/energy_systems/energy_area_services.py": "ab92036e93396bb2e82e7fdf1ac286b025895a3cb8974e5560c745a222e6e6dc",
     "app/templates/refdata/energy_systems/energy_area/energy_area_add.html": "6ea6718208ba670aa4ec16d9ea9d06c9c439365b5b8c8b5231547c9263bfe642",
     "app/refdata/forms/energy_systems/energy_area_forms.py": "b79b0b88ab9c2dbd97a47813d61e705db376eb80107c9ab70ab92a47b8b1c077",
     "app/refdata/routes/energy_systems/energy_system_type_routes.py": "0eec4f33e8730935f473a4f6c95d18b315822eb6923fa5bf4f39cbce171242d7",
     "app/refdata/models/energy_systems/energy_system_type_model.py": "a855fee9d717d323ebe795225e33e16ece1ba095b14423dd0f7b5c9574b8e800",
     "app/templates/refdata/energy_systems/energy_system_type/energy_system_type.html": "97814a457335556d636a39b9c7260dde0ceb4031153265ecea28441c997ee9c3",
-    "app/refdata/services/energy_systems/energy_system_type_services.py": "c36def13af38b8e68055b319e13ba4796e9c791912a892c04d9f050b977184ad",
+    "app/refdata/services/energy_systems/energy_system_type_services.py": "b4dab898cf2abb9c9ea372e5857942d44cb866fdd55dafe97f0bae975612b913",
     "app/templates/refdata/energy_systems/energy_system_type/energy_system_type_add.html": "6c2a97cd2dcb0445dc78d9f658831aa08584a12430c85c8d75ce6f224ed3517d",
     "app/refdata/forms/energy_systems/energy_system_type_forms.py": "f4df5872374be7ef9bfb84d0f603b1fdb95215a125632546fac178d36aab6e57",
     "app/refdata/routes/energy_systems/synchronous_area_routes.py": "906a5b5ea474cb31f695852a3e172e9101cdbfc856f6b345ad45d3ddbdc50580",
     "app/refdata/models/energy_systems/synchronous_area_model.py": "05ed8acf0715bd9ba80e5e550f87fcc0eb51d7bf21f62729681a9f96bd229222",
     "app/templates/refdata/energy_systems/synchronous_area/synchronous_area.html": "a32d3b8cd59c15572037abdbddabc2f2a14f0e06bfa6966540028f290bdd94f8",
-    "app/refdata/services/energy_systems/synchronous_area_services.py": "e2d67a6cc4852dd96a6d13ead6cd9e1a4cc0e32df51240f1158ca1c1c2e94bf3",
+    "app/refdata/services/energy_systems/synchronous_area_services.py": "2a275cc155c7ea5dadeefcb17477ed9ef944bb334164ec3b676bba31533bc43e",
     "app/templates/refdata/energy_systems/synchronous_area/synchronous_area_add.html": "100ec4db26ea3ea5e84798af2fda96f37acb7414b5381cecfc4238f2384abd76",
     "app/refdata/forms/energy_systems/synchronous_area_forms.py": "bf0a12413be8fa00e7bdf7651cda1247e277c20454e98e8e1f10cc93819544c2",
     "app/refdata/routes/energy_systems/energy_zone_routes.py": "f66b57034dec4487f15a514e992e8ba881f1df9773a0da040ea044ef83ce9a40",
     "app/refdata/models/energy_systems/energy_zone_model.py": "0fbad438f7a97cfa5703c951e25509b7ba4a611487879221ce8763df2ff4c8de",
     "app/templates/refdata/energy_systems/energy_zone/energy_zone.html": "5120f87a26c8be2db8828ed6f62b79bac48fd764a228d2da8b44750e91190720",
-    "app/refdata/services/energy_systems/energy_zone_services.py": "a0ed1cda9fd320b1a918fbf6edb1ecec87c9bc8332b5748dabff76495964e4e9",
+    "app/refdata/services/energy_systems/energy_zone_services.py": "d2d2f38e8a7444b76e2ba63d2b781e6a43ce46bec63eec0c88dae962a70b44a9",
     "app/templates/refdata/energy_systems/energy_zone/energy_zone_add.html": "4125c483cd76c86095263e2bb14e2999fc5c8ac10c25d684343f00acbbab9256",
     "app/refdata/forms/energy_systems/energy_zone_forms.py": "602f94cf5aa76a631620755441db1f34b1b54c50ccb21176baf6647516539204",
     "app/refdata/routes/gen_companies/gen_company_routes.py": "54986583f792e931067cbca4fcdbcd7aa73835b0d056df803ae7f95d1b50e9d3",
     "app/refdata/models/gen_companies/gen_company_model.py": "60214c87c2b8e733143c88eab0f89f18ac51f747a1a15e19ff67564b6b0253ea",
     "app/templates/refdata/gen_companies/gen_company.html": "922aa70b03ad1aa9a76454f6aa78b2ba7506afd1a83e6791f58195c0ed9d9661",
-    "app/refdata/services/gen_companies/gen_company_services.py": "b052b23dab09bdf159178ed47ce6376875b607fa61db451a38af7ce536f71976",
+    "app/refdata/services/gen_companies/gen_company_services.py": "178a9d330134be75038d5da67344b0dfcb32f4672f97e9cd1528a6fea0bad666",
     "app/templates/refdata/gen_companies/gen_company_add.html": "9a0008c5f484115cb46ecd4541a9bf725bc226831bba37082c33093759089dc9",
     "app/refdata/forms/gen_companies/gen_company_forms.py": "19380eec6193854fe8ec11ce75e6b092650d034462f6c803b0c29c2ec3e5beb4",
     "app/refdata/routes/fuels/fuel_type_routes.py": "2767ee4885b7c793f044ebcfee70e366a67d1433eaaa0c9897135c4e9b2da10a",
     "app/refdata/models/fuels/fuel_type_model.py": "072423a0a1ef23e6b746b5f8d341dde6ea72714fca538cc1197931fbf68b6749",
     "app/templates/refdata/fuels/fuel_type/fuel_type.html": "eb45cab02f98fd6d0690ad271bf2488a8cc5630bd103f46e9ae3c923719f4bd5",
-    "app/refdata/services/fuels/fuel_type_services.py": "ea5ac6f31fee92801b3629b903e74ea9ff37f6fa17d35519a5496700add1fc34",
+    "app/refdata/services/fuels/fuel_type_services.py": "afcac6a3ccb38b10e5534d8299e29c6672c464ad98abbc13b517c918412738ff",
     "app/templates/refdata/fuels/fuel_type/fuel_type_add.html": "94283a1d884fcbb8e8222292eb41c2bf6669d795f49d2c53caaba94a2b32e5ca",
     "app/refdata/forms/fuels/fuel_type_forms.py": "6956bb8db9f4db0faee5b807b67dab9ef188c2577f5b0df096236d959002a931",
     "app/refdata/routes/fuels/fuel_routes.py": "db8b1df4eec9b11f28fc809ff244d83d849a345f8735f603cc35abdb93fb8b21",
     "app/refdata/models/fuels/fuel_model.py": "d386805108e7342434003967a451465a0c2778c9a147780a36c16b1c93566380",
     "app/templates/refdata/fuels/fuel/fuel.html": "bd5042811fc964b48fe831e14954c066ebebd1fc352b2787fa3f7d25ece081c8",
-    "app/refdata/services/fuels/fuel_services.py": "2031be48e2f7c78eab4cb6853d10e558027e7ae26dcab600eaed61d3d71abd72",
+    "app/refdata/services/fuels/fuel_services.py": "0f480bdcc45f6673eab170730286fe6dfa4175efb0d5364f27dcc5f6baf43b52",
     "app/templates/refdata/fuels/fuel/fuel_add.html": "3ec5e504e6888f5c05207e20bfc3c277ce47d76b1ecf8442d8fec7dc93e43e3a",
     "app/refdata/forms/fuels/fuel_forms.py": "feaf603792923126a3f8d3b697810ed10408b06f8f4b91543ba8de2200ec7e8c",
     "app/refdata/routes/refdata_for_stations/stations/station_type_routes.py": "ffcc7342eb02982709f848be32216e424facec0c6ba717d914cef75f0390dcf4",
-    "app/refdata/models/refdata_for_stations/station/station_type_model.py": "c6a2361e0bf25187c663b210edbf89dd85693ffa31d55439c4511814803d25af",
+    "app/refdata/models/refdata_for_stations/station/station_type_model.py": "8dc2157a81255f31e56f225b8980be5ec94c8303753fe4384e700eab91b67733",
     "app/templates/refdata/refdata_for_stations/stations/station_type/station_type.html": "4d6fc7d4beda67b3b08633449fc0ca1ac9df7d613385b696fe60292c1ce9cc8e",
-    "app/refdata/services/refdata_for_stations/stations/station_type_services.py": "dd42fd599568cff042a76d4c8496df84e07ab5a0e1285a456a40eb52b1d2e270",
+    "app/refdata/services/refdata_for_stations/stations/station_type_services.py": "9e296c0a421402af1d66db824b6b6557d877144bc47537a543f257fa3cacdb52",
     "app/templates/refdata/refdata_for_stations/stations/station_type/station_type_add.html": "88c5b62adb95ba2ad81f2f99bc76ae03cd66b3d1fe0055fb0f5d30b672f36d6e",
     "app/refdata/forms/refdata_for_stations/stations/station_type_forms.py": "4af141a12474d74909d6d3156585ce01b5b6dfbb426061c6bdaba8d03f9922d2",
     "app/refdata/routes/refdata_for_stations/condition_type_routes.py": "f2db49a0bd3eacc67e85d4da43acfe6e4b9add3febba134ade2534390cee23a7",
     "app/refdata/models/refdata_for_stations/condition_type_model.py": "f28c559365afb858c3d43651e4a06d30bb29b0a92ccb972550b57ddb9562bb74",
     "app/templates/refdata/refdata_for_stations/condition_type/condition_type.html": "ff20c373f8078c38f05332bd1523d8398cc8b2cc75f34e4107316dacf5681e94",
-    "app/refdata/services/refdata_for_stations/condition_type_services.py": "fba280e815ab2dfc0976bbe5b114a2155e2f9d34b8ffb4d9cca66fcb578d1f33",
+    "app/refdata/services/refdata_for_stations/condition_type_services.py": "605d026795c1dffdc43d3212563e8cd6129235c52c346b6b4ea214bbd7374991",
     "app/templates/refdata/refdata_for_stations/condition_type/condition_type_add.html": "39db1adff2e267ee3db5fdeba282bc04432ac10e9efc22d2c1fb6ed51d1f692a",
     "app/refdata/forms/refdata_for_stations/condition_type_forms.py": "766603b348de45f57be97664098f6bc19ac1883d72b4fc3a938968f4bd84c4f8",
     "app/refdata/routes/refdata_for_stations/machines/machine_type_routes.py": "2dd608fdff52f211eeea6e36e32bb215755d6a408789e60e3610bec544e336b5",
     "app/refdata/models/refdata_for_stations/machine/machine_type_model.py": "7ff449e97904c3539cc9a4315cddd61eb524cc712ab7ee8c250b42e4985dfc95",
     "app/templates/refdata/refdata_for_stations/machines/machine_type/machine_type.html": "329779f0e04164fe67baa359bf98d0ffa7f0ae1e3b1bcbba2c0deeac4d43b6ae",
-    "app/refdata/services/refdata_for_stations/machines/machine_type_services.py": "77c4ab10259d46c52a6c6c9d31d033a18a410df18c8272cefbd95a24e2dfd45c",
+    "app/refdata/services/refdata_for_stations/machines/machine_type_services.py": "36406d45aa72d06dcde50a05f964a1d7636a463da3d01a79efea9b6ec1b9aba1",
     "app/templates/refdata/refdata_for_stations/machines/machine_type/machine_type_add.html": "f3eaeeb5fc629b6a2c4e1893b4e036fe0abc26f36e3dae5b2f540327bd37e046",
     "app/refdata/forms/refdata_for_stations/machines/machine_type_forms.py": "5000400374cd008834af2559c81a24281954e87246f59a4136d1eb09e7c8c0e6",
     "app/refdata/routes/refdata_for_stations/machines/tes_type_routes.py": "494f5a8278e812fd47a3e05e27beb1930d93386fdbd6d578108c41147f888e65",
     "app/refdata/models/refdata_for_stations/machine/tes_type_model.py": "8e532eb5c121ee2bee62e06601e00d7fc334c45e993d06338b239251beb604d7",
     "app/templates/refdata/refdata_for_stations/machines/tes_type/tes_type.html": "b9dab0785c7ba160e3c40bf397c18a8f98a2716ed2edecf99d94a756480cc748",
-    "app/refdata/services/refdata_for_stations/machines/tes_type_services.py": "5546bbd55231242b9380fc191e4086766759ec5857826c306b12ad28fcfc090d",
+    "app/refdata/services/refdata_for_stations/machines/tes_type_services.py": "1ea4157141da1328b4b3d50f211058af360aa169eb2cda958d0a1e101418855f",
     "app/templates/refdata/refdata_for_stations/machines/tes_type/tes_type_add.html": "d79b4d52cf8ebb070120eadfc86b204af609978b9a1998843ee411781bddca76",
     "app/refdata/forms/refdata_for_stations/machines/tes_type_forms.py": "337726d3ebda0fe15c6c9016c045e99a44a47fd7ab1a7a4858fc137e8776479a",
     "app/refdata/routes/refdata_for_stations/machines/tes_machine_type_routes.py": "56ea4f7b4c9c8482fd34c4a15b5a1decea688aa84bcb4651a06d3b0b63010267",
     "app/refdata/models/refdata_for_stations/machine/tes_machine_type_model.py": "f65f2cbdff1db65db118f3c4b42c320ef3132a4eae7af3c1117056330ae4197b",
     "app/templates/refdata/refdata_for_stations/machines/tes_machine_type/tes_machine_type.html": "282761fcba31ae74a198351633554f3d41a56187c23e9006ade8d81ef6645fe8",
-    "app/refdata/services/refdata_for_stations/machines/tes_machine_type_services.py": "31ecff25f4622dd0e4d098b4ecf5f3a033cb85f412733b8d3f5978e2c0972cb3",
+    "app/refdata/services/refdata_for_stations/machines/tes_machine_type_services.py": "f990d5240ade8e7a31ba9b20815a122b037999b0a800ef36c1116c06b9dee89b",
     "app/templates/refdata/refdata_for_stations/machines/tes_machine_type/tes_machine_type_add.html": "6e40187c8e4065a32443997a1b62ae4707056693ad904574e4517684a48115b2",
     "app/refdata/forms/refdata_for_stations/machines/tes_machine_type_forms.py": "0515c840586d616252daf0d5567e81de009a6b555e5e66ca48ac3f4062084055",
     "app/refdata/routes/refdata_for_stations/machines/pgu_tes_machine_type_routes.py": "bc1253fd04ebdfa677f44d1fc31b0ce151697af921f4c85da997f8083d3e0d79",
     "app/refdata/models/refdata_for_stations/machine/pgu_tes_machine_type_model.py": "0a12116fb6f61afa189ac6acaaa2942cec04cecf8300fc274c8fea1abdfc84cf",
     "app/templates/refdata/refdata_for_stations/machines/pgu_tes_machine_type/pgu_tes_machine_type.html": "a8c7295ba2a4c87ed9714aa569cc8ae1efbdc3ce681581069087c6f51a2060ea",
-    "app/refdata/services/refdata_for_stations/machines/pgu_tes_machine_type_services.py": "f5d67a264626c1e01b51f41761ee239e4c21d0651e6131c19473917e0ca36b6a",
+    "app/refdata/services/refdata_for_stations/machines/pgu_tes_machine_type_services.py": "8a9d7d531579490cded0cc3a36ba984c5587ba09b850654230bf9fd50288559f",
     "app/templates/refdata/refdata_for_stations/machines/pgu_tes_machine_type/pgu_tes_machine_type_add.html": "d1992c5c5585c72456a054a5d0e8ed4f6a53e99d2e9286e5e12c7797daf42d59",
     "app/refdata/forms/refdata_for_stations/machines/pgu_machine_type_forms.py": "97336749a1a18fa7b1ef22ec57ad527a1a4da58b56e2be8b869589f60f2b1fa2",
-    "app/refdata/routes/refdata_for_stations/technologies/equipment_group_routes.py": "e3b937fa6350b1c70f98b412acab521d13eb05cff2306e84265819dfccb3e9d7",
-    "app/refdata/models/refdata_for_stations/technologies/equipment_group_model.py": "5bdc87e722f1587feeb52c9a9568490470ced8d4c188e0457de521a87345a516",
-    "app/templates/refdata/refdata_for_stations/technologies/equipment_group/equipment_group.html": "f99d0a9ff311e13368ec4d070754b69b1cf9d7fe8aa5b244b560397a5f23c630",
-    "app/refdata/services/refdata_for_stations/technologies/equipment_group_services.py": "bcd00f339272f1094b6c057778b57556358259eaef9abecfe8e3d6b0adcdbe18",
-    "app/templates/refdata/refdata_for_stations/technologies/equipment_group/equipment_group_add.html": "c53fce509a1dc9b7a08fa17219703f1716fe20cce7381cb698aaad71ff934c41",
-    "app/refdata/forms/refdata_for_stations/technologies/equipment_group_forms.py": "7e3c7b9c2f5c18cae625aca3ea89fb266c6de23bc3c201f017ddd6957876020d",
-    "app/refdata/routes/refdata_for_stations/technologies/technology_type_routes.py": "67c1108869a5d6d967705c73786f90b2bf43cd5fec9d190baa8a836ea8be47b3",
-    "app/refdata/models/refdata_for_stations/technologies/technology_type_model.py": "14af6b5a2e6da3b5c8204c3e0f75ffa87fb80ad5cc2dc398b7cbe3dc09b526b8",
-    "app/templates/refdata/refdata_for_stations/technologies/technology_type/technology_type.html": "e1eb938ca992332a8770444dd9dd20d6a72b91457d5f088ce7ab497dc033d4fa",
-    "app/refdata/services/refdata_for_stations/technologies/technology_type_services.py": "2388e63350ff239360d048d6475d4b58c6f3eaee4635d7dfdc0f9b09b25e8c55",
-    "app/templates/refdata/refdata_for_stations/technologies/technology_type/technology_type_add.html": "82e1f40f4b250f69dc52b1c4fd73dd9fc536a66dcc459e4e7461a482fdf8559c",
-    "app/refdata/forms/refdata_for_stations/technologies/technology_type_forms.py": "3fc563443c122998cc4dedab1e93b5c7f734de89065c1a24a5a2bc842d668268",
-    "app/refdata/routes/refdata_for_stations/technologies/technology_availability_routes.py": "8e11a0dfcbf189123d3c1eabd68917f6753eb55d43624b01964e6f504c58683d",
-    "app/refdata/models/refdata_for_stations/technologies/technology_availability_model.py": "85c1c21f4911b6173a748047948bbc6bb848ad1695c6f34729bf90214d95cb4e",
-    "app/templates/refdata/refdata_for_stations/technologies/technology_availability/technology_availability.html": "64f153903ea8fda841d6ec94c356fc1731d8832a1a77bc1f813b2a6c119ab13b",
-    "app/refdata/services/refdata_for_stations/technologies/technology_availability_services.py": "23a95b75a5591951e44dbf110e96db212d41f63e6c2dcf4c2e275d3c144cf1ef",
+    "app/refdata/routes/refdata_for_stations/technologies/equipment_group_routes.py": "f477d3aec12bbb1a62eb0599f127af043a2db107a08134b94454442737091ac4",
+    "app/refdata/models/refdata_for_stations/technologies/equipment_group_model.py": "98a4451b10df4aee60689f26aa71090ec5cf0c7ab17f72fd29cd01bce7f55671",
+    "app/templates/refdata/refdata_for_stations/technologies/equipment_group/equipment_group.html": "88d354f79d32644428c1d304a106e1b2bf87ecac0f7608dd7876811da11daeb3",
+    "app/refdata/services/refdata_for_stations/technologies/equipment_group_services.py": "c3060b2b96be226bb9cf45eea4a78af4985d341fad9100cf157955143fe07746",
+    "app/templates/refdata/refdata_for_stations/technologies/equipment_group/equipment_group_add.html": "92ad8e59b49c5808e2efac039ef82b1d47d489dfa80da4b356a3238b6f2e7196",
+    "app/refdata/forms/refdata_for_stations/technologies/equipment_group_forms.py": "17d2ea918cf028f0855213fe8cfa7f318867782865a71bf470a840b05f298d50",
+    "app/refdata/routes/refdata_for_stations/technologies/technology_type_routes.py": "110e6e3833d6714dbb3b59f0fe82e29e0515ff2254d5727aa9b9b4a0c84e4b7a",
+    "app/refdata/models/refdata_for_stations/technologies/technology_type_model.py": "fefb43550163136f1df837739f85256726f425ee52523316dcdbfdf9d451feef",
+    "app/templates/refdata/refdata_for_stations/technologies/technology_type/technology_type.html": "249e335ca3c6fcee085234212335f1bb85744a909e2837eee2d7d2cdce177f4e",
+    "app/refdata/services/refdata_for_stations/technologies/technology_type_services.py": "c563cd36ee03986d78ac31272f9912cfffaac4f346c5fe36fa841dc795b09d27",
+    "app/templates/refdata/refdata_for_stations/technologies/technology_type/technology_type_add.html": "06efe52d1036c0c8c548e647939383c25f0a90e2ee4c11b038905d9cb4355b6b",
+    "app/refdata/forms/refdata_for_stations/technologies/technology_type_forms.py": "b0f7ea588289a7af60afc7e70af40073d18c73b39d4d5fa0362719123be393e6",
+    "app/refdata/routes/refdata_for_stations/technologies/technology_availability_routes.py": "9a772b07b1c6c74c188b12f6948de1dc3a04362d145e66c8f58ae2ee5a4816ec",
+    "app/refdata/models/refdata_for_stations/technologies/technology_availability_model.py": "d9f5c540da0eba8124478ad7fda9708ff8d0de3fe76f8ba7bfd73003b6ba35da",
+    "app/templates/refdata/refdata_for_stations/technologies/technology_availability/technology_availability.html": "3ce37e794297be3ba9dc3402d35ff241e600119ab457e5153b5e2cf44c2e0a84",
+    "app/refdata/models/refdata_for_stations/technologies/equipment_group_technology_model.py": "4be6ee652dbcdade3b33f54091172ac32662d39f2cc0f9b02f3cbba16417e3ea",
+    "app/refdata/services/refdata_for_stations/technologies/technology_availability_services.py": "4729ce4cf9e864d5477f259864222cfd93c5a422dc24fce4a2912edbe646cc5b",
     "app/templates/refdata/refdata_for_stations/technologies/technology_availability/technology_availability_add.html": "2d88c60e3c4453914df4da93d23689b7cce80c400e719c67b9e2f233951812a8",
-    "app/refdata/forms/refdata_for_stations/technologies/technology_availability_forms.py": "5d02372509d989e418632c08cda8ce776aa18c16375ecefea0a7bcb704dcefa8",
     "app/refdata/routes/electricity_production_cost/electricity_production_cost_type_routes.py": "89f894ec29972d0c41333fe682af7a6e924a106424456a21159f9908aeb18f39",
     "app/refdata/models/electricity_production_cost/electricity_production_cost_type_model.py": "eab0e75899e01a6b64190b286cfdd80ff755a8362136cf732938db9131074e66",
     "app/templates/refdata/electricity_production_cost/electricity_production_cost_type/electricity_production_cost_type.html": "2db2fbc3e6d3e22a266a4d59d6146895225d9c15e5752ea6e1839e59a5ae699e",
-    "app/refdata/services/electricity_production_cost/electricity_production_cost_type_services.py": "b41da5ae56520a4d4455b021cc2ed1a122eb728aa0e62025597662beb5eb15c2",
+    "app/refdata/services/electricity_production_cost/electricity_production_cost_type_services.py": "8d2934fa8b2c3c1a019b9bceea7c31441ce49e1e015de18abca3714e9f67e1fd",
     "app/templates/refdata/electricity_production_cost/electricity_production_cost_type/electricity_production_cost_type_add.html": "1e5699857370c4f60797f25188d8257ede4997797a41785dc177cacf2835e911",
     "app/refdata/forms/electricity_production_cost/electricity_production_cost_type_forms.py": "23875fa9f79101ab2cc869df76dc3cc78f0f6b683d1926e71307075d14d64a51",
     "app/refdata/routes/economic_activity/economic_activity_type_routes.py": "0a759838380e632d8343099177d47d1705670db7af0cf6a1eb32ebd94dfe8b35",
     "app/refdata/models/economic_activity/economic_activity_type_model.py": "0dadf51986ccea25fafd0ab0f9f2913f8bdfc0c493ee65262bcadd09f747711c",
     "app/templates/refdata/economic_activity/economic_activity_type/economic_activity_type.html": "dfa43cf0a39bf41409921ba07146f3c777f558f477c5a5c88c1d38c1a491f526",
-    "app/refdata/services/economic_activity/economic_activity_type_services.py": "24397c484ea2901795c77282f2ec0e81a52aecd121c8b3dd307642a954bb5a5a",
+    "app/refdata/services/economic_activity/economic_activity_type_services.py": "0bd212838e9de427f45805fdcc1d3c2c8bf76e802e91b8b6f8764fb5b54ce553",
     "app/templates/refdata/economic_activity/economic_activity_type/economic_activity_type_add.html": "e011e3472ed71f207187aa3edbc8cd8ad3a29afdb91fccf80bb88b1919c4874e",
     "app/refdata/forms/economic_activity/economic_activity_type_forms.py": "1d80f3aa62616ea998c0bfbf7d278d02d39e7085411aa56db5de057fc1083e7b"
   }

@@ -49,9 +49,9 @@ def get_energy_system_type_list():
     )
 
 
-def get_energy_system_type_map():
-    """Возвращает отображение {id: name} для всех типов энергосистем. Без кэша – версия из текущего запроса."""
-    current_version = get_current_version()
+def get_energy_system_type_map(version_id=None):
+    """Возвращает отображение {id: name} типов энергосистем указанной или текущей версии."""
+    current_version = version_id if version_id is not None else get_current_version()
     query = db.session.query(EnergySystemType.id, EnergySystemType.name)
     if current_version:
         query = query.filter(EnergySystemType.database_version_id == current_version)

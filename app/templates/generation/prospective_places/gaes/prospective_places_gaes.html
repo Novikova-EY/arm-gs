@@ -29,7 +29,7 @@
 }
 </style>
 {% if current_user.is_authenticated %}
-{% set edit_roles = ['admin', 'generation-admin', 'generation-editor'] %}
+{% set edit_roles = ['superadmin', 'generation-admin', 'generation-editor'] %}
 {% set can_edit = current_user.role_names | select('in', edit_roles) | list | length > 0 %}
 <div class="container-fluid mt-2">
     {# Как «Список перспективных площадок ГАЭС» на prospective_places_gaes_tep #}

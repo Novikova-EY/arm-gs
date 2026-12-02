@@ -1,0 +1,103 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ page_title }}{% endblock %}
+
+{% block content %}
+{% if current_user.is_authenticated %}
+<div class="container-fluid mt-2">
+    <div class="d-flex justify-content-end align-items-center flex-wrap gap-2 mb-2">
+        <span class="btn btn-primary pe-none">Зона: ЕЭС России</span>
+        <a href="{{ url_for('fuel_bp.fuel_start') }}" class="btn btn-secondary fs-5">Модуль «Топливо»</a>
+    </div>
+
+    <h1 class="text-center mb-3">{{ page_title }}</h1>
+
+    <div class="alert alert-secondary py-2 small" role="note">
+        Основной вид топлива определяется по правилу страницы «Структура рационального использования»: выбирается наибольший положительный расход среди газа, искусственного газа, мазута, торфа, сланца, прочего топлива и угля. Выработка FuelParam.e целиком относится к газу или углю, если этот вид топлива основной; остальные основные виды топлива в эти показатели не входят. Группы без основного вида топлива не учитываются в распределении. Тепло берется из FuelParam.q: общее значение включает котельные группы, показатель ТЭС исключает группы с «котельн» в названии.
+    </div>
+
+    <div class="table-responsive mb-2">
+        <form method="get" action="{{ url_for('fuel_bp.tesfuel_info') }}" id="tesfuelInfoFilterForm" class="d-flex flex-nowrap justify-content-between align-items-center gap-3 mb-0" style="min-width: max-content;">
+            <div class="d-flex flex-nowrap align-items-center gap-2">
+                <label for="start_year" class="mb-0 text-nowrap">Год начала:</label>
+                <select name="start_year" id="start_year" class="form-select" style="width: auto; min-width: 4.5rem;">
+                    {% for year in get_reference_years() %}
+                    <option value="{{ year }}" {% if start_year == year %}selected{% endif %}>{{ year }}</option>
+                    {% endfor %}
+                </select>
+                <label for="end_year" class="mb-0 text-nowrap">Год конца:</label>
+                <select name="end_year" id="end_year" class="form-select" style="width: auto; min-width: 4.5rem;">
+                    {% for year in get_reference_years() %}
+                    <option value="{{ year }}" {% if end_year == year %}selected{% endif %}>{{ year }}</option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-outline-success text-nowrap">Применить</button>
+                <a href="{{ url_for('fuel_bp.tesfuel_info') }}" class="btn btn-outline-danger text-nowrap">Сбросить</a>
+            </div>
+            <div class="d-flex flex-nowrap align-items-center gap-2">
+                <button type="button" id="exportTesfuelInfoExcel" class="btn btn-outline-success d-inline-flex align-items-center justify-content-center gap-2 text-nowrap">
+                    <i class="bi bi-file-earmark-excel" aria-hidden="true"></i> Выгрузить в Excel
+                </button>
+                <label for="rounding_digits" class="mb-0 text-nowrap">Округление:</label>
+                <select id="rounding_digits" name="rounding_digits" class="form-select" style="width: auto; min-width: 150px;">
+                    <option value="0" {% if rounding_digits == 0 %}selected{% endif %}>Не округлять</option>
+                    <option value="1" {% if rounding_digits == 1 %}selected{% endif %}>1 знак</option>
+                    <option value="2" {% if rounding_digits == 2 %}selected{% endif %}>2 знака</option>
+                    <option value="3" {% if rounding_digits == 3 %}selected{% endif %}>3 знака</option>
+                    <option value="-1" {% if rounding_digits == -1 %}selected{% endif %}>Целое число</option>
+                </select>
+            </div>
+        </form>
+    </div>
+
+    <div class="table-responsive" style="max-height: calc(100vh - 340px); overflow: auto;">
+        <table class="table table-hover table-striped table-bordered table-sm mb-0" id="tesfuelInfoTable" style="white-space: nowrap; font-size: 1.15rem;">
+            <thead class="table-success">
+                <tr class="text-center align-middle">
+                    <th style="position: sticky; top: 0; left: 0; z-index: 4; background: #d1e7dd; min-width: 22rem; font-size: 1.28rem;">Показатель</th>
+                    {% for year in table_years %}
+                    <th style="position: sticky; top: 0; z-index: 2; background: #d1e7dd; min-width: 7rem; font-size: 1.28rem;">
+                        {{ year }}
+                        {% if year_features.get(year) %}<div class="text-wrap">{{ year_features[year] }}</div>{% endif %}
+                    </th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in table_rows %}
+                <tr class="align-middle{% if row['is_total'] %} table-secondary fw-bold{% endif %}">
+                    <th scope="row" class="text-start {% if row['is_total'] %}fw-bold{% else %}fw-normal{% endif %}" style="position: sticky; left: 0; z-index: 1; background: {% if row['is_total'] %}#e2e6ea{% else %}#fff{% endif %};">{{ row['label'] }}</th>
+                    {% for value in row['values'] %}
+                    <td class="text-center">{{ value if value is not none else '–' }}</td>
+                    {% endfor %}
+                </tr>
+                {% else %}
+                <tr><td colspan="{{ table_years|length + 1 }}" class="text-center">Нет данных для выбранного периода</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const exportButton = document.getElementById("exportTesfuelInfoExcel");
+    const filterForm = document.getElementById("tesfuelInfoFilterForm");
+    if (!exportButton || !filterForm) return;
+
+    exportButton.addEventListener("click", function () {
+        const originalText = this.innerHTML;
+        this.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status"></span>Формирование...';
+        this.disabled = true;
+
+        const params = new URLSearchParams(new FormData(filterForm));
+        const url = "{{ url_for('fuel_bp.tesfuel_info_export_excel') }}?" + params.toString();
+        window.open(url, "_blank", "noopener");
+        setTimeout(() => {
+            this.innerHTML = originalText;
+            this.disabled = false;
+        }, 1000);
+    });
+});
+</script>
+{% endif %}
+{% endblock %}

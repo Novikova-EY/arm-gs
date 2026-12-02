@@ -33,7 +33,7 @@ from . import users_bp
 # -----------------------------------------
 @users_bp.route("", methods=["GET", "POST"])
 @login_required
-@roles_required(["admin"])
+@roles_required(["superadmin"])
 def list_users():
     """
     GET: вывод страницы.
@@ -144,7 +144,7 @@ def list_users():
 # -----------------------------------------
 @users_bp.route("/add", methods=["GET", "POST"])
 @login_required
-@roles_required(["admin"])
+@roles_required(["superadmin"])
 def add_user():
     """
     Простая форма создания пользователя.
@@ -197,7 +197,7 @@ def add_user():
 # -----------------------------------------
 @users_bp.route("/delete/<int:user_id>", methods=["POST"])
 @login_required
-@roles_required(["admin"])
+@roles_required(["superadmin"])
 def delete_user(user_id: int):
     """
     Совместимость для кнопок/скриптов, которые еще могут вызывать одиночное удаление.
@@ -233,7 +233,7 @@ def delete_user(user_id: int):
 
 @users_bp.route("/<int:user_id>/reset-settings", methods=["POST"])
 @login_required
-@roles_required(["admin"])
+@roles_required(["superadmin"])
 def reset_settings(user_id: int):
     form = UsersBulkForm()
     return_url = url_for(

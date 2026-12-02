@@ -28,6 +28,9 @@ from app.api.services.generation_objects_exchange_services import (
 from app.refdata.models.refdata_for_stations.technologies.equipment_group_model import (
     EquipmentGroupType,
 )
+from app.refdata.models.refdata_for_stations.technologies.equipment_group_technology_model import (
+    EquipmentGroupTechnology,
+)
 
 DATASET_EQUIPMENT_GROUP_PARAMS = "equipment_group_params"
 
@@ -160,7 +163,8 @@ def _load_groups(version_id: int | None) -> list[EquipmentGroup]:
             joinedload(EquipmentGroup.equipment_group_links_v2)
             .joinedload(EquipmentGroupSet.equipment_group_set_station)
             .joinedload(EquipmentGroupSetStation.equipment_group_type)
-            .joinedload(EquipmentGroupType.technology_availability),
+            .joinedload(EquipmentGroupType.technology_profile)
+            .joinedload(EquipmentGroupTechnology.technology_availability),
         )
         .filter(_version_filter(EquipmentGroup, version_id))
         .order_by(EquipmentGroup.numb.asc().nullslast(), EquipmentGroup.id.asc())

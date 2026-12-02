@@ -3,7 +3,7 @@
 
 _EDIT_ROLES = frozenset(
     {
-        "admin",
+        "superadmin",
         "generation-admin",
         "generation-editor",
         "generation_admin",

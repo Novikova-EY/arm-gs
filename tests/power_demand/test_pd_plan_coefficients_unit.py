@@ -237,14 +237,22 @@ def test_ues_ees_plan_value_is_ready_for_dependent_aggregations():
 
 
 @pytest.mark.parametrize("plan_year", [2026, 2031, 2032, 2043, 2050])
-@pytest.mark.parametrize("key", ["combined_on_oes", "combined_on_ees", "combined_on_fo", "combined_on_cz", "combined_on_ez"])
+@pytest.mark.parametrize("key", [
+    "combined_on_es", "combined_on_oes", "combined_on_ees",
+    "combined_on_fo", "combined_on_cz", "combined_on_ez",
+])
 def test_missing_plan_coefficient_uses_reporting_average(monkeypatch, plan_year, key):
     monkeypatch.setattr(summary, "_summary_rows_include_ues_blocks", lambda _: False)
     rows = [
         {"parameter_key": "max_power", "show_entity_cell": True, "entity_rowspan": 2,
          "demand_model_name": "RegionalEnergySystemDemandParameter",
          "year_values": ["1000", "1000", "1200"]},
-        {"parameter_key": key, "demand_model_name": "RegionalEnergySystemDemandParameter",
+        {"parameter_key": key,
+         "demand_model_name": (
+             RegionalDistrictDemandParameter.__name__
+             if key == "combined_on_es"
+             else RegionalEnergySystemDemandParameter.__name__
+         ),
          "year_values": ["700", "900", "–"], "year_coeff_k_stored": ["–", "–", "–"]},
     ]
     summary.enrich_summary_rows_coeff_k_columns(

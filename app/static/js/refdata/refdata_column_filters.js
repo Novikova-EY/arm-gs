@@ -111,7 +111,7 @@
                 const stationTypeLabel = cell.querySelector(".station-type-picker-label");
                 const checkbox = cell.querySelector("input[type='checkbox']");
                 const select = cell.querySelector("select");
-                const textInput = cell.querySelector("input:not([type='checkbox'])");
+                const textInput = cell.querySelector("input:not([type='checkbox']):not([type='hidden'])");
                 const stationTypeText = stationTypeLabel?.textContent.trim();
                 const text = normalize(stationTypeLabel
                     ? (stationTypeText === stationTypeLabel.dataset.emptyLabel ? "" : stationTypeText)
@@ -139,7 +139,7 @@
         if (!entries.length || header._refdataFilterState) return;
         const headerLabel = normalize(header.textContent.replace(/[▲▼]/g, ""));
         const numberSortLink = header.querySelector('a[href*="sort_by=number"]');
-        if (normalize(headerLabel) === "№" || numberSortLink) return;
+        if ((normalize(headerLabel) === "№" && !table.classList.contains("technology-availability-table")) || numberSortLink) return;
 
         const legacyDropdown = header.querySelector(".dropdown");
         const params = readParams();
@@ -372,7 +372,6 @@
                     }
                     attachFilter(table, header, toOptionEntries(sourceOptions, header.textContent), header.dataset.refdataFilterKey);
                 });
-                return;
             }
             if (!fullOptions) return;
             const numberHeaderIndex = headers.findIndex((header) => {

@@ -272,9 +272,9 @@ def fuel_refdata_add_fuel():
 
 @fuel_bp.route("/refdata/import_fuel", methods=["POST"])
 @login_required
-@roles_required(["admin"])
+@roles_required(["superadmin"])
 def fuel_refdata_import_fuel():
-    """Импорт состава видов топлива из Excel во все версии БД (только роль admin)."""
+    """Импорт состава видов топлива из Excel во все версии БД (только роль superadmin)."""
 
     user = session.get('username', 'Неизвестный пользователь')
     wants_json = _wants_json_response()

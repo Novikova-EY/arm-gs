@@ -48,7 +48,7 @@ class FederalDistrictProductOutputParameter(db.Model, AuditMixin):
     )
 
     year_number = db.Column(db.Integer, nullable=True, index=True)
-    accumulated_product_output_mln_rub = db.Column(Numeric(25, 16), nullable=True)
+    accumulated_product_output_mln_rub = db.Column(Numeric(), nullable=True)
 
     # Год цен для накопленного выпуска продукции (например, «в ценах 2021 года»).
     id_year_specific_product_output = db.Column(

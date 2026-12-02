@@ -10,6 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from test_calculation_pages import calculation_database, price_bytes
 from test_technical_characteristics import database, http_client
 from app.extensions import db
+from app.logs.models.log_model import Log
 from app.rational_structure.models import CalculationWorkbook
 from app.rational_structure.routes import marginal_price_routes as routes
 from app.rational_structure.services.marginal_price_services import (
@@ -52,6 +53,12 @@ def test_import_persists_all_territories_and_replaces_only_selected_version(calc
     assert row.source_filename == 'Второй.xlsx'
     assert row.data['east']['rows'][0]['values']['C'] == '1.23456789'
     assert all(record.source_filename == 'source.xlsx' for record in records if record.database_version_id == 1)
+    change = db.session.scalar(db.select(Log).where(
+        Log.details.contains('Второй.xlsx; лист east'), Log.entity_id == first_id,
+    ))
+    assert change.username == 'tester' and change.database_version_id == 2
+    assert change.module == 'Рациональная структура'
+    assert 'rows[1].values.C: 0 → "1.23456789"' in change.details
 
 
 @pytest.mark.parametrize('version_id', [None, 999])
@@ -100,6 +107,7 @@ def test_database_failure_rolls_back_replacement(calculation_database, monkeypat
         patch.setattr(db.session, 'commit', fail_commit)
         with pytest.raises(SQLAlchemyError):
             import_marginal_price_workbook(changed_book(), 1, 'tester', 'bad.xlsx')
+    assert db.session.scalar(db.select(Log)) is None
     row = db.session.scalar(db.select(CalculationWorkbook).filter_by(database_version_id=1, kind='marginal_price'))
     assert row.source_filename == 'source.xlsx'
     assert row.data == read_marginal_price_workbook(price_bytes())
@@ -127,7 +135,7 @@ def test_upload_form_available_without_existing_workbook(import_client):
     assert 'Загрузить в выбранную версию' in html
     assert 'aria-disabled="true"' in html
     assert 'пока не загружена' in html
-    user.has_admin = False
+    user.role_names = ["rational-structure-reader"]
     html = client.get('/rational_structure/marginal_price').get_data(as_text=True)
     assert 'type="file"' not in html
 
@@ -182,7 +190,7 @@ def test_http_rejects_bad_upload_without_changes(import_client, monkeypatch, cas
 
 def test_http_export_all_territories_years_and_precision(import_client):
     client, user = import_client
-    user.has_admin = False
+    user.role_names = ["rational-structure-reader"]
     response = client.get('/rational_structure/marginal_price/export?territory=east&year=2041')
     assert response.status_code == 200
     assert response.mimetype == 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -225,7 +233,7 @@ def test_export_without_data_or_version_is_rejected(import_client, monkeypatch):
 
 def test_http_upload_requires_admin_and_login(import_client):
     client, user = import_client
-    user.has_admin = False
+    user.role_names = ["rational-structure-reader"]
     assert client.post('/rational_structure/marginal_price/import').status_code == 403
     with client.session_transaction() as session:
         session.clear()

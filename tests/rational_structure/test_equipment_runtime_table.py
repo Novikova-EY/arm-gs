@@ -398,7 +398,7 @@ def test_non_admin_has_export_but_no_import(calculation_database, http_client, m
     from app.rational_structure.routes import equipment_runtime_routes as routes
     monkeypatch.setattr(routes, 'render_template', render_template)
     client, user = http_client
-    user.has_admin = False
+    user.role_names = ["rational-structure-reader"]
     html = client.get('/rational_structure/equipment_runtime?sheet=summary').get_data(as_text=True)
     assert 'Экспорт в Excel' in html
     assert 'id="rsImportForm"' not in html
@@ -409,9 +409,9 @@ def test_import_http_permissions_csrf_and_upload(calculation_database, http_clie
     from app.rational_structure.routes import equipment_runtime_routes as routes
     monkeypatch.setattr(routes, 'log_to_db', lambda *args, **kwargs: None)
     client, user = http_client
-    user.has_admin = False
+    user.role_names = ["rational-structure-reader"]
     assert client.post('/rational_structure/equipment_runtime/import').status_code == 403
-    user.has_admin = True
+    user.role_names = ["rational-structure-admin"]
     response = client.post('/rational_structure/equipment_runtime/import', data={'file': (BytesIO(runtime_bytes()), 'runtime.xlsx')})
     assert response.status_code == 302
     archived = db.session.scalar(select(CalculationWorkbook).where(CalculationWorkbook.kind == 'equipment_runtime'))

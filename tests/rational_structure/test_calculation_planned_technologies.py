@@ -9,6 +9,7 @@ from app.generation.models.station.station_model import Station
 from app.rational_structure.services import calculation_parameters_services as services
 from app.refdata.models.refdata_for_stations.station.station_type_model import StationType
 from app.refdata.models.refdata_for_stations.technologies.equipment_group_model import EquipmentGroupType
+from equipment_group_test_data import insert_equipment_group_types
 from app.refdata.models.refdata_for_stations.technologies.technology_availability_model import TechnologyAvailability
 from app.refdata.models.refdata_for_stations.technologies.technology_type_model import TechnologyType
 from app.refdata.services import year_management_services
@@ -43,7 +44,7 @@ def test_planned_equipment_has_separate_rows_and_automatic_values(
         })
     station_type_id = 1 if station_name == "ТЭС" else 2
     # Наличие справочника групп требуется и для строк без сопоставленной группы.
-    db.session.execute(EquipmentGroupType.__table__.insert(), {
+    insert_equipment_group_types({
         "id": 501, "name": group_name or "Другая группа",
         "id_station_type": station_type_id, "database_version_id": 1,
     })
@@ -194,7 +195,7 @@ def test_planned_stations_require_more_than_100_mw_and_use_station_name(
     db.session.execute(StationType.__table__.insert(), {
         "id": 2, "name": "ГЭС", "database_version_id": 1,
     })
-    db.session.execute(EquipmentGroupType.__table__.insert(), {
+    insert_equipment_group_types({
         "id": 501, "name": "Гидроагрегаты", "id_station_type": 2, "database_version_id": 1,
     })
     for station in Station.query.all():
@@ -251,7 +252,7 @@ def test_planned_capacity_rows_include_new_units_at_existing_stations(
     db.session.execute(TechnologyAvailability.__table__.insert(), {
         "id": 501, "name": "закрытая", "database_version_id": 1,
     })
-    db.session.execute(EquipmentGroupType.__table__.insert(), {
+    insert_equipment_group_types({
         "id": 501, "name": "Группа оборудования", "id_station_type": 2,
         "id_technology_availability": 501, "database_version_id": 1,
     })
@@ -332,7 +333,7 @@ def test_operating_aes_blocks_stay_in_common_row_when_group_is_open(
     db.session.execute(TechnologyAvailability.__table__.insert(), {
         "id": 501, "name": "Открытая", "database_version_id": 1,
     })
-    db.session.execute(EquipmentGroupType.__table__.insert(), {
+    insert_equipment_group_types({
         "id": 501, "name": "БН-800", "id_station_type": 2,
         "id_technology_availability": 501, "database_version_id": 1,
     })
@@ -385,7 +386,7 @@ def test_operating_aes_blocks_stay_in_common_row_when_group_is_open(
         calculation, 1, services._energy_zones(1), rebuild=True,
     )
     db.session.commit()
-    assert calculation.technology_population_version == 25
+    assert calculation.technology_population_version == 26
     zone_one_rows = [
         row for row in calculation.technologies if row.energy_zone_id == 1
     ]

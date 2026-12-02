@@ -31,8 +31,17 @@ def technologies(territory_database, monkeypatch):
         {"id": 20, "name": "АЭС версия 2", "database_version_id": 2},
     ])
     db.session.execute(EnergyZone.__table__.insert(), {
-        "id": 3, "number": "1", "name": "Зона версии 2", "database_version_id": 2,
+        "id": 3,
+        "number": "1",
+        "name": "Зона версии 2",
+        "database_version_id": 2,
+        "ref_uuid": "33333333-3333-3333-3333-333333333333",
     })
+    db.session.execute(
+        EnergyZone.__table__.update()
+        .where(EnergyZone.id == 1)
+        .values(ref_uuid="11111111-1111-1111-1111-111111111111")
+    )
     db.session.commit()
     values = {
         "unit_power": 600, "minimum_power": 0.25,
@@ -69,20 +78,17 @@ def technologies(territory_database, monkeypatch):
 def test_dataset_matches_contract_and_source_values(technologies):
     payload = service.load_rational_struct_import_to_java_dataset(version_id=1, year=2026)
     assert payload["dataset"] == "rational_struct_import_to_java"
-    assert payload["database_version"] == payload["version"] == 1
+    assert payload["database_version"] == 1
     assert payload["version_number"] == "v1"
+    assert re.fullmatch(r"№1 от \d{2}\.\d{2}\.\d{4}", payload["version"])
     assert len(payload["rows"]) == 1
     row = dict(payload["rows"][0])
-    assert payload["comment"] == (
-        "Год - значение, для которого производится расчет рац. структуры, например, 2026. "
-        "По умолчанию используется год окончания периода Генеральной схемы "
-        "со страницы /refdata/ выбранной версии БД. "
-        "Исходное приближенное значение отсутствует в АРМ ГС и передается как null. "
-        "external_code - отсутствует в АРМ ГС и передается как null"
-    )
+    assert "external_code указан для энергозоны" in payload["comment"]
+    assert "/refdata/energy_zone" in payload["comment"]
+    assert "номер и дату расчета" in payload["comment"]
     assert row == {
         "Тип технологии": "АЭС",
-        "Тип топлива для технологии": "атомное",
+        "Тип топлива для технологии": "атомная",
         "Год": 2026,
         "Код энергозоны (код, используемый при задании исходных данных)": 1,
         "Ред., МВт": 600,
@@ -92,10 +98,10 @@ def test_dataset_matches_contract_and_source_values(technologies):
         "КИУМ по квартально (3)": 1,
         "КИУМ по квартально (4)": 1,
         "СКО, о.е.": 0,
-        "Капитальные затраты, млн. руб./МВт": 324.87,
+        "Капитальные затраты, млн. руб./МВт": 324.9,
         "Затраты на модернизацию, млн руб./МВт": 0,
-        "Топл.затраты (ОЗП), руб./кВт.ч": 0.30965,
-        "Топл.затраты (ВЛП), руб./кВт.ч": 0.30965,
+        "Топл.затраты (ОЗП), руб./кВт.ч": 0.31,
+        "Топл.затраты (ВЛП), руб./кВт.ч": 0.31,
         "Усл.пост.затраты, млн руб./МВт.год": 11,
         "Затраты на передачу ЕНЭС, руб./кВт.ч": 0.33,
         "Вер-ть простоя (ОЗП)": 0.14796,
@@ -105,7 +111,7 @@ def test_dataset_matches_contract_and_source_values(technologies):
         "Количество единиц или МВт на год конца ПДП. Мод.": 0,
         "Количество единиц или МВт на год конца ПДП. Макс.": 4,
         "Исходное приближенное значение": None,
-        "external_code": None,
+        "external_code": "11111111-1111-1111-1111-111111111111",
     }
 
 
@@ -136,11 +142,30 @@ def test_empty_version_has_no_mock_rows(territory_database):
 
 @pytest.mark.parametrize("fuel, expected", [("gas", "газ"), ("coal", "уголь"), (None, "")])
 def test_fuel_reference_and_full_technology_name(technologies, fuel, expected):
+    technologies.technology_type.name = "ТЭС"
     technologies.name = "ТЭЦ-130 ата_газ"
     technologies.fuel_category = fuel
     row = service.build_rational_struct_import_row(technologies, 2026)
     assert row["Тип технологии"] == "ТЭЦ-130 ата_газ"
     assert row["Тип топлива для технологии"] == expected
+
+
+def test_thermal_technology_name_omits_fuel_suffix(technologies):
+    technologies.technology_type.name = "ТЭС"
+    technologies.name = "Блоки 800К (газ)"
+
+    row = service.build_rational_struct_import_row(technologies, 2026)
+
+    assert row["Тип технологии"] == "Блоки 800К"
+
+
+def test_aes_uses_feminine_fuel_name(technologies):
+    technologies.technology_type.name = "АЭС"
+    technologies.fuel_category = "other"
+
+    row = service.build_rational_struct_import_row(technologies, 2026)
+
+    assert row["Тип топлива для технологии"] == "атомная"
 
 
 def test_null_and_zero_values_are_not_replaced(technologies):
@@ -162,14 +187,41 @@ def test_null_and_zero_values_are_not_replaced(technologies):
     assert service.build_rational_struct_import_row(technologies, 2026)["Рmin, МВт"] is None
 
 
-def test_external_code_is_null_regardless_of_technology_and_zone(technologies):
-    assert service.build_rational_struct_import_row(technologies, 2026)["external_code"] is None
+def test_export_numeric_precision_matches_technology_table(technologies):
     values = dict(technologies.numeric_values)
-    values["unit_power"] = 700
+    values.update({
+        "unit_power": 600.5,
+        "minimum_power": 0.25,
+        "capacity_factor_1": 0.345,
+        "capital_cost": 324.876,
+        "capital_cost_from_tep": True,
+        "fuel_cost_winter": 0.345,
+        "fixed_cost": 1.236,
+        "outage_probability_winter": 0.123456,
+        "quantity_min": 2.26,
+    })
     technologies.numeric_values = values
-    technologies.name = "Другая технология"
-    technologies.energy_zone.ref_uuid = "00000000-0000-0000-0000-000000000002"
-    assert service.build_rational_struct_import_row(technologies, 2030)["external_code"] is None
+
+    row = service.build_rational_struct_import_row(technologies, 2026)
+
+    assert row["Ред., МВт"] == 601
+    assert row["Рmin, МВт"] == 150.125
+    assert row["КИУМ по квартально (1)"] == 0.35
+    assert row["Капитальные затраты, млн. руб./МВт"] == 324.88
+    assert row["Топл.затраты (ОЗП), руб./кВт.ч"] == 0.35
+    assert row["Усл.пост.затраты, млн руб./МВт.год"] == 1.24
+    assert row["Вер-ть простоя (ОЗП)"] == 0.123456
+    assert row["Количество единиц или МВт на год конца ПДП. Мин."] == 2.3
+
+
+def test_external_code_uses_energy_zone_ref_uuid(technologies):
+    assert service.build_rational_struct_import_row(technologies, 2026)["external_code"] == (
+        "11111111-1111-1111-1111-111111111111"
+    )
+    technologies.energy_zone.ref_uuid = "22222222-2222-2222-2222-222222222222"
+    assert service.build_rational_struct_import_row(technologies, 2030)["external_code"] == (
+        "22222222-2222-2222-2222-222222222222"
+    )
 
 
 def test_api_exports_selected_version_and_handles_unknown_version(technologies, territory_database):
@@ -179,10 +231,12 @@ def test_api_exports_selected_version_and_handles_unknown_version(technologies, 
     assert response.status_code == 200
     assert response.json["rows"][0]["Ред., МВт"] == 600
     assert response.json["rows"][0]["Год"] == 2026
-    assert response.json["rows"][0]["external_code"] is None
+    assert response.json["rows"][0]["external_code"] == "11111111-1111-1111-1111-111111111111"
+    assert re.fullmatch(r"№1 от \d{2}\.\d{2}\.\d{4}", response.json["version"])
     other = client.get("/api/datasets/2/rational_struct_import_to_java?year=2026")
     assert other.status_code == 200
     assert other.json["rows"][0]["Ред., МВт"] == 999
+    assert other.json["rows"][0]["external_code"] == "33333333-3333-3333-3333-333333333333"
     missing = client.get("/api/datasets/999/rational_struct_import_to_java")
     assert missing.status_code == 404
     assert missing.json["error"] == "unknown_database_version"
@@ -198,9 +252,11 @@ def test_excel_uses_same_dataset_and_preserves_numeric_values(technologies):
     assert values["Рmin, МВт"] == 150
     assert values["Год"] == 2042
     assert values["Эмиссия СО2"] == 10.43
+    assert values["Капитальные затраты, млн. руб./МВт"] == 324.9
+    assert values["Топл.затраты (ОЗП), руб./кВт.ч"] == 0.31
     assert values["Исходное приближенное значение"] is None
     assert "external_code" in headers
-    assert values["external_code"] is None
+    assert values["external_code"] == "11111111-1111-1111-1111-111111111111"
 
 
 @pytest.mark.parametrize("selected_version_id", [1, None])

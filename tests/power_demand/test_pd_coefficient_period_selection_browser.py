@@ -153,6 +153,20 @@ def click_reset_modal(driver, action):
     driver.execute_script("document.querySelector('#pdCoeffManualResetModal .pd-coeff-reset-'+arguments[0]).click()", action)
 
 
+def test_calculation_refresh_of_coefficient_input_is_not_a_user_draft(period_browser):
+    driver = period_browser
+    open_summary(driver)
+    driver.execute_script('''
+        const input=document.querySelector('.pd-coeff-medium-k-input[data-slice="2032"]');
+        const event=new Event('input',{bubbles:true});
+        event.pdSummaryCoefficientRefresh=true;
+        input.dispatchEvent(event);
+    ''')
+    assert not driver.execute_script("return window.pdCoeffPeriods.hasDrafts()")
+    assert driver.execute_script("return window.requests.length===0")
+    assert driver.execute_script("return !document.querySelector('.pd-coeff-medium-k-input[data-slice=\"2032\"]').hasAttribute('data-pd-medium-k-override')")
+
+
 def test_independent_periods_preview_without_saving_and_cancel(period_browser):
     driver = period_browser
     open_summary(driver)

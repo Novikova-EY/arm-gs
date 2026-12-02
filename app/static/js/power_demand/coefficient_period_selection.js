@@ -384,7 +384,8 @@
             else cancel(state);
         });
         inputs.forEach(input => {
-            input.addEventListener("input", () => {
+            input.addEventListener("input", event => {
+                if (event.pdSummaryCoefficientRefresh) return;
                 const year = input.getAttribute("data-slice");
                 state.individual.set(year, input.value);
                 syncProtectedIndicator(snapshot(input), true);

@@ -145,7 +145,7 @@ def test_numb_column_visible_only_for_admin_role():
         is_admin_user,
     )
 
-    admin = SimpleNamespace(is_authenticated=True, role_names=["admin"])
+    admin = SimpleNamespace(is_authenticated=True, role_names=["superadmin"])
     russian_admin = SimpleNamespace(is_authenticated=True, role_names=["Админ"])
     reader = SimpleNamespace(is_authenticated=True, role_names=["ecology-reader"])
     generation_admin = SimpleNamespace(is_authenticated=True, role_names=["Генерация-админ"])

@@ -15,6 +15,7 @@ from decimal import Decimal
 from typing import Any
 
 from flask import current_app, has_app_context
+from sqlalchemy.exc import SQLAlchemyError
 
 _logger = logging.getLogger(__name__)
 
@@ -105,8 +106,12 @@ from app.energy_balance.services.power_balance_page_services import (
     _sheets_including_slug,
     _sum_formula,
 )
+from app.power_demand.services.demand_summary_services import (
+    get_oes_regional_max_power_year_values,
+)
 
 EE_BALANCE_UNIT = "млн.кВт·ч"
+TYUMEN_MAX_POWER_ROW_KEY = "tyumen_max_power"
 EE_BALANCE_TITLE_PREFIX = "Баланс электрической энергии"
 # Короткое имя для названия веб-страницы (заголовок вкладки браузера).
 EE_BALANCE_BROWSER_TITLE_PREFIX = "Баланс ЭЭ"
@@ -303,7 +308,82 @@ def _ee_transfer_filters(
         if value is None or isinstance(value, (list, tuple, set)):
             continue
         query[key] = [value]
+    if _is_synchronous_zone_balance_sheet(sheet):
+        territory = sheet.get("territory") or {}
+        if territory.get("kind") == "sa":
+            district_ids, _res_ids = _synchronous_area_member_source_ids(sheet)
+            if district_ids:
+                query.pop("union_energy_system_filter", None)
+                query.pop("regional_energy_system_filter", None)
+                query["regional_district_filter"] = sorted(district_ids)
     return query
+
+
+def _is_synchronous_zone_balance_sheet(sheet: dict[str, Any]) -> bool:
+    slug = str(sheet.get("slug") or "")
+    return (
+        sheet.get("group") == GROUP_SZ
+        and slug not in {
+            SYNCHRONOUS_ZONES_SLUG,
+            EUROPEAN_EES_SLUG,
+            EUROPEAN_EES_WITHOUT_SOUTH_URAL_SLUG,
+        }
+    )
+
+
+def _synchronous_area_member_source_ids(
+    sheet: dict[str, Any],
+) -> tuple[frozenset[int], frozenset[int]]:
+    territory = sheet.get("territory") or {}
+    if territory.get("kind") != "sa":
+        return frozenset(), frozenset()
+    try:
+        synchronous_area_id = int(territory["id"])
+    except (KeyError, TypeError, ValueError):
+        return frozenset(), frozenset()
+
+    from app.common.services.get_services.territories.regional_district_get_services import (
+        get_rd_to_res_ids_map,
+        get_regional_districts_list,
+    )
+
+    try:
+        district_ids = set()
+        for district in get_regional_districts_list():
+            try:
+                area_id = int(getattr(district, "id_synchronous_area", None))
+                district_id = int(district.id)
+            except (AttributeError, TypeError, ValueError):
+                continue
+            if area_id == synchronous_area_id:
+                district_ids.add(district_id)
+        res_ids = {
+            int(res_id)
+            for district_id, regional_system_ids in get_rd_to_res_ids_map().items()
+            if int(district_id) in district_ids
+            for res_id in regional_system_ids
+        }
+        return frozenset(district_ids), frozenset(res_ids)
+    except Exception:
+        _logger.exception("ee balance page: synchronous area member lookup failed")
+        return frozenset(), frozenset()
+
+
+def _synchronous_area_source_res_ids(sheet: dict[str, Any]) -> frozenset[int]:
+    return _synchronous_area_member_source_ids(sheet)[1]
+
+
+def _synchronous_zone_excluded_source_res_ids(
+    sheet: dict[str, Any], sheets: list[dict[str, Any]]
+) -> frozenset[int]:
+    """Return all source RES outside the first synchronous zone, namely Kaliningrad."""
+    if str(sheet.get("slug") or "") != "1-sz-ees":
+        return frozenset()
+    kaliningrad = next(
+        (item for item in sheets if item.get("slug") == "kaliningradskaya-sz-ees"),
+        None,
+    )
+    return _synchronous_area_source_res_ids(kaliningrad or {})
 
 
 def _ee_import_export_rows_for_sheet(
@@ -315,15 +395,33 @@ def _ee_import_export_rows_for_sheet(
     current_years: list[int] | None = None,
     editable_oes_ids: set[int] | None = None,
     page_data: dict[str, Any] | None = None,
+    *,
+    excluded_source_res_ids: frozenset[int] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, dict[int, Decimal]]]:
-    """Добавляет к листу зарубежные перетоки из таблицы «Импорт/Экспорт ЭЭ»."""
+    """Собирает строки зарубежных перетоков для одного листа баланса."""
+    scoped = (
+        sheet.get("severo_zapad_child")
+        or sheet["slug"] == SEVERO_ZAPAD_CENTER_SLUG
+        or _is_synchronous_zone_balance_sheet(sheet)
+    )
     query = _ee_transfer_filters(sheet, sheets, years)
-    if page_data is None:
+    if excluded_source_res_ids is None:
+        excluded_source_res_ids = _synchronous_zone_excluded_source_res_ids(sheet, sheets)
+    if page_data is None or scoped:
+        scope_options = (
+            {
+                "balance_sheet_slug": sheet["slug"],
+                "excluded_source_res_ids": excluded_source_res_ids,
+            }
+            if scoped
+            else {}
+        )
         page_data = get_ee_import_export_page_data(
             start_year=years[0] if years else None,
             end_year=years[-1] if years else None,
             rounding_digits=rounding_digits,
             filters=query,
+            **scope_options,
         )
 
     directions: dict[str, dict[int, dict[str, Any]]] = {
@@ -378,6 +476,8 @@ def _ee_import_export_rows_for_sheet(
             key=lambda item: item[1]["name"].casefold(),
         )
         if not countries:
+            if scoped:
+                continue
             row = _ee_row(stem, label)
             row["css_class"] = ""
             row["demand_total_coeff"] = total_coeff
@@ -413,9 +513,7 @@ def _ee_import_export_rows_for_sheet(
             row["ues_id"] = country["ues_id"]
             row["country_id"] = country_id
             editable_years = set(plan_years or [])
-            if direction == "export" and country["ues_id"] in (
-                editable_oes_ids or set()
-            ):
+            if scoped or (direction == "export" and country["ues_id"] in (editable_oes_ids or set())):
                 editable_years.update(current_years or [])
             if editable_years:
                 row["editable_values"] = True
@@ -523,22 +621,65 @@ def _add_import_export_to_demand_total(
     rows: list[dict[str, Any]],
     trade_rows: list[dict[str, Any]],
 ) -> None:
-    """Добавляет зарубежные экспорт и импорт как положительные слагаемые итога."""
+    """Добавляет экспорт к потребности; импорт вычитается из покрытия отдельно."""
     total_row = next(
         (row for row in rows if str(row.get("key") or "") == "demand_total"), None
     )
-    if total_row is None:
-        return
-    formula = total_row.get("formula")
-    if not isinstance(formula, dict) or formula.get("op") == "ratio":
-        return
-    terms = list(formula.get("terms") or [])
+    surplus_row = next(
+        (row for row in rows if str(row.get("key") or "") == "surplus_deficit"), None
+    )
+    demand_formula = total_row.get("formula") if total_row else None
+    surplus_formula = surplus_row.get("formula") if surplus_row else None
+    demand_terms = (
+        list(demand_formula.get("terms") or [])
+        if isinstance(demand_formula, dict)
+        else []
+    )
+    surplus_terms = (
+        list(surplus_formula.get("terms") or [])
+        if isinstance(surplus_formula, dict)
+        else []
+    )
+
     for trade_row in trade_rows:
+        key = str(trade_row.get("key") or "")
         coeff = trade_row.pop("demand_total_coeff", None)
-        if coeff is None:
-            continue
-        terms.append({"row_key": trade_row["key"], "coeff": coeff})
-    total_row["formula"] = {**formula, "terms": terms}
+        if key.startswith("ee_import"):
+            if coeff is not None and surplus_row is not None:
+                surplus_terms.append({"row_key": key, "coeff": 1})
+        elif coeff is not None and total_row is not None:
+            demand_terms.append({"row_key": key, "coeff": coeff})
+
+    if (
+        total_row is not None
+        and isinstance(demand_formula, dict)
+        and demand_formula.get("op") != "ratio"
+    ):
+        total_row["formula"] = {**demand_formula, "terms": demand_terms}
+    if surplus_row is not None and isinstance(surplus_formula, dict):
+        surplus_row["formula"] = {**surplus_formula, "terms": surplus_terms}
+
+
+def _insert_ee_import_export_rows(
+    rows: list[dict[str, Any]], trade_rows: list[dict[str, Any]]
+) -> None:
+    export_rows = [
+        row for row in trade_rows if not str(row.get("key") or "").startswith("ee_import")
+    ]
+    import_rows = [
+        row for row in trade_rows if str(row.get("key") or "").startswith("ee_import")
+    ]
+    demand_index = next(
+        (index for index, row in enumerate(rows) if row.get("key") == "demand_total"),
+        len(rows),
+    )
+    rows[demand_index:demand_index] = export_rows
+    surplus_index = next(
+        (index for index, row in enumerate(rows) if row.get("key") == "surplus_deficit"),
+        len(rows),
+    )
+    rows[surplus_index:surplus_index] = import_rows
+    _add_import_export_to_demand_total(rows, trade_rows)
 
 
 def _is_plan_tes_from_consumption_sheet(sheet: dict[str, Any] | None) -> bool:
@@ -1060,7 +1201,7 @@ def _force_ee_units(tables: dict[str, dict[str, Any]]) -> None:
     for payload in tables.values():
         for row in payload.get("rows") or []:
             key = str(row.get("key") or "")
-            if key.startswith("installed_"):
+            if key.startswith("installed_") or key == TYUMEN_MAX_POWER_ROW_KEY:
                 row["unit"] = POWER_BALANCE_UNIT
             elif key.startswith("chiim_"):
                 row["unit"] = CHIIM_UNIT
@@ -1127,6 +1268,8 @@ def build_ee_balance_tables(
             source_slugs=sheet.get("source_slugs"),
             subtract_slugs=sheet.get("subtract_slugs"),
         )
+        if sheet.get("tyumen_energy_system"):
+            rows.insert(1, _ee_row(TYUMEN_MAX_POWER_ROW_KEY, "Потребление ЭС"))
         if slug in flowless_slugs and slug not in receive_transfer_enabled_slugs:
             rows = [row for row in rows if not is_ee_balance_flow_block_row(row)]
         tables[slug] = {
@@ -1164,7 +1307,11 @@ def build_ee_balance_tables(
         payload = tables.get(slug)
         if payload is None:
             continue
-        if slug not in flowless_slugs:
+        if (
+            slug not in flowless_slugs
+            or sheet.get("severo_zapad_child")
+            or _is_synchronous_zone_balance_sheet(sheet)
+        ):
             try:
                 trade_rows, row_inputs = _ee_import_export_rows_for_sheet(
                     sheet,
@@ -1188,17 +1335,10 @@ def build_ee_balance_tables(
                 export_row["demand_total_coeff"] = 1
                 trade_rows = [export_row, import_row]
                 row_inputs = {}
-            row_keys = [row.get("key") for row in payload["rows"]]
-            insert_at = (
-                row_keys.index("demand_total")
-                if "demand_total" in row_keys
-                else len(payload["rows"])
-            )
-            payload["rows"][insert_at:insert_at] = trade_rows
-            _add_import_export_to_demand_total(payload["rows"], trade_rows)
+            _insert_ee_import_export_rows(payload["rows"], trade_rows)
             if row_inputs:
                 import_export_inputs[slug] = row_inputs
-        elif slug not in receive_transfer_enabled_slugs:
+        if slug in flowless_slugs and slug not in receive_transfer_enabled_slugs:
             continue
         try:
             flow_rows, flow_inputs = _ee_receive_transfer_rows_for_sheet(
@@ -1276,6 +1416,17 @@ def build_ee_balance_tables(
         except Exception:
             _logger.exception("ee balance page: consumption inputs load failed")
             consumption_inputs = {}
+        tyumen_inputs = {}
+        for sheet in calculation_sheets:
+            if sheet.get("tyumen_energy_system"):
+                try:
+                    values = get_oes_regional_max_power_year_values(
+                        sheet["territory"]["id"], years
+                    )
+                except SQLAlchemyError:
+                    _logger.exception("ee balance page: Tyumen max power inputs load failed")
+                else:
+                    tyumen_inputs[sheet["slug"]] = {TYUMEN_MAX_POWER_ROW_KEY: values}
         try:
             gaes_charge_inputs = load_ee_balance_gaes_charge_inputs(
                 years, sheets=calculation_sheets
@@ -1293,6 +1444,7 @@ def build_ee_balance_tables(
         inputs = _merge_power_balance_inputs(
             generation_inputs,
             consumption_inputs,
+            tyumen_inputs,
             gaes_charge_inputs,
             capacity_inputs,
         )
@@ -1527,6 +1679,50 @@ def _ural_tyumen_energy_system(sheets: list[dict[str, Any]]) -> dict[str, Any] |
     return None
 
 
+def _kaliningrad_subject_energy_system_territory(
+    sheet: dict[str, Any],
+) -> dict[str, Any] | None:
+    """Return the sole regional system linked to subjects in the Kaliningrad area."""
+    if str(sheet.get("slug") or "") != "kaliningradskaya-sz-ees":
+        return None
+    territory = sheet.get("territory") or {}
+    if territory.get("kind") != "sa":
+        return None
+    try:
+        synchronous_area_id = int(territory["id"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+    from app.common.services.get_services.energy_systems.regional_energy_system_get_services import (
+        get_regional_energy_system_list_full,
+    )
+
+    regional_system_ids = _synchronous_area_source_res_ids(sheet)
+    if len(regional_system_ids) != 1:
+        return None
+    regional_system_id = next(iter(regional_system_ids))
+    try:
+        regional_system = next(
+            (
+                item
+                for item in get_regional_energy_system_list_full() or []
+                if int(getattr(item, "id", 0) or 0) == regional_system_id
+            ),
+            None,
+        )
+    except Exception:
+        _logger.exception("ee balance page: Kaliningrad subject lookup failed")
+        return None
+
+    if regional_system is None:
+        return None
+    return {
+        "kind": "res",
+        "id": regional_system_id,
+        "name": str(getattr(regional_system, "name", None) or "").strip(),
+    }
+
+
 def _severo_zapad_region_sheets(
     sheets: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
@@ -1621,8 +1817,18 @@ def _append_severo_zapad_center_table(
         {str(row.get("key") or ""): row for row in payload["rows"]}
         for payload in regions
     ]
-    center_rows = deepcopy(source["rows"])
+    source_trade_keys = {
+        row["key"] for row in source["rows"]
+        if row["key"] in {"ee_import", "ee_export"}
+        or row["key"].startswith(("ee_import_", "ee_export_"))
+    }
+    center_rows = deepcopy([row for row in source["rows"] if row["key"] not in source_trade_keys])
     for row in center_rows:
+        if row["key"] == "demand_total" and row.get("formula"):
+            formula = row["formula"]
+            formula["terms"] = [
+                term for term in formula.get("terms", []) if term.get("row_key") not in source_trade_keys
+            ]
         if not row.get("formula"):
             raw_values = row.setdefault("year_values_raw", {})
             display_values = row.setdefault("year_values", {})
@@ -1644,23 +1850,31 @@ def _append_severo_zapad_center_table(
         row.pop("value_save_kind", None)
         row.pop("row_key", None)
 
-    tables[SEVERO_ZAPAD_CENTER_SLUG] = {
-        "sheet": center_sheet,
-        "rows": center_rows,
-    }
-    evaluate_power_balance_tables(tables, years, rounding_digits=rounding_digits)
-    attach_balance_sheet_notes(
-        {SEVERO_ZAPAD_CENTER_SLUG: tables[SEVERO_ZAPAD_CENTER_SLUG]},
-        BALANCE_KIND_EE,
+    # Сальдо по стране считаем заново: разность строк импорта/экспорта ОЭС и РЭС
+    # не дает сальдо центра, если направления перетоков различаются.
+    _, plan_years = classify_ee_balance_generation_years(years)
+    trade_rows, trade_inputs = _ee_import_export_rows_for_sheet(
+        center_sheet,
+        [source["sheet"]],
+        years,
+        rounding_digits,
+        plan_years=plan_years,
+        current_years=current_ee_balance_generation_years(years),
+        excluded_source_res_ids=frozenset(payload["sheet"]["territory"]["id"] for payload in regions),
     )
-    for row in tables[SEVERO_ZAPAD_CENTER_SLUG]["rows"]:
-        row["editable_values"] = False
-        row["editable_label"] = False
-        row["can_add_custom_flow"] = False
-        row.pop("editable_years", None)
-        row.pop("value_save_kind", None)
-        row.pop("row_key", None)
-    mark_power_balance_empty_rows(tables[SEVERO_ZAPAD_CENTER_SLUG]["rows"], years)
+    _insert_ee_import_export_rows(center_rows, trade_rows)
+    center_table = {SEVERO_ZAPAD_CENTER_SLUG: {"sheet": center_sheet, "rows": center_rows}}
+    tables.update(center_table)
+    apply_power_balance_input_values(
+        center_table, {SEVERO_ZAPAD_CENTER_SLUG: trade_inputs}, rounding_digits=rounding_digits
+    )
+    _attach_formula_tooltips(
+        center_table, {SEVERO_ZAPAD_CENTER_SLUG: center_sheet}, rounding_digits=rounding_digits
+    )
+    _mark_import_export_total_tooltips(center_table)
+    evaluate_power_balance_tables(tables, years, rounding_digits=rounding_digits)
+    attach_balance_sheet_notes(center_table, BALANCE_KIND_EE)
+    mark_power_balance_empty_rows(center_rows, years)
 
 
 def _overlay_severo_zapad_center_manual_generation(
@@ -2018,12 +2232,8 @@ def build_ee_balance_table_context(
         else:
             sheet = next(item for item in sheets if item.get("slug") == slug)
     elif severo_zapad_subtabs:
-        sheets = list(base_sheets)
-        sheets.extend(
-            region
-            for region in severo_zapad_regions
-            if not any(item.get("slug") == region.get("slug") for item in sheets)
-        )
+        sheets_by_slug = {item["slug"]: item for item in [*base_sheets, *severo_zapad_regions]}
+        sheets = list(sheets_by_slug.values())
         if slug == SEVERO_ZAPAD_CENTER_SLUG:
             sheet = dict(next(item for item in sheets if item.get("slug") == "severo-zapad"))
             sheet.update(
@@ -2038,6 +2248,32 @@ def build_ee_balance_table_context(
         sheets, sheet = _ee_sheets_including_slug(balance_slug)
     if sheet is None:
         return None
+    if sheet.get("slug") == "kaliningradskaya-sz-ees":
+        subject_territory = _kaliningrad_subject_energy_system_territory(sheet)
+        if subject_territory is not None:
+            subject_region = next(
+                (
+                    item
+                    for item in _severo_zapad_region_sheets(base_sheets)
+                    if (item.get("territory") or {}).get("id") == subject_territory["id"]
+                ),
+                None,
+            )
+            source_metadata = (
+                {
+                    "manual_generation_enabled": True,
+                    "manual_generation_source_slug": subject_region["slug"],
+                }
+                if subject_region
+                else {}
+            )
+            sheet = {**sheet, "territory": subject_territory, **source_metadata}
+            sheets = [
+                {**item, "territory": subject_territory, **source_metadata}
+                if item.get("slug") == sheet["slug"]
+                else item
+                for item in sheets
+            ]
     page_title = (
         f"{EE_BALANCE_TITLE_PREFIX} ОЭС Востока" if slug == "vostok" else sheet["title"]
     )

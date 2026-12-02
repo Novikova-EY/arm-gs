@@ -56,7 +56,7 @@ def edit(browser, value):
 def wait_for_change(browser):
     def detected(driver):
         driver.execute_script("window.dispatchEvent(new Event('focus'))")
-        return driver.find_element(By.ID, "energyBalanceRefreshButton").text == "Версия базы данных изменилась. Обновите страницу."
+        return driver.find_element(By.ID, "energyBalanceRefreshButton").text == "Данные изменились. Обновить данные"
 
     WebDriverWait(browser, 5).until(detected)
 

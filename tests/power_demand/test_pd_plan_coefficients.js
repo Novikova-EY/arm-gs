@@ -67,7 +67,7 @@ for (const [scope, model, key] of [
     ['ez', 'EnergyZoneDemandParameter', 'combined_on_ees'],
     ['ez', 'RegionalEnergySystemDemandParameter', 'combined_on_ez'],
 ]) {
-    test(`${scope}/${model}: plan k is prefilled and editable; MW is not editable`, () => {
+    test(`${scope}/${model}: plan k is editable; ordinary combined MW stays read-only`, () => {
         const ctx = setup();
         const row = {
             demand_model_name: model, parameter_key: key, parent_fk_column: 'parent', parent_id: 7,
@@ -118,6 +118,37 @@ test('dependent calculated rows stay visible in every plan year', () => {
                 year, {[year]: true}, ctx.cfg, '100'), false);
         }
     }
+});
+
+test('plan-year max-power sum cells are editable inputs and carry save metadata', () => {
+    const ctx = setup();
+    const row = {
+        demand_model_name: 'RegionalEnergySystemDemandParameter',
+        parameter_key: 'max_power',
+        pd_coeff_max_power_formula_kind: 'res_subject_combined_on_es',
+        parent_fk_column: 'id_regional_energy_system', parent_id: 7,
+        year_values: ['300'], year_numeric_tooltips: ['300.125'], year_row_ids: [42],
+        entity_label: 'РЭС 7', parameter_label: 'Максимальное потребление мощности, МВт',
+    };
+    const cell = ctx.buildYearCell(row, 2026, 0, ctx.cfg, {2026: true});
+    const input = cell.children[0];
+
+    assert.equal(input.tag, 'input');
+    assert.equal(input.readOnly, undefined);
+    assert.equal(input.value, '300');
+    assert.equal(input.className.includes('fuel-param-input'), true);
+    assert.equal(input.attributes['data-pd-derived-max-power'], '1');
+    assert.equal(input.attributes['data-model'], row.demand_model_name);
+    assert.equal(input.attributes['data-parameter-key'], 'max_power');
+    assert.equal(input.attributes['data-slice'], '2026');
+    assert.equal(input.attributes['data-row-id'], '42');
+    assert.equal(input.attributes['data-parent-fk'], 'id_regional_energy_system');
+    assert.equal(input.attributes['data-parent-id'], '7');
+
+    const viewContext = setup(false);
+    const viewOnly = viewContext.buildYearCell(row, 2026, 0,
+        viewContext.cfg, {2026: true});
+    assert.equal(viewOnly.children[0].readOnly, true);
 });
 
 test('view-only users cannot edit plan k', () => {

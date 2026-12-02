@@ -42,7 +42,7 @@ class RussiaFederationAccumFixedCapitalParameter(db.Model, AuditMixin):
         back_populates="rf_economic_activity_accum_fixed_capital_parameters",
         lazy="noload",
     )
-    accumulated_fixed_capital_investment_mln_rub = db.Column(Numeric(25, 16), nullable=True)
+    accumulated_fixed_capital_investment_mln_rub = db.Column(Numeric(), nullable=True)
     note = db.Column(db.Text, nullable=True)
 
     created_at = db.Column(

@@ -866,8 +866,8 @@ def station_details(station_id):
     form = StationFilterForm()
     form_machines = MachineFilterSmallForm()
 
-    edit_roles = ["admin", "generation-admin", "generation-editor", "generation_admin", "generation_editor"]
-    fuel_edit_roles = ["admin", "fuel-admin", "fuel-editor"]
+    edit_roles = ["superadmin", "generation-admin", "generation-editor", "generation_admin", "generation_editor"]
+    fuel_edit_roles = ["superadmin", "fuel-admin", "fuel-editor"]
     can_edit = current_user.is_authenticated and any(
         role in current_user.role_names for role in edit_roles
     )
@@ -1887,8 +1887,8 @@ def station_logs(station_id):
 @handle_stale_data
 def rename_station_equipment_group_v2(station_id, equipment_group_id):
     """Переименование группы оборудования на странице электростанции."""
-    # Переименование группы – доступно admin, generation-admin, generation-editor
-    edit_roles = ["admin", "generation-admin", "generation-editor", "generation_admin", "generation_editor"]
+    # Переименование группы – доступно superadmin, generation-admin, generation-editor
+    edit_roles = ["superadmin", "generation-admin", "generation-editor", "generation_admin", "generation_editor"]
     can_edit = current_user.is_authenticated and any(
         role in current_user.role_names for role in edit_roles
     )
@@ -2056,7 +2056,7 @@ def rename_station_equipment_group_v2(station_id, equipment_group_id):
 def delete_station_equipment_group_type_links(station_id):
     """Удаление «пустой» привязки типа группы оборудования к электростанции (без группы в топливе)."""
     edit_roles = [
-        "admin",
+        "superadmin",
         "generation-admin",
         "generation-editor",
         "generation_admin",
@@ -2138,7 +2138,7 @@ def station_details_tbody(station_id):
     rounding_digits = rd_tb if rd_tb is not None else 1
 
     # Проверяем права пользователя (включая generation-admin, generation-editor)
-    edit_roles = ['admin', 'generation-admin', 'generation-editor', 'generation_admin', 'generation_editor']
+    edit_roles = ['superadmin', 'generation-admin', 'generation-editor', 'generation_admin', 'generation_editor']
     can_edit = any(role in current_user.role_names for role in edit_roles) if current_user.is_authenticated else False
 
     current_version_id = get_current_db_version_id()
@@ -2184,7 +2184,7 @@ def station_details_station_energy_row(station_id):
     end_year = request.args.get("end_year", get_filter_end_year(), type=int)
     rounding_digits = _rounding_for_station_energy_fragment("rounding_digits_gen")
     edit_roles = [
-        "admin",
+        "superadmin",
         "generation-admin",
         "generation-editor",
         "generation_admin",
@@ -2263,7 +2263,7 @@ def station_details_station_gaes_charge_row(station_id):
     end_year = request.args.get("end_year", get_filter_end_year(), type=int)
     rounding_digits = _rounding_for_station_energy_fragment("rounding_digits_gaes")
     edit_roles = [
-        "admin",
+        "superadmin",
         "generation-admin",
         "generation-editor",
         "generation_admin",
@@ -2331,7 +2331,7 @@ def station_details_station_owner_energy_row(station_id):
     end_year = request.args.get("end_year", get_filter_end_year(), type=int)
     rounding_digits = _rounding_for_station_energy_fragment("rounding_digits_gen")
     edit_roles = [
-        "admin",
+        "superadmin",
         "generation-admin",
         "generation-editor",
         "generation_admin",
@@ -2476,7 +2476,7 @@ def station_details_energy_value(station_id):
         abort(404)
 
     edit_roles = {
-        "admin", "generation-admin", "generation-editor",
+        "superadmin", "generation-admin", "generation-editor",
         "generation_admin", "generation_editor",
     }
     can_edit = current_user.is_authenticated and bool(
@@ -2663,10 +2663,10 @@ def station_details_meta_value(station_id):
         abort(404)
 
     edit_roles = {
-        "admin", "generation-admin", "generation-editor",
+        "superadmin", "generation-admin", "generation-editor",
         "generation_admin", "generation_editor",
     }
-    fuel_edit_roles = {"admin", "fuel-admin", "fuel-editor"}
+    fuel_edit_roles = {"superadmin", "fuel-admin", "fuel-editor"}
     can_edit = current_user.is_authenticated and bool(
         edit_roles.intersection(current_user.role_names)
     )
@@ -2829,7 +2829,7 @@ def station_details_station_snee_energy_consumption_row(station_id):
     end_year = request.args.get("end_year", get_filter_end_year(), type=int)
     rounding_digits = _rounding_for_station_energy_fragment("rounding_digits_gen")
     edit_roles = {
-        "admin", "generation-admin", "generation-editor",
+        "superadmin", "generation-admin", "generation-editor",
         "generation_admin", "generation_editor",
     }
     can_edit = current_user.is_authenticated and bool(

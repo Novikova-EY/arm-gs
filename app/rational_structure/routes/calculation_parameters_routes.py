@@ -1,6 +1,6 @@
 from decimal import Decimal, InvalidOperation
 
-from flask import abort, current_app, flash, jsonify, redirect, render_template, request, url_for
+from flask import abort, current_app, flash, jsonify, redirect, render_template, request, send_file, url_for
 from flask_login import current_user, login_required
 from flask_wtf import FlaskForm
 from sqlalchemy.exc import SQLAlchemyError
@@ -9,6 +9,7 @@ from app.common.services.database_version_filter import get_current_db_version_i
 from app.common.services.help_services import format_decimal_for_display
 from app.extensions import db
 from app.logs.services.logging_service import log_to_db
+from app.rational_structure.access import can_edit_rational_structure, rational_structure_edit_required
 from app.rational_structure.routes import rational_structure_module_bp
 from app.rational_structure.services.calculation_parameters_services import (
     PARAMETERS,
@@ -20,6 +21,9 @@ from app.rational_structure.services.calculation_parameters_services import (
     save_calculation_parameters,
     save_calculation_table_cell,
     _technology_modernization_cost_for_row,
+)
+from app.rational_structure.services.calculation_technology_export_services import (
+    export_calculation_technologies_to_excel,
 )
 from app.rational_structure.services.calculation_technology_columns import TECHNOLOGY_DISPLAY_DIGITS
 
@@ -140,9 +144,40 @@ def _check_database_version(version_id):
     return True
 
 
+@rational_structure_module_bp.route("/calculation_parameters/technology_export", methods=["GET"])
+@login_required
+def export_calculation_technologies():
+    version_id = get_current_db_version_id()
+    selected_id = request.args.get("calculation_id", type=int)
+    if "calculation_id" in request.args and selected_id is None:
+        abort(400, "Некорректный номер расчета.")
+    try:
+        context = build_calculation_parameters_context(version_id, selected_id)
+    except ValueError as exc:
+        abort(404, str(exc))
+    if selected_id is not None and context["calculation"].id != selected_id:
+        return redirect(url_for(
+            "rational_structure_module_bp.export_calculation_technologies",
+            calculation_id=context["calculation"].id,
+        ))
+
+    excel_file = export_calculation_technologies_to_excel(context)
+    return send_file(
+        excel_file,
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        as_attachment=True,
+        download_name=f"Технологии_расчет_{context['calculation'].number}.xlsx",
+    )
+
+
 @rational_structure_module_bp.route("/calculation_parameters", methods=["GET", "POST"])
 @login_required
 def calculation_parameters():
+    can_edit = can_edit_rational_structure()
+    if request.method == "POST" and not can_edit:
+        if request.is_json:
+            return jsonify(ok=False, error="Недостаточно прав для редактирования параметров."), 403
+        abort(403)
     version_id = get_current_db_version_id()
     selected_id = request.args.get("calculation_id", type=int)
     if "calculation_id" in request.args and selected_id is None:
@@ -165,10 +200,7 @@ def calculation_parameters():
         abort(404, "Расчет не найден для текущей версии базы данных.")
 
     form = FlaskForm()
-    can_edit = current_user.has_admin
     if request.method == "POST" and request.is_json:
-        if not can_edit:
-            return jsonify(ok=False, error="Недостаточно прав для редактирования параметров."), 403
         payload = request.get_json(silent=True)
         if not isinstance(payload, dict):
             return jsonify(ok=False, error="Некорректные данные параметра."), 400
@@ -267,8 +299,6 @@ def calculation_parameters():
         return jsonify(response)
 
     if request.method == "POST":
-        if not can_edit:
-            abort(403)
         if not form.validate_on_submit():
             flash("Не удалось проверить форму. Обновите страницу и повторите сохранение.", "danger")
             return _render_parameters(context, form=form, can_edit=can_edit, status=400)
@@ -312,9 +342,8 @@ def calculation_parameters():
 
 @rational_structure_module_bp.route("/calculation_parameters/new", methods=["POST"])
 @login_required
+@rational_structure_edit_required
 def create_calculation_parameters():
-    if not current_user.has_admin:
-        abort(403)
     form = FlaskForm()
     if not form.validate_on_submit():
         flash("Не удалось проверить форму. Обновите страницу и повторите действие.", "danger")

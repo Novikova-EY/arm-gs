@@ -1,0 +1,10 @@
+{% macro date_range(date_from, date_to) %}
+    <div style="min-width: 8.5rem;">
+        <label for="logs-date-from" class="form-label mb-0 small">Дата с</label>
+        <input type="date" id="logs-date-from" name="date_from" class="form-control" value="{{ date_from or '' }}">
+    </div>
+    <div style="min-width: 8.5rem;">
+        <label for="logs-date-to" class="form-label mb-0 small">Дата по</label>
+        <input type="date" id="logs-date-to" name="date_to" class="form-control" value="{{ date_to or '' }}">
+    </div>
+{% endmacro %}

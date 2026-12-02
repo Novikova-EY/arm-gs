@@ -8,7 +8,45 @@ from openpyxl import load_workbook
 from app.api.services.output_documents_excel_export_services import (
     GENERATION_STATIONS_GENERATION_COLUMN,
     build_dataset_excel_bytes,
+    load_output_document_payload_for_excel,
 )
+
+
+def test_mock_dataset_excel_uses_live_profile_payload(monkeypatch):
+    from app.rational_structure.services import daily_graph_services
+
+    payload = {
+        "dataset": "rational_struct_load_graf_import_to_java",
+        "rows": [
+            {
+                "Код энергозоны": 1,
+                "Год": "2017–2020",
+                "Период": 1,
+                "Значение нагрузки, МВт": 0.937,
+                "external_code": "zone-ref-uuid",
+            }
+        ],
+    }
+    calls = []
+
+    def load_live_dataset(*, database_version=None):
+        calls.append(database_version)
+        return payload
+
+    monkeypatch.setattr(
+        daily_graph_services, "daily_graph_export_dataset", load_live_dataset
+    )
+    loaded = load_output_document_payload_for_excel(
+        "rational_struct_load_graf_import_to_java"
+    )
+    worksheet = load_workbook(build_dataset_excel_bytes(loaded)).active
+
+    assert calls == [None]
+    assert worksheet.title == "rational_struct_load_graf_import_to_java"[:31]
+    assert worksheet.cell(row=1, column=1).value == "Код энергозоны"
+    assert worksheet.cell(row=2, column=1).value == 1
+    assert worksheet.cell(row=2, column=4).value == 0.937
+    assert worksheet.cell(row=2, column=5).value == "zone-ref-uuid"
 
 
 def test_generation_stations_capacity_is_displayed_with_six_decimal_places():

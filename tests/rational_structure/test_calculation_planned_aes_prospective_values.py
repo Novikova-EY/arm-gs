@@ -9,6 +9,7 @@ from app.generation.prospective_places.models import (
 )
 from app.rational_structure.services import calculation_parameters_services as services
 from app.refdata.models.refdata_for_stations.technologies.equipment_group_model import EquipmentGroupType
+from equipment_group_test_data import insert_equipment_group_types
 from app.refdata.models.refdata_for_stations.technologies.technology_availability_model import TechnologyAvailability
 from test_calculation_pages import calculation_database, database
 
@@ -90,9 +91,9 @@ def test_closed_aes_and_ges_rows_are_red_and_show_zero_capital_cost(
     calculation_database, monkeypatch,
 ):
     db.session.execute(TechnologyAvailability.__table__.insert(), {
-        "id": 501, "name": "Закрытая", "database_version_id": 2,
+        "id": 501, "name": "Закрытая", "database_version_id": 1,
     })
-    db.session.execute(EquipmentGroupType.__table__.insert(), [
+    insert_equipment_group_types([
         {
             "id": 501, "name": "Закрытая группа", "id_station_type": 1,
             "id_technology_availability": 501, "database_version_id": 1,

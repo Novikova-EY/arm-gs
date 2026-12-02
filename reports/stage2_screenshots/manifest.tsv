@@ -1,0 +1,23 @@
+file	route	title	display_name
+application_home.png	/	АРМ Генеральная схема	ФИО пользователя
+output_documents.png	/output_documents_transfer	Выгрузка данных для выходных документов	ФИО пользователя
+ecology_home.png	/ecology/	Экология	ФИО пользователя
+ecology_gis_tek_pg.png	/ecology/gis_tek/pg/	Парниковые газы (ПГ) - отчетные данные ГИС ТЭС	ФИО пользователя
+ecology_gis_tek_zv.png	/ecology/gis_tek/pollutants/	Загрязняющие вещества (ЗВ) - отчетные данные ГИС ТЭС	ФИО пользователя
+ecology_analysis_pg.png	/ecology/analysis/pg-vse/	Парниковые газы (с котельными)	ФИО пользователя
+ecology_operating_tes.png	/ecology/operating_tes/vsego/obemy/	Расчет по действующим ТЭС	ФИО пользователя
+ecology_new_tes.png	/ecology/new_tes/vsego/obemy/	Расчет по новым ТЭС	ФИО пользователя
+ecology_totals.png	/ecology/totals_summary/pg-vse/	Парниковые газы (с котельными) - агрегационные суммы	ФИО пользователя
+rational_home.png	/rational_structure/	Рациональная структура генерации	ФИО пользователя
+rational_territory_inputs.png	/rational_structure/territory_inputs	Исходные данные по территориям	ФИО пользователя
+rational_technical_hub.png	/rational_structure/technical_characteristics/hub	Технические характеристики энергооборудования	ФИО пользователя
+rational_technical_characteristics.png	/rational_structure/technical_characteristics	Технические характеристики турбин (Техинспекция)	ФИО пользователя
+rational_equipment_runtime.png	/rational_structure/equipment_runtime	Расчет наработки ЕГО	ФИО пользователя
+rational_calculation_parameters.png	/rational_structure/calculation_parameters	Данные для расчета рациональной структуры	ФИО пользователя
+rational_daily_graphs.png	/rational_structure/daily_graphs	Суточные графики	ФИО пользователя
+rational_marginal_price.png	/rational_structure/marginal_price	Расчет замыкающей цены	ФИО пользователя
+rational_results_technologies.png	/rational_structure/calculated_values/technologies	Оптимизированные функционалы	ФИО пользователя
+rational_results_powers.png	/rational_structure/calculated_values/powers	Мощности по технологиям и районам	ФИО пользователя
+ecology_module_home.png	/ecology/	Стартовая страница модуля «Экология»	ФИО пользователя
+fuel_data_transfer.png	/fuel/ecology_summary/	Передача данных из модуля «Топливо» в модуль «Экология»	ФИО пользователя
+fuel_data_review.png	/ecology/operating_tes/fuel_submissions/<id>/	Сопоставление и акцептование топливных данных	ФИО пользователя

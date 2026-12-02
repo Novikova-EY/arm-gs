@@ -14,6 +14,36 @@ from app.power_demand.services.formula_text.pd_summary_formula_row_resolver impo
 from app.power_demand.services.power_demand_summary_formula_registry import get_formula_def
 
 
+def test_max_power_sum_formula_keys_are_resolved_for_coeff_rows() -> None:
+    res = {
+        "demand_model_name": "RegionalEnergySystemDemandParameter",
+        "parameter_key": "max_power",
+        "pd_coeff_max_power_formula_kind": "res_subject_combined_on_es",
+    }
+    oes = {
+        "demand_model_name": "UnionEnergySystemDemandParameter",
+        "parameter_key": "max_power",
+        "pd_coeff_max_power_formula_kind": "oes_res_combined_on_oes",
+    }
+    ees = {
+        "demand_model_name": "EnergySystemTypeDemandParameter",
+        "parameter_key": "max_power",
+        "entity_kind": "oes_top_aggregate",
+        "pd_coeff_max_power_formula_kind": "ees_oes_combined_on_ees",
+    }
+
+    expected = [
+        (res, "coeff_res_max_power_from_subject_combined_on_es"),
+        (oes, "oes_ues_max_power_from_res_combined_on_oes"),
+        (ees, "oes_ees_max_power_from_oes_combined_on_ees"),
+    ]
+    for row, formula_key in expected:
+        assert resolve_pd_summary_parameter_formula_base_key(row) == formula_key
+        definition = get_formula_def(formula_key)
+        assert definition is not None
+        assert "плановых годов" in definition.default_text
+
+
 def test_strip_pd_formula_nt_suffix() -> None:
     assert strip_pd_formula_nt_suffix("oes_ees_russia_calc_max_with_nt") == (
         "oes_ees_russia_calc_max"

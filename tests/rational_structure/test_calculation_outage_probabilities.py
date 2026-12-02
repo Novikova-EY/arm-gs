@@ -2,6 +2,8 @@ from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from app.rational_structure.services import calculation_parameters_services as calculation_service
 
 
@@ -82,36 +84,48 @@ def test_other_technologies_have_zero_outage_probabilities():
     }
 
 
-def test_co2_per_energy_uses_matching_lcoe_equipment_value():
+def test_non_thermal_technology_has_zero_co2_emissions():
+    technology = SimpleNamespace(name="ВВЭР-1200", fuel_category=None)
+
+    co2_per_fuel, co2_per_energy = calculation_service._lcoe_thermal_co2_values(
+        technology, "АЭС", {},
+    )
+
+    assert co2_per_fuel == Decimal("0")
+    assert co2_per_energy == Decimal("0")
+
+
+@pytest.mark.parametrize(
+    ("fuel", "column_label", "condensing", "cogeneration", "expected"),
+    (
+        ("gas", "КЭС_газ>170", "100", "", "159"),
+        ("coal", "КЭС_уг>170", "200", "", "552"),
+        ("gas", "ТЭЦ_газ>170", "100", "50", "239"),
+        ("coal", "ТЭЦ_уг>170", "200", "75", "759"),
+    ),
+)
+def test_thermal_co2_per_energy_uses_lcoe_fuel_consumption(
+    monkeypatch, fuel, column_label, condensing, cogeneration, expected,
+):
+    column = {"key": "source-column", "label": column_label}
     parameters = {
-        "columns": [{
-            "key": "7",
-            "label": "АЭС 1200",
-            "group_columns": [{
-                "key": "7",
-                "group_id": 7,
-                "energy_zone_id": 3,
-                "power_range": "",
-                "source_column": {"key": "1003", "label": "АЭС 1200"},
-            }],
-        }],
-        "source_columns": [{"key": "1003", "label": "АЭС 1200"}],
-        "rows": [{
-            "key": "1040",
-            "indicator": "Удельные выбросы ПГ на единицу энергии",
-            "source_values": {"7": "12,75"},
-            "values": {"1003": "0"},
-        }],
+        "rows": [
+            {"key": "1011", "values": {"source-column": condensing}},
+            {"key": "1012", "values": {"source-column": cogeneration}},
+        ],
     }
-    technology = SimpleNamespace(
-        name="ВВЭР-1200", equipment_group_type_id=None, energy_zone_id=3,
+    technology = SimpleNamespace(name=column_label, fuel_category=fuel)
+    monkeypatch.setattr(
+        calculation_service, "_lcoe_thermal_column",
+        lambda *_args, **_kwargs: column,
     )
 
-    value = calculation_service._lcoe_co2_per_energy_value(
-        technology, "АЭС", "3", parameters,
+    co2_per_fuel, co2_per_energy = calculation_service._lcoe_thermal_co2_values(
+        technology, "ТЭС", parameters,
     )
 
-    assert value == Decimal("12.75")
+    assert co2_per_fuel == (Decimal("1590") if fuel == "gas" else Decimal("2760"))
+    assert co2_per_energy == Decimal(expected)
 
 
 def test_co2_per_energy_is_included_in_calculation_table(monkeypatch):
@@ -154,7 +168,8 @@ def test_co2_per_energy_is_included_in_calculation_table(monkeypatch):
         [SimpleNamespace(id=3, number="3", name="Энергозона 3")],
     )
 
-    assert rows[0]["audit_numeric_values"]["co2_per_energy"] == "18.625"
+    assert rows[0]["audit_numeric_values"]["co2_per_fuel"] == "0"
+    assert rows[0]["audit_numeric_values"]["co2_per_energy"] == "0"
 
 
 def test_hydro_and_closed_aes_capital_and_modernization_costs_are_zero(monkeypatch):

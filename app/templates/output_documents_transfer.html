@@ -1,5 +1,5 @@
 {% extends 'hub_base.html' %} {% block body_class %}home-outline-page
-output-docs-page{% endblock %} {% block title %}Передача данных для выходных
+output-docs-page{% endblock %} {% block title %}Выгрузка данных для выходных
 документов{% endblock %} {% block extra_head %}
 <style>
   .output-docs-page .output-docs-wrap {
@@ -174,11 +174,11 @@ output-docs-page{% endblock %} {% block title %}Передача данных д
 {% set datasets_2027 = ('daymonth_info', 'hour_info', 'month_info') %}
 {% set future_datasets = datasets_2027 + ('line_capital_investments', 'newlines_building', 'substations_customers_info', 'substations_load_info', 'substations_overload_transformer', 'substations_transformer_info') %}
 {% macro document_label(item) -%}
-<span>{{ item.filename }}{% if item.dataset in ('general_info', 'generation_machines_changes', 'generation_stations_changes', 'power_energy_export_import_country', 'rational_struct_functionals', 'rational_struct_k0', 'rational_struct_load_graf_import_to_java', 'rational_struct_zones', 'rational_struct_base') %}<span class="home-outline__soon-mark" title="Скоро будет разработано"><i class="bi bi-clock" aria-hidden="true"></i>Скоро</span>{% elif item.dataset in future_datasets %}<span class="home-outline__soon-mark" title="{% if item.dataset in datasets_2027 %}Разработка запланирована на 2027 год{% else %}Разработка запланирована на перспективу{% endif %}"><i class="bi bi-calendar-event" aria-hidden="true"></i>{% if item.dataset in datasets_2027 %}2027{% else %}Перспектива{% endif %}</span>{% elif item.dataset == 'load_forecast' %}<span class="home-outline__soon-mark" title="Дублирующий набор данных"><i class="bi bi-files" aria-hidden="true"></i>Дубль</span>{% endif %}</span>
+<span>{{ item.filename }}{% if item.dataset in ('general_info', 'generation_stations_changes', 'rational_struct_base') %}<span class="home-outline__soon-mark" title="Скоро будет разработано"><i class="bi bi-clock" aria-hidden="true"></i>Скоро</span>{% elif item.dataset in future_datasets %}<span class="home-outline__soon-mark" title="{% if item.dataset in datasets_2027 %}Разработка запланирована на 2027 год{% else %}Разработка запланирована на перспективу{% endif %}"><i class="bi bi-calendar-event" aria-hidden="true"></i>{% if item.dataset in datasets_2027 %}2027{% else %}Перспектива{% endif %}</span>{% elif item.dataset == 'load_forecast' %}<span class="home-outline__soon-mark" title="Дублирующий набор данных"><i class="bi bi-files" aria-hidden="true"></i>Дубль</span>{% endif %}</span>
 {%- endmacro %}
 <div class="home-outline">
   <div class="home-outline__title-row">
-    <h1 class="home-outline__title">Передача данных для выходных документов</h1>
+    <h1 class="home-outline__title">Выгрузка данных для выходных документов</h1>
   </div>
 
   <div class="output-docs-wrap">
@@ -210,6 +210,10 @@ output-docs-page{% endblock %} {% block title %}Передача данных д
         {% endif %} {% for row in versions %}
         <option
           value="{{ row.database_version }}"
+          data-planning-scheme="{{ row.planning_scheme or '' }}"
+          data-current-year="{{ row.current_year or '' }}"
+          data-period-start="{{ row.period_start or '' }}"
+          data-period-end="{{ row.period_end or '' }}"
           {% if selected_version_id and row.database_version == selected_version_id %}selected{% endif %}
         >
           {{ row.database_version }}{% if row.version_number %} – {{
@@ -218,6 +222,7 @@ output-docs-page{% endblock %} {% block title %}Передача данных д
         </option>
         {% endfor %}
       </select>
+      <div id="output-doc-version-period" class="form-text mt-2" aria-live="polite"></div>
     </div>
 
     <div class="output-docs-columns">
@@ -232,7 +237,7 @@ output-docs-page{% endblock %} {% block title %}Передача данных д
           <div class="home-outline__tiles">
             {% for item in group.files %}
             <div class="output-doc-row">
-              {% if item.dataset in ('generation_machines_changes', 'generation_stations_changes') %}
+              {% if item.dataset == 'generation_stations_changes' %}
               <span
                 class="home-outline__tile is-disabled output-doc-inactive"
                 aria-disabled="true"
@@ -244,12 +249,13 @@ output-docs-page{% endblock %} {% block title %}Передача данных д
               </span>
               {% elif item.kind in ('mock', 'external') %}
               <a
-                class="home-outline__tile{% if item.dataset in ('rational_struct_export_from_java_powers', 'rational_struct_export_from_java_technologies') %} output-doc-result{% endif %}"
-                href="{% if item.kind == 'mock' %}{{ url_for('static', filename='mocks/' ~ item.filename) }}{% else %}http://10.31.224.135:8080/api/v1/external-sync/views/ge_stage/v_{{ item.dataset }}{% endif %}"
+                class="home-outline__tile{% if item.dataset in ('rational_struct_export_from_java_powers', 'rational_struct_export_from_java_technologies') %} output-doc-result{% endif %}{% if item.dataset == 'rational_struct_load_graf_import_to_java' %} output-doc-dataset output-doc-mock-export{% endif %}"
+                {% if item.dataset == 'rational_struct_load_graf_import_to_java' %}data-dataset="{{ item.dataset }}" data-mock-export{% endif %}
+                href="{% if item.dataset == 'rational_struct_load_graf_import_to_java' %}{{ url_for('daily_graphs_mock_export', database_version=selected_version_id) }}{% elif item.kind == 'mock' %}{{ url_for('static', filename='mocks/' ~ item.filename) }}{% else %}http://10.31.224.135:8080/api/v1/external-sync/views/ge_stage/v_{{ item.dataset }}{% endif %}"
                 target="_blank"
                 rel="noopener noreferrer"
                 data-no-preloader
-                title="{% if item.kind == 'mock' %}Mock: GET {{ url_for('static', filename='mocks/' ~ item.filename) }}{% else %}GET /api/v1/external-sync/views/ge_stage/v_{{ item.dataset }}{% endif %}"
+                title="{% if item.dataset == 'rational_struct_load_graf_import_to_java' %}GET {{ url_for('daily_graphs_mock_export', database_version=selected_version_id) }}{% elif item.kind == 'mock' %}Mock: GET {{ url_for('static', filename='mocks/' ~ item.filename) }}{% else %}GET /api/v1/external-sync/views/ge_stage/v_{{ item.dataset }}{% endif %}"
               >
                 <i class="bi bi-file-earmark-code" aria-hidden="true"></i>
                 {{ document_label(item) }}
@@ -303,11 +309,22 @@ output-docs-page{% endblock %} {% block title %}Передача данных д
                 <i class="bi bi-table" aria-hidden="true"></i>
               </a>
               {% endif %}
-              {% if can_export_excel and item.kind in ('dataset', 'versions_list') %}
+              {% if can_export_excel and item.kind in ('dataset', 'versions_list', 'mock') %}
                 {% if item.enabled and item.kind == 'versions_list' %}
                 <a
                   class="output-doc-excel-btn"
                   href="{{ url_for('start.export_output_document_excel', dataset=item.dataset) }}"
+                  data-no-preloader
+                  title="Выгрузить {{ item.filename }} в Excel"
+                  aria-label="Выгрузить {{ item.filename }} в Excel"
+                >
+                  <i class="bi bi-file-earmark-excel" aria-hidden="true"></i>
+                </a>
+                {% elif item.enabled and item.kind == 'mock' %}
+                <a
+                  class="output-doc-excel-btn output-doc-excel"
+                  data-dataset="{{ item.dataset }}"
+                  href="{{ url_for('start.export_output_document_excel', dataset=item.dataset, database_version=selected_version_id) }}"
                   data-no-preloader
                   title="Выгрузить {{ item.filename }} в Excel"
                   aria-label="Выгрузить {{ item.filename }} в Excel"
@@ -336,6 +353,43 @@ output-docs-page{% endblock %} {% block title %}Передача данных д
                 {% endif %}
               {% endif %}
             </div>
+            {% if group.title == 'gs_sipr' and item.dataset == 'load_forecast' %}
+            <div class="output-doc-row">
+              {% if selected_version_id %}
+              <a
+                class="home-outline__tile output-doc-dataset"
+                data-dataset="tesfuel_info"
+                data-tesfuel-json
+                href="{{ url_for('fuel_bp.tesfuel_info_export', database_version=selected_version_id, start_year=tesfuel_start_year, end_year=tesfuel_end_year) }}"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-no-preloader
+                title="GET /fuel/tesfuel_info/export"
+              >
+                <i class="bi bi-file-earmark-code" aria-hidden="true"></i>
+                <span>tesfuel_info.json</span>
+              </a>
+              <a
+                class="output-doc-excel-btn"
+                data-tesfuel-export
+                href="{{ url_for('fuel_bp.tesfuel_info_export_excel', database_version=selected_version_id, start_year=tesfuel_start_year, end_year=tesfuel_end_year) }}"
+                data-no-preloader
+                title="Выгрузить потребность ТЭС в топливе в Excel"
+                aria-label="Выгрузить потребность ТЭС в топливе в Excel"
+              >
+                <i class="bi bi-file-earmark-excel" aria-hidden="true"></i>
+              </a>
+              {% else %}
+              <span class="home-outline__tile output-doc-dataset is-disabled" aria-disabled="true" tabindex="-1">
+                <i class="bi bi-file-earmark-code" aria-hidden="true"></i>
+                <span>tesfuel_info.json</span>
+              </span>
+              <span class="output-doc-excel-btn is-disabled" aria-disabled="true">
+                <i class="bi bi-file-earmark-excel" aria-hidden="true"></i>
+              </span>
+              {% endif %}
+            </div>
+            {% endif %}
             {% endfor %}
           </div>
         </section>
@@ -352,11 +406,69 @@ output-docs-page{% endblock %} {% block title %}Передача данных д
     if (!select) return;
     var links = document.querySelectorAll(".output-doc-dataset");
     var excelLinks = document.querySelectorAll(".output-doc-excel");
+    var tesfuelJsonLinks = document.querySelectorAll("[data-tesfuel-json]");
+    var tesfuelExportLinks = document.querySelectorAll("[data-tesfuel-export]");
+    var periodLabel = document.getElementById("output-doc-version-period");
+
+    function updateTesfuelLinks(versionId, option) {
+      if (!versionId || !option) return;
+
+      var currentYear = Number(option.dataset.currentYear) || 0;
+      var periodStart = Number(option.dataset.periodStart) || 0;
+      var periodEnd = Number(option.dataset.periodEnd) || 0;
+      var years = [];
+      if (periodStart > 0 && periodEnd > 0) {
+        for (var year = Math.min(periodStart, periodEnd); year <= Math.max(periodStart, periodEnd); year += 1) {
+          years.push(year);
+        }
+      }
+      if (currentYear > 0) years.push(currentYear - 1, currentYear);
+      var exportStart = years.length ? Math.min.apply(null, years) : null;
+      var exportEnd = years.length ? Math.max.apply(null, years) : null;
+      var scheme = option.dataset.planningScheme === "sipr" ? "СиПР" :
+        option.dataset.planningScheme === "gs" ? "Генсхема" : "Период планирования";
+
+      if (periodLabel) {
+        if (periodStart > 0 && periodEnd > 0) {
+          periodLabel.textContent = scheme + ": " + Math.min(periodStart, periodEnd) + "–" + Math.max(periodStart, periodEnd);
+          if (exportStart && exportEnd) {
+            periodLabel.textContent += ". Период выгрузки: " + exportStart + "–" + exportEnd;
+          }
+        } else if (exportStart && exportEnd) {
+          periodLabel.textContent = "Период выгрузки " + scheme + ": " + exportStart + "–" + exportEnd;
+        } else {
+          periodLabel.textContent = "Период лет не задан";
+        }
+      }
+
+      [ ...tesfuelJsonLinks, ...tesfuelExportLinks ].forEach(function (link) {
+        var targetUrl = new URL(link.href, window.location.origin);
+        targetUrl.searchParams.set("database_version", versionId);
+        if (exportStart && exportEnd) {
+          targetUrl.searchParams.set("start_year", exportStart);
+          targetUrl.searchParams.set("end_year", exportEnd);
+        } else {
+          targetUrl.searchParams.delete("start_year");
+          targetUrl.searchParams.delete("end_year");
+        }
+        link.href = targetUrl.toString();
+      });
+    }
+
     function updateLinks() {
       var versionId = select.value;
+      var selectedOption = select.options[select.selectedIndex];
       links.forEach(function (link) {
+        if (link.hasAttribute("data-tesfuel-json")) return;
         var dataset = link.getAttribute("data-dataset");
         if (!versionId || !dataset) return;
+        if (link.hasAttribute("data-mock-export")) {
+          var mockUrl = new URL(link.href, window.location.origin);
+          mockUrl.searchParams.set("database_version", versionId);
+          link.href = mockUrl.toString();
+          link.title = "GET " + mockUrl.pathname + "?database_version=" + versionId;
+          return;
+        }
         link.href =
           "/api/datasets/" +
           encodeURIComponent(versionId) +
@@ -373,8 +485,10 @@ output-docs-page{% endblock %} {% block title %}Передача данных д
           "?database_version=" +
           encodeURIComponent(versionId);
       });
+      updateTesfuelLinks(versionId, selectedOption);
     }
     select.addEventListener("change", updateLinks);
+    updateLinks();
   })();
 </script>
 {% endif %} {% endblock %}

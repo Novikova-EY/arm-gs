@@ -1,3 +1,5 @@
+from .daily_graph_value_model import DailyGraphValue
+from .daily_graph_zone_model import DailyGraphZone
 from .equipment_technical_characteristic_model import EquipmentTechnicalCharacteristic
 from .calculation_workbook_model import CalculationWorkbook
 from .calculation_model import (
@@ -18,6 +20,8 @@ TurbineTechnicalCharacteristic = EquipmentTechnicalCharacteristic
 
 __all__ = [
     "CalculationWorkbook",
+    "DailyGraphValue",
+    "DailyGraphZone",
     "RationalStructureCalculation",
     "RationalStructureCalculationParameter",
     "RationalStructureCalculationFunctional",

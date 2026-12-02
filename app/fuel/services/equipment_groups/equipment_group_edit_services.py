@@ -45,6 +45,7 @@ from app.refdata.models.energy_systems.energy_unit_model import EnergyUnit
 from app.refdata.models.refdata_for_stations.technologies.equipment_group_model import (
     EquipmentGroupType,
 )
+from app.refdata.models.refdata_for_stations.station.station_type_model import StationType
 from app.generation.models.machine.machine_model import Machine
 from app.fuel.models.fue_machine_fuel_param_model import MachineFuelParam
 from app.common.services.database_version_filter import filter_by_explicit_db_version
@@ -69,6 +70,53 @@ def _effective_group_database_version_id(group) -> int | None:
     if gv is not None:
         return gv
     return get_current_db_version_id()
+
+
+def _equipment_group_type_choices(group):
+    query = filter_by_explicit_db_version(
+        EquipmentGroupType.query,
+        EquipmentGroupType,
+        _effective_group_database_version_id(group),
+    ).filter(EquipmentGroupType.station_type.has(StationType.name.ilike("тэс")))
+    return [
+        ("", "–"),
+        *[
+            (str(item.id), ((item.name or str(item.id)).strip() or "–"))
+            for item in query.order_by(
+                EquipmentGroupType.display_order.asc().nullslast(),
+                EquipmentGroupType.name,
+                EquipmentGroupType.id,
+            ).all()
+        ],
+    ]
+
+
+def _regional_district_choices(group, group_version_id):
+    query = filter_by_explicit_db_version(
+        RegionalDistrict.query, RegionalDistrict, group_version_id
+    )
+    rows = query.order_by(RegionalDistrict.name, RegionalDistrict.id).all()
+    selected_id = getattr(group, "regional_district_id", None)
+    choices_by_name = {}
+    name_order = []
+
+    for district in rows:
+        label = (district.name or str(district.id)).strip()
+        key = " ".join(label.split()).casefold() or f"id:{district.id}"
+        current = choices_by_name.get(key)
+        if current is None:
+            choices_by_name[key] = (district.id, label)
+            name_order.append(key)
+        elif district.id == selected_id:
+            choices_by_name[key] = (district.id, label)
+
+    return [
+        ("", "–"),
+        *[
+            (str(district_id), label)
+            for district_id, label in (choices_by_name[key] for key in name_order)
+        ],
+    ]
 
 
 def _load_composite_member_groups(group: EquipmentGroup) -> list[dict]:
@@ -420,13 +468,7 @@ def _build_equipment_group_edit_context_after_coerce(group, group_version_id):
     ]
 
     # Субъект РФ и Региональная энергосистема (regional_district_id, regional_energy_system_id)
-    rd_query = filter_by_explicit_db_version(
-        RegionalDistrict.query, RegionalDistrict, group_version_id
-    )
-    regional_district_choices = [
-        ("", "–"),
-        *[(str(r.id), r.name or str(r.id)) for r in rd_query.order_by(RegionalDistrict.name).all()],
-    ]
+    regional_district_choices = _regional_district_choices(group, group_version_id)
     res_query = filter_by_explicit_db_version(
         RegionalEnergySystem.query, RegionalEnergySystem, group_version_id
     )
@@ -528,23 +570,8 @@ def _build_equipment_group_edit_context_after_coerce(group, group_version_id):
             return "–"
         return _label_for(choices, str(val))
 
-    # Типы групп оборудования (refdata): та же эффективная версия, что и при сохранении
-    eg_type_query = filter_by_explicit_db_version(
-        EquipmentGroupType.query,
-        EquipmentGroupType,
-        _effective_group_database_version_id(group),
-    )
-    equipment_group_type_choices = [
-        ("", "–"),
-        *[
-            (str(t.id), ((t.name or str(t.id)).strip() or "–"))
-            for t in eg_type_query.order_by(
-                EquipmentGroupType.display_order.asc().nullslast(),
-                EquipmentGroupType.name,
-                EquipmentGroupType.id,
-            ).all()
-        ],
-    ]
+    # Типы групп оборудования ТЭС в эффективной версии БД.
+    equipment_group_type_choices = _equipment_group_type_choices(group)
     tids = set()
     for lnk in display_links:
         if lnk.equipment_group_type_id is not None:

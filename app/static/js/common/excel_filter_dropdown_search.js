@@ -175,7 +175,9 @@
             primary.indeterminate = selectedCount > 0 && selectedCount < group.entries.length;
             entries.push(...group.entries);
         });
-        if (!menu.matches(".refdata-filter-menu")) sortOptionRows(entries);
+        if (!menu.matches(".refdata-filter-menu, [data-filter-preserve-order]")) {
+            sortOptionRows(entries);
+        }
 
         menuState.set(menu, {search, groups, noResults});
         if (!hasCustomSearch) {

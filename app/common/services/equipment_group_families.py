@@ -26,9 +26,23 @@ EQUIPMENT_GROUP_DISPLAY_LABELS = {
     "гтутэц": "ГТУ-ТЭЦ",
 }
 
+LCOE_EQUIPMENT_GROUP_DISPLAY_LABELS = {
+    **EQUIPMENT_GROUP_DISPLAY_LABELS,
+    "тэц<=90": "ТЭЦ<=90 ата",
+}
+
 
 def equipment_group_family(label):
     compact_label = re.sub(r"\s+", "", (label or "").casefold().replace("\u0451", "е"))
     if compact_label in {"тэц<90ата", "тэц<90ата(р)"}:
         return "тэц<90"
     return EQUIPMENT_GROUP_FAMILIES.get(re.sub(r"[^0-9a-zа-я]+", "", compact_label))
+
+
+def lcoe_equipment_group_family(label):
+    normalized_label = re.sub(r"[^0-9a-zа-я]+", "", (label or "").casefold().replace("\u0451", "е"))
+    if normalized_label in {"тэц90ата", "тэц90атар"}:
+        return "тэц<=90"
+    if normalized_label in {"тэц130ата", "тэц130атар"}:
+        return None
+    return equipment_group_family(label)

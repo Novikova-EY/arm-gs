@@ -1,4 +1,4 @@
-from flask import abort, current_app, flash, redirect, render_template, request, send_file, url_for
+from flask import current_app, flash, redirect, render_template, request, send_file, url_for
 from flask_login import current_user, login_required
 from flask_wtf import FlaskForm
 from sqlalchemy.exc import SQLAlchemyError
@@ -8,6 +8,7 @@ from app.logs.services.logging_service import log_to_db
 from app.rational_structure.services.equipment_runtime_excel_services import export_equipment_runtime, import_equipment_runtime
 
 from app.common.services.database_version_filter import get_current_db_version_id
+from app.rational_structure.access import rational_structure_edit_required
 from app.rational_structure.routes import rational_structure_module_bp
 from app.rational_structure.services.equipment_runtime_services import build_equipment_runtime_context
 
@@ -30,9 +31,8 @@ def export_equipment_runtime_excel():
 
 @rational_structure_module_bp.route("/equipment_runtime/import", methods=["POST"])
 @login_required
+@rational_structure_edit_required
 def import_equipment_runtime_excel():
-    if not current_user.has_admin:
-        abort(403)
     target = url_for("rational_structure_module_bp.equipment_runtime")
     if not FlaskForm().validate_on_submit():
         flash("Не удалось проверить форму. Обновите страницу и повторите загрузку.", "danger")

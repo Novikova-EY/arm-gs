@@ -27,7 +27,7 @@ def _log_prospective_aes_tep_page_view(action_title: str) -> None:
 def _aes_tep_price_coeff_can_edit() -> bool:
     if not current_user.is_authenticated:
         return False
-    edit_roles = ("admin", "generation-admin", "generation-editor")
+    edit_roles = ("superadmin", "generation-admin", "generation-editor")
     return any(role in current_user.role_names for role in edit_roles)
 
 
@@ -43,7 +43,7 @@ def no_compress(f):
 def _prospective_place_can_edit() -> bool:
     if not current_user.is_authenticated:
         return False
-    edit_roles = ("admin", "generation-admin", "generation-editor")
+    edit_roles = ("superadmin", "generation-admin", "generation-editor")
     return any(role in current_user.role_names for role in edit_roles)
 
 
@@ -792,7 +792,7 @@ def machine_prospective_place_aes_details(place_id, machine_id):
         form.id_year_specific_capital_investment.choices = ch
         form.id_year_specific_decommissioning.choices = ch
 
-    edit_roles = ["admin", "generation-admin", "generation-editor"]
+    edit_roles = ["superadmin", "generation-admin", "generation-editor"]
     can_edit = current_user.is_authenticated and any(
         role in current_user.role_names for role in edit_roles
     )
@@ -921,7 +921,7 @@ def machine_prospective_place_aes_details(place_id, machine_id):
 @login_required
 def delete_machine_prospective_place_aes(place_id, machine_id):
     """Удаление энергоблока перспективной площадки АЭС."""
-    edit_roles = ["admin", "generation-admin", "generation-editor"]
+    edit_roles = ["superadmin", "generation-admin", "generation-editor"]
     can_edit = current_user.is_authenticated and any(
         role in current_user.role_names for role in edit_roles
     )
@@ -954,7 +954,7 @@ def delete_machine_prospective_place_aes(place_id, machine_id):
 @login_required
 def add_prospective_place_aes():
     """Добавление новой перспективной площадки АЭС."""
-    edit_roles = ["admin", "generation-admin", "generation-editor"]
+    edit_roles = ["superadmin", "generation-admin", "generation-editor"]
     can_edit = current_user.is_authenticated and any(
         role in current_user.role_names for role in edit_roles
     )

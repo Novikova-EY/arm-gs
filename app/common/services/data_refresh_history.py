@@ -423,7 +423,7 @@ def history_response(module):
             group = grouped.setdefault(row["operation_id"], [])
             group.append(row)
         roles = getattr(current_user, "role_names", []) or []
-        admin = current_user.username == "admin" or "admin" in roles
+        admin = current_user.username == "admin" or "superadmin" in roles
         events = []
         for operation_rows in grouped.values():
             latest = operation_rows[0]

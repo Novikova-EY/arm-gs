@@ -705,7 +705,7 @@ def fuel_start():
 
 @fuel_bp.route("/equipment_group_params_description/")
 @login_required
-@roles_required(["admin"])
+@roles_required(["superadmin"])
 def equipment_group_params_description():
     """Текстовое описание параметров групп оборудования (справочник из каталога)."""
     from app.fuel.services.equipment_groups.equipment_group_params_catalog import (
@@ -727,7 +727,7 @@ def equipment_group_params_description():
 
 @fuel_bp.route("/refdata")
 @login_required
-@roles_required(["admin"])
+@roles_required(["superadmin"])
 def fuel_refdata_start():
     return render_template("fuel/refdata/fuel_refdata.html")
 
@@ -2656,7 +2656,7 @@ def stations_without_equipment_group():
 
 
 _FUEL_EQUIPMENT_GROUP_AUTO_ASSIGN_ROLES = [
-    "admin",
+    "superadmin",
     "fuel-admin",
     "fuel-editor",
     "generation-admin",
@@ -4460,7 +4460,7 @@ def recalculate_specific_fuel_price():
 @login_required
 def add_equipment_group():
     """Страница добавления новой группы оборудования (EquipmentGroup).
-    Доступно только роли admin."""
+    Доступно только роли superadmin."""
     can_edit = current_user.is_authenticated and current_user.has_admin
     if not can_edit:
         flash("Добавление группы оборудования доступно только администраторам.", "warning")
@@ -4496,7 +4496,7 @@ def add_equipment_group():
 @login_required
 def equipment_group_edit(equipment_group_id):
     """Страница редактирования группы оборудования (EquipmentGroup).
-    Редактирование доступно только роли admin.
+    Редактирование доступно только роли superadmin.
     Включает таблицы топливных параметров (из equipment_group_details)."""
     from app.common.services.database_version_filter import get_current_db_version_id
     from app.common.services.version_entity_resolve_services import (
@@ -5088,7 +5088,7 @@ def equipment_group_edit(equipment_group_id):
             stations_with_group.append((station, link.equipment_group_type))
 
     # Тип(ы) группы оборудования из справочника по связям EquipmentGroupSetStation
-    equipment_group_type_labels = []
+    equipment_group_type_labels = set()
     seen_egt_ids = set()
     for s in sets:
         link = EquipmentGroupSetStation.query.get(s.equipment_group_set_station_id)
@@ -5097,10 +5097,12 @@ def equipment_group_edit(equipment_group_id):
         seen_egt_ids.add(link.equipment_group_type_id)
         egt = link.equipment_group_type
         if egt and getattr(egt, "name", None):
-            equipment_group_type_labels.append(egt.name)
+            equipment_group_type_labels.add(egt.name.strip())
         elif link.equipment_group_type_id is not None:
-            equipment_group_type_labels.append(str(link.equipment_group_type_id))
-    equipment_group_type_labels.sort()
+            equipment_group_type_labels.add(str(link.equipment_group_type_id))
+    equipment_group_type_labels = sorted(
+        equipment_group_type_labels, key=lambda label: (label.casefold(), label)
+    )
     equipment_group_types_display = (
         ", ".join(equipment_group_type_labels) if equipment_group_type_labels else "–"
     )
@@ -6963,7 +6965,7 @@ def import_fuel_db_equipment_groups():
 @has_admin_required
 def soft_import_composite_flags():
     """
-    Admin-only: мягкая дозагрузка из Access «Имена_станций.xlsx» по numb:
+    Superadmin-only: мягкая дозагрузка из Access «Имена_станций.xlsx» по numb:
     флаги COMP/MAIN/NIV и словарные поля существующих групп.
     Phase A всегда (при apply); Phase B – только с галкой include_phase_b.
     Отсутствующие NUMB – с галкой create_missing_numbs (текущая версия, без станции).

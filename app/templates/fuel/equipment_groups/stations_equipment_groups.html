@@ -435,7 +435,6 @@ data-col-0="{{ _v1 }}" data-col-1="{{ _v0 }}" data-col-2="{{ _v2 }}" data-col-3=
 
         <!-- Пагинация (скрывается при прокрутке вниз) -->
         <div class="mt-2 d-flex align-items-center flex-wrap gap-3">
-            {% include 'fuel/equipment_groups/_binding_transfer_button.html' %}
             {% if per_page is not none %}
                 <div class="d-flex justify-content-center flex-grow-1">
                     {% set pagination_endpoint = 'fuel_bp.stations_equipment_groups' %}

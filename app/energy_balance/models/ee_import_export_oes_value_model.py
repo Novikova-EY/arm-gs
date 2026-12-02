@@ -17,6 +17,7 @@ class EeImportExportOesValue(db.Model, AuditMixin):
         Index("ix_ee_import_export_oes_country", "id_foreign_border_country"),
         Index(
             "uq_ee_import_export_oes_country_year_ver",
+            "sheet_slug",
             "id_union_energy_system",
             "id_foreign_border_country",
             "year_number",
@@ -54,6 +55,7 @@ class EeImportExportOesValue(db.Model, AuditMixin):
     )
 
     id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    sheet_slug = db.Column(db.String(128), nullable=False, server_default="")
     id_union_energy_system = db.Column(db.Integer, nullable=False)
     id_foreign_border_country = db.Column(db.Integer, nullable=False)
     year_number = db.Column(db.Integer, nullable=False)

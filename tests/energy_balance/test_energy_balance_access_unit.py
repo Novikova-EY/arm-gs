@@ -27,7 +27,7 @@ def _user(*names):
 
 @pytest.mark.parametrize(
     "name",
-    ["admin", "generation-admin", "generation-editor", "generation_admin",
+    ["superadmin", "generation-admin", "generation-editor", "generation_admin",
      "generation_editor", "Админ", "Генерация-админ", "Генерация-редактор"],
 )
 def test_edit_roles_are_allowed_by_code_or_full_name(name):
@@ -48,7 +48,7 @@ def test_other_roles_are_read_only(names):
 
 
 def test_anonymous_cannot_edit_even_with_edit_role():
-    user = _user("admin")
+    user = _user("superadmin")
     user.is_authenticated = False
     assert not can_edit_energy_balance(user)
 
@@ -92,7 +92,7 @@ def test_all_mutating_routes_deny_readers_before_calling_handler(balance_app, mo
     assert len(checked) >= 20
 
 
-@pytest.mark.parametrize("role", ["admin", "generation-admin", "generation-editor"])
+@pytest.mark.parametrize("role", ["superadmin", "generation-admin", "generation-editor"])
 def test_editors_pass_blueprint_guard_for_every_write_route(balance_app, monkeypatch, role):
     monkeypatch.setattr(bp_routes, "current_user", _user(role))
     for rule in balance_app.url_map.iter_rules():

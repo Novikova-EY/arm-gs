@@ -18,6 +18,9 @@ from app.refdata.models.refdata_for_stations.technologies.equipment_group_model 
     POWER_PLANT_TYPES,
     MAIN_FUEL_TYPES,
 )
+from app.refdata.models.refdata_for_stations.technologies.equipment_group_technology_model import (
+    EquipmentGroupTechnology,
+)
 from app.refdata.models.refdata_for_stations.station.station_type_model import StationType
 from app.refdata.models.refdata_for_stations.technologies.technology_availability_model import TechnologyAvailability
 from app.generation.models.machine.machine_model import Machine
@@ -402,7 +405,7 @@ def equipment_group_query(
         equipment_group_filter=None,
         station_type_filter=None,
         technology_availability_filter=None,
-        sort_by="display_order",
+        sort_by="name",
         sort_dir="asc",
         display_order_filter=None,
         technology_block_type_filter=None,
@@ -421,7 +424,7 @@ def equipment_group_query(
         "display_order",
         "number",
     }
-    sort_by = sort_by if sort_by in allowed_sort_by else "display_order"
+    sort_by = sort_by if sort_by in allowed_sort_by else "name"
 
     sort_dir = (sort_dir or "asc").lower()
     sort_dir = "desc" if sort_dir == "desc" else "asc"
@@ -435,9 +438,12 @@ def equipment_group_query(
     query = apply_version_filter(query, EquipmentGroupType)
 
     # Загрузка связанных данных
+    query = query.filter(EquipmentGroupType.canonical_equipment_group_id.is_(None))
     query = query.options(
         joinedload(EquipmentGroupType.station_type),
-        joinedload(EquipmentGroupType.technology_availability)
+        joinedload(EquipmentGroupType.technology_profile).joinedload(
+            EquipmentGroupTechnology.technology_availability
+        ),
     )
 
     # Отслеживание примененных JOIN'ов для избежания дублирования

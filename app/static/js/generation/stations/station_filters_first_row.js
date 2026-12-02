@@ -33,6 +33,9 @@ function initializeStationFilters() {
 
         const menu = document.createElement('div');
         menu.className = 'dropdown-menu p-2 filter-dropdown-menu';
+        if (selectEl.hasAttribute('data-filter-preserve-order')) {
+            menu.setAttribute('data-filter-preserve-order', '');
+        }
 
         // Скрываем исходный select, но оставляем в DOM для submit'а формы
         selectEl.classList.add('d-none');
@@ -396,21 +399,19 @@ function initializeStationFilters() {
         emptyOpt.value = '';
         frag.appendChild(emptyOpt);
 
-        // UX: "не указано" всегда первым, остальное – в том порядке, как пришло с бэка
-        const items = [...(allItems || [])];
-        const naItems = [];
-        const otherItems = [];
-        items.forEach(item => {
-            const name = String(item?.name ?? '').trim().toLowerCase();
-            if (name === 'не указано') {
-                naItems.push(item);
-            } else {
-                otherItems.push(item);
-            }
-        });
-        const sortedItems = naItems.concat(otherItems);
+        let items = allItems || [];
+        if (!el.hasAttribute('data-filter-preserve-order')) {
+            // Для остальных списков оставляем «не указано» первым.
+            const naItems = [];
+            const otherItems = [];
+            items.forEach(item => {
+                const name = String(item?.name ?? '').trim().toLowerCase();
+                (name === 'не указано' ? naItems : otherItems).push(item);
+            });
+            items = naItems.concat(otherItems);
+        }
 
-        sortedItems.forEach(item => {
+        items.forEach(item => {
             const itemId = Number(item.id);
             const isAllowed = allowedIds === null || allowedIds.has(itemId);
             const wasSelected = prevSelectedSet.has(String(itemId));

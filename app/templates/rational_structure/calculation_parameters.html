@@ -3,7 +3,7 @@
 {% block extra_head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/rational_structure/pages.css') }}?v=1">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/rational_structure/calculation_pages.css') }}?v=4">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/rational_structure/calculation_parameters.css') }}?v=49">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/rational_structure/calculation_parameters.css') }}?v=52">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/rational_structure/territory_inputs.css') }}?v=14">
 {% endblock %}
 {% block content %}
@@ -200,6 +200,10 @@
             <div class="rs-calculation-technologies-heading">
                 <h2 class="rs-optimization-panel-title" id="technologies-title">Технологии</h2>
                 <div class="rs-calculation-heading-actions">
+                    <button class="btn btn-outline-success d-inline-flex align-items-center justify-content-center gap-2 rs-calculation-export-button"
+                            type="button" data-excel-export-url="{{ url_for('rational_structure_module_bp.export_calculation_technologies', calculation_id=calculation.id) }}">
+                        <i class="bi bi-file-earmark-excel" aria-hidden="true"></i> Экспорт в Excel
+                    </button>
                     <div class="rs-calculation-heading-links">
                         <a class="btn btn-outline-primary text-nowrap flex-shrink-0" href="{{ url_for('rational_structure_module_bp.territory_inputs', sheet='equipment', end_year=technology_quantity_year, rounding_digits=1) }}">Исходные данные по территориям</a>
                         <a class="btn btn-outline-primary text-nowrap flex-shrink-0" href="/generation/lcoe/calculation-parameters">Исходные параметры для расчета</a>
@@ -217,24 +221,16 @@
                             <th scope="colgroup" colspan="2">Тип</th>
                             <th scope="col" rowspan="2" data-technology-filter-column="2">№ энерго-<br>зоны</th>
                             <th scope="col" rowspan="2" data-technology-filter-column="3">Ред., <span class="rs-technology-unit">МВт</span>
-                                {% if can_edit and calculation.id == calculations[0].id %}
                                 <button type="button" class="btn btn-link p-0 border-0 bi bi-info-circle text-primary rs-technology-formula-info" data-bs-html="true" data-bs-custom-class="rs-calculation-formula-tooltip" title="<p class='rs-formula-tip__heading'>Ред., МВт</p><ul class='rs-formula-tip__list'><li><strong>АЭС.</strong> Эквивалентная (средняя) мощность действующих агрегатов, действующих в текущем году и сохраняющих Руст &gt; 0 в {{ technology_quantity_year }} году.</li><li><strong>Блочные технологии.</strong> Эквивалентная (средняя) мощность агрегатов с Руст &gt; 0 в {{ technology_quantity_year }} году.</li><li><strong>Неблочные технологии.</strong> 1 МВт.</li></ul>" aria-label="Формула для столбца Ред., МВт"></button>
-                                {% endif %}
                             </th>
                             <th scope="col" rowspan="2" data-technology-filter-column="4">Pmin, <span class="rs-technology-unit">о.е.</span>
-                                {% if can_edit and calculation.id == calculations[0].id %}
-                                <button type="button" class="btn btn-link p-0 border-0 bi bi-info-circle text-primary rs-technology-formula-info" data-bs-html="true" data-bs-custom-class="rs-calculation-formula-tooltip" title="<p class='rs-formula-tip__heading'>Pmin, о.е.</p><ul class='rs-formula-tip__list'><li><strong>АЭС</strong> – 1.</li><li><strong>Газовые ТЭС</strong> – 0,4.</li><li><strong>Угольные ТЭС</strong> – 0,6.</li><li><strong>Все остальные технологии</strong> – 0.</li></ul>" aria-label="Формула для столбца Pmin, о.е."></button>
-                                {% endif %}
+                                <button type="button" class="btn btn-link p-0 border-0 bi bi-info-circle text-primary rs-technology-formula-info" data-bs-html="true" data-bs-custom-class="rs-calculation-formula-tooltip" title="<p class='rs-formula-tip__heading'>Pmin, о.е.</p><ul class='rs-formula-tip__list'><li><strong>АЭС:</strong> 1.</li><li><strong>Газовые ТЭС:</strong> 0,4; <strong>угольные ТЭС:</strong> 0,6.</li><li><strong>Все остальные технологии:</strong> 0.</li></ul>" aria-label="Формула для столбца Pmin, о.е."></button>
                             </th>
                             <th scope="colgroup" colspan="4">КИУМ
-                                {% if can_edit and calculation.id == calculations[0].id %}
                                 <button type="button" class="btn btn-link p-0 border-0 bi bi-info-circle text-primary rs-technology-formula-info" data-bs-html="true" data-bs-custom-class="rs-calculation-formula-tooltip" title="&lt;p class='rs-formula-tip__heading'&gt;Расчет КИУМ&lt;/p&gt;&lt;ul class='rs-formula-tip__list'&gt;&lt;li&gt;&lt;strong&gt;АЭС и ТЭС:&lt;/strong&gt; 1.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;ВЭС:&lt;/strong&gt; 0,28.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;СЭС:&lt;/strong&gt; 0,17.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Энергозоны с комбинированным размещением ВЭС и СЭС:&lt;/strong&gt; средний КИУМ ВЭС и СЭС&lt;/li&gt;&lt;/ul&gt;" aria-label="Формула для столбца КИУМ"></button>
-                                {% endif %}
                             </th>
                             <th scope="col" rowspan="2" data-technology-filter-column="9">СКО
-                                {% if can_edit and calculation.id == calculations[0].id %}
                                 <button type="button" class="btn btn-link p-0 border-0 bi bi-info-circle text-primary rs-technology-formula-info" data-bs-html="true" data-bs-custom-class="rs-calculation-formula-tooltip" title="<p class='rs-formula-tip__heading'>Среднеквадратическое отклонение.</p><ul class='rs-formula-tip__list'><li><strong>ВИЭ</strong> – 0,2.</li><li><strong>Все остальные технологии</strong> – 0.</li></ul>" aria-label="Формула для столбца СКО"></button>
-                                {% endif %}
                             </th>
                             <th scope="col" rowspan="2" data-technology-filter-column="10">
                                 Кап. затраты, <span class="rs-technology-unit">млн&nbsp;руб./МВт</span>
@@ -257,11 +253,14 @@
                                         title="&lt;p class='rs-formula-tip__heading'&gt;Расчет топливных затрат, руб./кВт·ч&lt;/p&gt;&lt;p&gt;Заполняются только для АЭС и ТЭС. Для остальных технологий – 0.&lt;/p&gt;&lt;p&gt;&lt;strong&gt;Для АЭС с открытой технологией.&lt;/strong&gt; ОЗП и ВЛП берутся из строки «Удельная топливная составляющая» таблицы исходных параметров LCOE по группе оборудования, например ВВЭР-1200 (1100).&lt;/p&gt;&lt;p&gt;&lt;strong&gt;Для АЭС с закрытой технологией.&lt;/strong&gt; Значения ОЗП и ВЛП берутся из строки «Удельная топливная составляющая» таблицы исходных параметров LCOE. При мощности менее 1000 МВт используется столбец «АЭС-600», при мощности 1000 МВт и выше – столбец «АЭС-1200».&lt;/p&gt;&lt;p&gt;&lt;strong&gt;Для ТЭС:&lt;/strong&gt;&lt;/p&gt;&lt;ul class='rs-formula-tip__list'&gt;&lt;li&gt;&lt;strong&gt;ОЗП, ТЭЦ.&lt;/strong&gt; Для технологий с «ТЭЦ» в названии: расход топлива из строки «на отпуск электроэнергии в теплофикационном цикле» таблицы исходных параметров LCOE × для газа – цена из строки «Средняя цена газа», для угля – цена из строки «Средняя цена угля» таблицы исходных данных территории для своей энергозоны за последний год Генеральной схемы.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;ОЗП, КЭС.&lt;/strong&gt; Расход топлива из строки «Удельный расход топлива на отпуск электрической энергии в кондесационном цикле» таблицы исходных параметров LCOE × для газа – цена из строки «Средняя цена газа», для угля – цена из строки «Средняя цена угля» таблицы исходных данных территории для своей энергозоны за последний год Генеральной схемы.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;ВЛП, ТЭЦ и КЭС.&lt;/strong&gt; Расход топлива из строки «Удельный расход топлива на отпуск электрической энергии в кондесационном цикле» таблицы исходных параметров LCOE × для газа – цена из строки «Средняя цена газа», для угля – цена из строки «Средняя цена угля» таблицы исходных данных территории для своей энергозоны за последний год Генеральной схемы.&lt;/li&gt;&lt;/ul&gt;"
                                         aria-label="Как рассчитываются топливные затраты"></button>
                             </th>
-                            <th scope="col" rowspan="2" data-technology-filter-column="14">Усл. пост. затраты, <span class="rs-technology-unit">млн&nbsp;руб./МВт.год</span></th>
+                            <th scope="col" rowspan="2" data-technology-filter-column="14">Усл. пост. затраты, <span class="rs-technology-unit">млн&nbsp;руб./МВт.год</span>
+                                <button type="button" class="btn btn-link p-0 border-0 bi bi-info-circle text-primary rs-technology-formula-info"
+                                        data-bs-html="true" data-bs-custom-class="rs-calculation-formula-tooltip"
+                                        title="&lt;p class='rs-formula-tip__heading'&gt;Условно-постоянные затраты&lt;/p&gt;&lt;p class='mb-0'&gt;Значение рассчитывается по исходным параметрам LCOE для технологии и группы оборудования с учетом средней мощности агрегата. Для планируемых станций учитываются значения из карточки ТЭП. Столбец можно скорректировать вручную.&lt;/p&gt;"
+                                        aria-label="Как рассчитываются условно-постоянные затраты"></button>
+                            </th>
                             <th scope="col" rowspan="2" data-technology-filter-column="15">Затраты на передачу ЕНЭС, <span class="rs-technology-unit">руб./кВт.ч</span>
-                                {% if can_edit and calculation.id == calculations[0].id %}
                                 <button type="button" class="btn btn-link p-0 border-0 bi bi-info-circle text-primary rs-technology-formula-info" data-bs-html="true" data-bs-custom-class="rs-calculation-formula-tooltip" title="<p class='rs-formula-tip__heading'>Затраты на передачу ЕНЭС, руб./кВт.ч</p><ul class='rs-formula-tip__list'><li><strong>ВИЭ, ГТУ и неблочные ТЭС</strong> – 0.</li><li><strong>Все остальные технологии</strong> – 0,33.</li></ul>" aria-label="Формула для столбца Затраты на передачу ЕНЭС, руб./кВт.ч"></button>
-                                {% endif %}
                             </th>
                             <th scope="colgroup" colspan="2">
                                 Вер-ть простоя
@@ -270,7 +269,13 @@
                                         title="<p class='rs-formula-tip__heading'>Расчет вероятности простоя</p><p>Для АЭС, кроме планируемых, и ТЭС исходные значения – «Вероятность аварийного простоя» и «Относительная продолжительность планового простоя» на странице параметров LCOE. Для планируемых АЭС значения берутся из карточки ТЭП.</p><ul class='rs-formula-tip__list'><li><strong>АЭС, кроме планируемых.</strong> ОЗП = ВЛП = вероятность аварийного простоя + относительная продолжительность планового простоя.</li><li><strong>Планируемые АЭС.</strong> ОЗП и ВЛП берутся напрямую из одноименных полей таблицы «Относительная продолжительность плановых простоев» карточки ТЭП.</li><li><strong>ТЭС.</strong> ОЗП = вероятность аварийного простоя + относительная продолжительность планового простоя / 2; ВЛП = вероятность аварийного простоя + относительная продолжительность планового простоя × 1,5.</li><li><strong>Остальные технологии.</strong> ОЗП = ВЛП = 0.</li></ul>"
                                         aria-label="Формулы расчета вероятности простоя"></button>
                             </th>
-                            <th scope="colgroup" colspan="2">Эмиссия СО2</th>
+                            <th scope="colgroup" colspan="2">
+                                Эмиссия СО2
+                                <button type="button" class="btn btn-link p-0 border-0 bi bi-info-circle text-primary rs-technology-formula-info"
+                                        data-bs-html="true" data-bs-custom-class="rs-calculation-formula-tooltip"
+                                        title="&lt;p class='rs-formula-tip__heading'&gt;Расчет эмиссии СО₂&lt;/p&gt;&lt;ul class='rs-formula-tip__list'&gt;&lt;li&gt;&lt;strong&gt;кг/т у.т.&lt;/strong&gt; Для газовых ТЭС – 1 590, для угольных – 2 760. Для остальных технологий – 0.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;г/кВт·ч.&lt;/strong&gt; Для ТЭС удельный расход топлива из исходных параметров LCOE умножается на эмиссию топлива и делится на 1 000. Для ТЭЦ учитываются расходы топлива в конденсационном и теплофикационном циклах. Для остальных технологий – 0.&lt;/li&gt;&lt;/ul&gt;"
+                                        aria-label="Как рассчитывается эмиссия CO₂"></button>
+                            </th>
                             <th scope="colgroup" colspan="3">Количество единиц или МВт на {{ technology_quantity_year }} год</th>
                         </tr>
                         <tr>
@@ -287,19 +292,13 @@
                             <th scope="col" data-technology-filter-column="18"><span class="rs-technology-unit">кг/тут</span></th>
                             <th scope="col" data-technology-filter-column="19"><span class="rs-technology-unit">г/кВт.ч</span></th>
                             <th scope="col" data-technology-filter-column="20">мин.
-                                {% if can_edit and calculation.id == calculations[0].id %}
                                 <button type="button" class="btn btn-link p-0 border-0 bi bi-info-circle text-primary rs-technology-formula-info" data-bs-html="true" data-bs-custom-class="rs-calculation-formula-tooltip" title="<p class='rs-formula-tip__heading'>Мин.</p><ul class='rs-formula-tip__list'><li><strong>АЭС.</strong> Количество агрегатов, действующих в текущем году и сохраняющих Руст &gt; 0 в {{ technology_quantity_year }} году.</li><li><strong>ГЭС, ГАЭС и ВИЭ.</strong> Учитываются агрегаты, действующие в текущем году и сохраняющие Руст &gt; 0 в {{ technology_quantity_year }} году. Для технологий с единицей мощности 1 МВт используется суммарная мощность в МВт. Для планируемых вводов – 0.</li><li><strong>Блочные ТЭС.</strong> Количество агрегатов с Руст &gt; 0 в {{ technology_quantity_year }} году, в штуках.</li><li><strong>Неблочные ТЭС.</strong> Суммарная мощность с Руст &gt; 0 в {{ technology_quantity_year }} году, в МВт.</li></ul>" aria-label="Формула для столбца мин."></button>
-                                {% endif %}
                             </th>
                             <th scope="col" data-technology-filter-column="21">мод.
-                                {% if can_edit and calculation.id == calculations[0].id %}
-                                <button type="button" class="btn btn-link p-0 border-0 bi bi-info-circle text-primary rs-technology-formula-info" data-bs-html="true" data-bs-custom-class="rs-calculation-formula-tooltip" title="<p class='rs-formula-tip__heading'>Мод.</p><ul class='rs-formula-tip__list'><li><strong>Блочные ТЭС.</strong> Количество агрегатов на конец СиПР минус количество на {{ technology_quantity_year }} год, в штуках.</li><li><strong>Неблочные ТЭС.</strong> Мощность на конец СиПР минус мощность на {{ technology_quantity_year }} год, в МВт.</li><li><strong>Все остальные технологии.</strong> 0.</li></ul>" aria-label="Формула для столбца мод."></button>
-                                {% endif %}
+                                <button type="button" class="btn btn-link p-0 border-0 bi bi-info-circle text-primary rs-technology-formula-info" data-bs-html="true" data-bs-custom-class="rs-calculation-formula-tooltip" title="<p class='rs-formula-tip__heading'>Мод.</p><ul class='rs-formula-tip__list'><li><strong>Блочные ТЭС.</strong> Количество агрегатов с Руст &gt; 0 на конец СиПР минус первый и второй ресурсы, в штуках.</li><li><strong>Неблочные ТЭС.</strong> Мощность на конец СиПР минус мощность первого и второго ресурсов, в МВт.</li><li>Ресурсы берутся из листа «Состав генерирующего оборудования» на {{ technology_quantity_year }} год. Для агрегата с двумя событиями учитывается только более раннее.</li><li><strong>Все остальные технологии.</strong> 0.</li></ul>" aria-label="Формула для столбца мод."></button>
                             </th>
                             <th scope="col" data-technology-filter-column="22">макс.
-                                {% if can_edit and calculation.id == calculations[0].id %}
-                                <button type="button" class="btn btn-link p-0 border-0 bi bi-info-circle text-primary rs-technology-formula-info" data-bs-html="true" data-bs-custom-class="rs-calculation-formula-tooltip" title="<p class='rs-formula-tip__heading'>Макс.</p><ul class='rs-formula-tip__list'><li><strong>Доступность «закрытая».</strong> Мин. + мод.</li><li><strong>АЭС с другой доступностью.</strong> Количество агрегатов с положительной Руст в {{ technology_quantity_year }} году, включая планируемые вводы.</li><li><strong>Остальные технологии.</strong> Значение задается вручную.</li></ul>" aria-label="Формула для столбца макс."></button>
-                                {% endif %}
+                                <button type="button" class="btn btn-link p-0 border-0 bi bi-info-circle text-primary rs-technology-formula-info" data-bs-html="true" data-bs-custom-class="rs-calculation-formula-tooltip" title="<p class='rs-formula-tip__heading'>Макс.</p><ul class='rs-formula-tip__list'><li><strong>АЭС.</strong> Количество агрегатов с положительной Руст в {{ technology_quantity_year }} году, включая планируемые вводы.</li><li><strong>ГЭС и ГАЭС.</strong> Суммарная мощность агрегатов с положительной Руст в {{ technology_quantity_year }} году по этой строке, в МВт.</li><li><strong>ВИЭ.</strong> Суммарная мощность агрегатов ВЭС и СЭС с положительной Руст в {{ technology_quantity_year }} году, в МВт.</li><li><strong>Доступность «закрытая».</strong> Мин. + мод.</li><li><strong>Остальные технологии.</strong> Значение задается вручную.</li></ul>" aria-label="Формула для столбца макс."></button>
                             </th>
                         </tr>
                     </thead>
@@ -310,7 +309,9 @@
                                 {% if row.get('planned_station_id') is not none %}
                                 <a href="{{ url_for('station_bp.station_details', station_id=row.get('planned_station_id')) }}">{{ row.name }}</a>
                                 {% else %}{{ row.name }}{% endif %}
-                                {% if row.get('aggregates') %}{% include 'rational_structure/_calculation_technology_aggregates.html' %}{% endif %}
+                                {% if row.get('aggregates') %}
+                                    {% include 'rational_structure/_calculation_technology_aggregates.html' %}
+                                {% endif %}
                             </th>
                             <td>
                                 {% if can_edit %}
@@ -324,7 +325,7 @@
                             {% set value = row.numeric_values.get(field, '') %}
                             <td{% if field in ('capacity_factor_1', 'capacity_factor_2', 'capacity_factor_3', 'capacity_factor_4', 'outage_probability_winter', 'outage_probability_summer') %} class="rs-technology-content-width"{% endif %}>
                                 {% if can_edit %}
-                                <input class="form-control rs-optimization-input{% if field in ('unit_power', 'minimum_power', 'quantity_min', 'quantity_mod') %} rs-technology-readonly-input{% endif %}" type="number" step="any"{% if field in ('capital_cost', 'modernization_cost') %} min="0"{% endif %} value="{{ value }}"
+                                <input class="form-control rs-optimization-input{% if field in ('unit_power', 'minimum_power', 'quantity_min', 'quantity_mod') %} rs-technology-readonly-input{% endif %}" type="number" step="{% if field in ('co2_per_fuel', 'co2_per_energy') %}1{% else %}any{% endif %}"{% if field in ('co2_per_fuel', 'co2_per_energy', 'capital_cost', 'modernization_cost') %} min="0"{% endif %} value="{{ value }}"
                                        data-save-table="technology" data-row-id="{{ row.id }}" data-field="{{ field }}" data-allow-empty="true"
                                        aria-label="{{ label }}, {{ row.name }}"{% if field in ('unit_power', 'minimum_power', 'quantity_min', 'quantity_mod') %} readonly{% endif %}>
                                 {% elif value != '' %}{{ value }}{% else %}–{% endif %}
@@ -378,4 +379,6 @@
     defer
 ></script>
 {% if can_edit %}<script src="{{ url_for('static', filename='js/rational_structure/calculation_parameters_live_save.js') }}?v=8" defer></script>{% endif %}
+<script src="{{ url_for('static', filename='js/common/excel_export_fetch.js') }}?v=1" defer></script>
+<script src="{{ url_for('static', filename='js/common/calculation_parameter_exports.js') }}?v=1" defer></script>
 {% endblock %}

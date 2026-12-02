@@ -31,7 +31,7 @@
     },
     {
       "section": "3.2",
-      "title": "Парниковые газы: отчетные данные ГИС ТЭС",
+      "title": "Парниковые газы: отчетные данные ГИС ТЭК",
       "url": "/ecology/gis_tek/pg/",
       "route": [
         "ecology_routes.py",
@@ -54,7 +54,7 @@
       "screenshots": [
         [
           "02_pg.png",
-          "Парниковые газы: отчетные данные ГИС ТЭС"
+          "Парниковые газы: отчетные данные ГИС ТЭК"
         ],
         [
           "03_filters.png",
@@ -78,7 +78,7 @@
     },
     {
       "section": "3.3",
-      "title": "Загрязняющие вещества: отчетные данные ГИС ТЭС",
+      "title": "Загрязняющие вещества: отчетные данные ГИС ТЭК",
       "url": "/ecology/gis_tek/pollutants/",
       "route": [
         "ecology_routes.py",
@@ -101,7 +101,7 @@
       "screenshots": [
         [
           "04_zv.png",
-          "Загрязняющие вещества: отчетные данные ГИС ТЭС"
+          "Загрязняющие вещества: отчетные данные ГИС ТЭК"
         ]
       ],
       "extra_sources": [
@@ -152,7 +152,7 @@
       "screenshots": [
         [
           "09_analysis_pg_with_boilers.png",
-          "Парниковые газы – с котельными, 2024 год"
+          "Парниковые газы – с котельными"
         ]
       ]
     },
@@ -189,7 +189,7 @@
       "screenshots": [
         [
           "10_analysis_pg_without_boilers.png",
-          "Парниковые газы – без котельных, 2024 год"
+          "Парниковые газы – без котельных"
         ]
       ]
     },
@@ -226,7 +226,7 @@
       "screenshots": [
         [
           "11_analysis_zv_with_boilers.png",
-          "Загрязняющие вещества – с котельными, 2024 год"
+          "Загрязняющие вещества – с котельными"
         ]
       ]
     },
@@ -263,7 +263,7 @@
       "screenshots": [
         [
           "12_analysis_zv_without_boilers.png",
-          "Загрязняющие вещества – без котельных, 2024 год"
+          "Загрязняющие вещества – без котельных"
         ]
       ]
     },
@@ -825,7 +825,39 @@
         34,
         42
       ],
-      "functionality": "Сравниваются показатели по годам выбранного периода. Доступны территориальные вкладки динамики; строки формируются на основе общих расчетов действующих и новых ТЭС. Форма предназначена для просмотра временного изменения показателей и не создает отдельного набора введенных выбросов. Предусмотрена выгрузка сводных расчетных вкладок в Excel с последовательными годовыми блоками.",
+      "functionality": "Сравниваются объемы выбросов по годам выбранного периода и территории. Данные формируются из расчетов действующих и новых ТЭС; таблица доступна только для просмотра. Предусмотрена выгрузка сводных расчетных вкладок в Excel с последовательными годовыми блоками.",
+      "interaction": "Объединяются результаты внутренних сервисов действующих и новых ТЭС. Для сравнения сохраняется один и тот же год, территория и версия БД. Модуль «Топливо» поставляет принятую исходную базу; справочники задают доступные годы и состав территорий. Сводная форма не записывает рассчитанные итоги обратно в исходные отчетные таблицы ГИС ТЭК.",
+      "extra_sources": [
+        [
+          "Сборка сводного контекста",
+          "app/ecology/services/calculation_summary_services.py",
+          108,
+          130
+        ]
+      ]
+    },
+    {
+      "section": "7.5",
+      "title": "Динамика удельных выбросов",
+      "url": "/ecology/calculation_summary/vsego/dynamics-specific/",
+      "route": [
+        "calculation_summary_routes.py",
+        "calculation_summary"
+      ],
+      "models": [
+        "fuel_exchange_model.py",
+        "new_tes_norm_model.py"
+      ],
+      "service": [
+        "calculation_summary_services.py",
+        "_build_emission_dynamics"
+      ],
+      "html": [
+        "operating_tes/operating_tes_table.html",
+        976,
+        994
+      ],
+      "functionality": "Показываются удельные выбросы по годам выбранного периода и территории. Для каждого года показатель пересчитывается из соответствующих масс и топливно-энергетической базы, а не усредняется из годовых удельных значений. Страница предназначена для просмотра. Предусмотрена выгрузка сводных расчетных вкладок в Excel с последовательными годовыми блоками.",
       "interaction": "Объединяются результаты внутренних сервисов действующих и новых ТЭС. Для сравнения сохраняется один и тот же год, территория и версия БД. Модуль «Топливо» поставляет принятую исходную базу; справочники задают доступные годы и состав территорий. Сводная форма не записывает рассчитанные итоги обратно в исходные отчетные таблицы ГИС ТЭК.",
       "extra_sources": [
         [
@@ -1035,345 +1067,250 @@
   ],
   "routes": [
     {
-      "url": "/ecology/calculation_summary/",
       "methods": [
         "GET"
       ],
-      "function": "calculation_summary_index",
-      "path": "app/ecology/routes/calculation_summary_routes.py",
-      "first": 11,
-      "last": 17
-    },
-    {
-      "url": "/ecology/calculation_summary/<territory_slug>/export.xlsx",
-      "methods": [
-        "GET"
-      ],
-      "function": "calculation_summary_export",
-      "path": "app/ecology/routes/calculation_summary_routes.py",
-      "first": 20,
-      "last": 31
-    },
-    {
-      "url": "/ecology/calculation_summary/<territory_slug>/<sheet_slug>/",
-      "methods": [
-        "GET"
-      ],
-      "function": "calculation_summary",
-      "path": "app/ecology/routes/calculation_summary_routes.py",
-      "first": 34,
-      "last": 54
-    },
-    {
       "url": "/ecology/",
+      "function": "hub"
+    },
+    {
       "methods": [
         "GET"
       ],
-      "function": "hub",
-      "path": "app/ecology/routes/ecology_routes.py",
-      "first": 141,
-      "last": 149
-    },
-    {
-      "url": "/ecology/formulas/",
-      "methods": [
-        "GET"
-      ],
-      "function": "operating_tes_formulas",
-      "path": "app/ecology/routes/ecology_routes.py",
-      "first": 152,
-      "last": 163
-    },
-    {
-      "url": "/ecology/formulas/save",
-      "methods": [
-        "POST"
-      ],
-      "function": "operating_tes_formulas_save",
-      "path": "app/ecology/routes/ecology_routes.py",
-      "first": 166,
-      "last": 193
-    },
-    {
-      "url": "/ecology/formulas/reset",
-      "methods": [
-        "POST"
-      ],
-      "function": "operating_tes_formulas_reset",
-      "path": "app/ecology/routes/ecology_routes.py",
-      "first": 196,
-      "last": 216
-    },
-    {
-      "url": "/ecology/gis_tek/pg/",
-      "methods": [
-        "GET"
-      ],
-      "function": "gis_tek_pg",
-      "path": "app/ecology/routes/ecology_routes.py",
-      "first": 219,
-      "last": 222
-    },
-    {
-      "url": "/ecology/gis_tek/pg/import",
-      "methods": [
-        "POST"
-      ],
-      "function": "gis_tek_pg_import",
-      "path": "app/ecology/routes/ecology_routes.py",
-      "first": 225,
-      "last": 228
-    },
-    {
-      "url": "/ecology/gis_tek/pg/export.xlsx",
-      "methods": [
-        "GET"
-      ],
-      "function": "gis_tek_pg_export",
-      "path": "app/ecology/routes/ecology_routes.py",
-      "first": 231,
-      "last": 234
-    },
-    {
-      "url": "/ecology/gis_tek/pollutants/",
-      "methods": [
-        "GET"
-      ],
-      "function": "gis_tek_pollutants",
-      "path": "app/ecology/routes/ecology_routes.py",
-      "first": 237,
-      "last": 240
-    },
-    {
-      "url": "/ecology/gis_tek/pollutants/import",
-      "methods": [
-        "POST"
-      ],
-      "function": "gis_tek_pollutants_import",
-      "path": "app/ecology/routes/ecology_routes.py",
-      "first": 243,
-      "last": 246
-    },
-    {
-      "url": "/ecology/gis_tek/pollutants/export.xlsx",
-      "methods": [
-        "GET"
-      ],
-      "function": "gis_tek_pollutants_export",
-      "path": "app/ecology/routes/ecology_routes.py",
-      "first": 249,
-      "last": 252
-    },
-    {
-      "url": "/ecology/totals_summary",
-      "methods": [
-        "GET"
-      ],
-      "function": "totals_summary_index",
-      "path": "app/ecology/routes/ecology_totals_summary_routes.py",
-      "first": 53,
-      "last": 61
-    },
-    {
-      "url": "/ecology/totals_summary/",
-      "methods": [
-        "GET"
-      ],
-      "function": "totals_summary_index",
-      "path": "app/ecology/routes/ecology_totals_summary_routes.py",
-      "first": 53,
-      "last": 61
-    },
-    {
-      "url": "/ecology/totals_summary/<sheet_slug>",
-      "methods": [
-        "GET"
-      ],
-      "function": "totals_summary",
-      "path": "app/ecology/routes/ecology_totals_summary_routes.py",
-      "first": 64,
-      "last": 80
-    },
-    {
-      "url": "/ecology/totals_summary/<sheet_slug>/",
-      "methods": [
-        "GET"
-      ],
-      "function": "totals_summary",
-      "path": "app/ecology/routes/ecology_totals_summary_routes.py",
-      "first": 64,
-      "last": 80
-    },
-    {
-      "url": "/ecology/totals_summary_export",
-      "methods": [
-        "GET"
-      ],
-      "function": "totals_summary_export_index",
-      "path": "app/ecology/routes/ecology_totals_summary_routes.py",
-      "first": 83,
-      "last": 94
-    },
-    {
-      "url": "/ecology/totals_summary_export/",
-      "methods": [
-        "GET"
-      ],
-      "function": "totals_summary_export_index",
-      "path": "app/ecology/routes/ecology_totals_summary_routes.py",
-      "first": 83,
-      "last": 94
-    },
-    {
-      "url": "/ecology/totals_summary/<sheet_slug>/export",
-      "methods": [
-        "GET"
-      ],
-      "function": "totals_summary_export",
-      "path": "app/ecology/routes/ecology_totals_summary_routes.py",
-      "first": 97,
-      "last": 130
-    },
-    {
-      "url": "/ecology/totals_summary/<sheet_slug>/export/",
-      "methods": [
-        "GET"
-      ],
-      "function": "totals_summary_export",
-      "path": "app/ecology/routes/ecology_totals_summary_routes.py",
-      "first": 97,
-      "last": 130
-    },
-    {
       "url": "/ecology/analysis/<sheet_slug>/",
+      "function": "gis_tes_fuel_comparison"
+    },
+    {
       "methods": [
         "GET"
       ],
-      "function": "gis_tes_fuel_comparison",
-      "path": "app/ecology/routes/gis_tes_fuel_comparison_routes.py",
-      "first": 43,
-      "last": 115
-    },
-    {
       "url": "/ecology/analysis/<sheet_slug>/export.xlsx",
-      "methods": [
-        "GET"
-      ],
-      "function": "gis_tes_fuel_comparison_export",
-      "path": "app/ecology/routes/gis_tes_fuel_comparison_routes.py",
-      "first": 118,
-      "last": 150
+      "function": "gis_tes_fuel_comparison_export"
     },
     {
+      "methods": [
+        "PATCH"
+      ],
       "url": "/ecology/analysis/<sheet_slug>/value/",
-      "methods": [
-        "PATCH"
-      ],
-      "function": "gis_tes_fuel_comparison_update_value",
-      "path": "app/ecology/routes/gis_tes_fuel_comparison_routes.py",
-      "first": 153,
-      "last": 198
+      "function": "gis_tes_fuel_comparison_update_value"
     },
     {
+      "methods": [
+        "GET"
+      ],
+      "url": "/ecology/calculation_summary/",
+      "function": "calculation_summary_index"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "url": "/ecology/calculation_summary/<territory_slug>/<sheet_slug>/",
+      "function": "calculation_summary"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "url": "/ecology/calculation_summary/<territory_slug>/export.xlsx",
+      "function": "calculation_summary_export"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "url": "/ecology/formulas/",
+      "function": "operating_tes_formulas"
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "url": "/ecology/formulas/reset",
+      "function": "operating_tes_formulas_reset"
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "url": "/ecology/formulas/save",
+      "function": "operating_tes_formulas_save"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "url": "/ecology/gis_tek/pg/",
+      "function": "gis_tek_pg"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "url": "/ecology/gis_tek/pg/export.xlsx",
+      "function": "gis_tek_pg_export"
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "url": "/ecology/gis_tek/pg/import",
+      "function": "gis_tek_pg_import"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "url": "/ecology/gis_tek/pollutants/",
+      "function": "gis_tek_pollutants"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "url": "/ecology/gis_tek/pollutants/export.xlsx",
+      "function": "gis_tek_pollutants_export"
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "url": "/ecology/gis_tek/pollutants/import",
+      "function": "gis_tek_pollutants_import"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
       "url": "/ecology/new_tes/",
+      "function": "new_tes_hub"
+    },
+    {
       "methods": [
         "GET"
       ],
-      "function": "new_tes_hub",
-      "path": "app/ecology/routes/new_tes_routes.py",
-      "first": 31,
-      "last": 40
-    },
-    {
       "url": "/ecology/new_tes/<territory_slug>/",
+      "function": "new_tes_territory"
+    },
+    {
       "methods": [
         "GET"
       ],
-      "function": "new_tes_territory",
-      "path": "app/ecology/routes/new_tes_routes.py",
-      "first": 43,
-      "last": 55
-    },
-    {
       "url": "/ecology/new_tes/<territory_slug>/<sheet_slug>/",
-      "methods": [
-        "GET"
-      ],
-      "function": "new_tes_table",
-      "path": "app/ecology/routes/new_tes_routes.py",
-      "first": 58,
-      "last": 98
+      "function": "new_tes_table"
     },
     {
-      "url": "/ecology/new_tes/<territory_slug>/<sheet_slug>/value/",
       "methods": [
         "PATCH"
       ],
-      "function": "new_tes_update_value",
-      "path": "app/ecology/routes/new_tes_routes.py",
-      "first": 101,
-      "last": 139
+      "url": "/ecology/new_tes/<territory_slug>/<sheet_slug>/value/",
+      "function": "new_tes_update_value"
     },
     {
+      "methods": [
+        "GET"
+      ],
       "url": "/ecology/operating_tes/",
+      "function": "operating_tes_hub"
+    },
+    {
       "methods": [
         "GET"
       ],
-      "function": "operating_tes_hub",
-      "path": "app/ecology/routes/operating_tes_routes.py",
-      "first": 34,
-      "last": 43
-    },
-    {
       "url": "/ecology/operating_tes/<territory_slug>/",
+      "function": "operating_tes_territory"
+    },
+    {
       "methods": [
         "GET"
       ],
-      "function": "operating_tes_territory",
-      "path": "app/ecology/routes/operating_tes_routes.py",
-      "first": 46,
-      "last": 58
-    },
-    {
       "url": "/ecology/operating_tes/<territory_slug>/<sheet_slug>/",
+      "function": "operating_tes_table"
+    },
+    {
+      "methods": [
+        "PATCH"
+      ],
+      "url": "/ecology/operating_tes/<territory_slug>/<sheet_slug>/value/",
+      "function": "operating_tes_update_value"
+    },
+    {
       "methods": [
         "GET"
       ],
-      "function": "operating_tes_table",
-      "path": "app/ecology/routes/operating_tes_routes.py",
-      "first": 61,
-      "last": 105
-    },
-    {
       "url": "/ecology/operating_tes/<territory_slug>/export.xlsx",
-      "methods": [
-        "GET"
-      ],
-      "function": "operating_tes_export",
-      "path": "app/ecology/routes/operating_tes_routes.py",
-      "first": 108,
-      "last": 122
+      "function": "operating_tes_export"
     },
     {
-      "url": "/ecology/operating_tes/fuel_submissions/<int:submission_id>/",
       "methods": [
         "GET",
         "POST"
       ],
-      "function": "operating_tes_fuel_review",
-      "path": "app/ecology/routes/operating_tes_routes.py",
-      "first": 125,
-      "last": 185
+      "url": "/ecology/operating_tes/fuel_submissions/<int:submission_id>/",
+      "function": "operating_tes_fuel_review"
     },
     {
-      "url": "/ecology/operating_tes/<territory_slug>/<sheet_slug>/value/",
       "methods": [
-        "PATCH"
+        "POST"
       ],
-      "function": "operating_tes_update_value",
-      "path": "app/ecology/routes/operating_tes_routes.py",
-      "first": 188,
-      "last": 230
+      "url": "/ecology/refresh-data/",
+      "function": "refresh_data"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "url": "/ecology/totals_summary",
+      "function": "totals_summary_index"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "url": "/ecology/totals_summary/",
+      "function": "totals_summary_index"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "url": "/ecology/totals_summary/<sheet_slug>",
+      "function": "totals_summary"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "url": "/ecology/totals_summary/<sheet_slug>/",
+      "function": "totals_summary"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "url": "/ecology/totals_summary/<sheet_slug>/export",
+      "function": "totals_summary_export"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "url": "/ecology/totals_summary/<sheet_slug>/export/",
+      "function": "totals_summary_export"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "url": "/ecology/totals_summary_export",
+      "function": "totals_summary_export_index"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "url": "/ecology/totals_summary_export/",
+      "function": "totals_summary_export_index"
     }
   ],
   "figures": [
@@ -1385,7 +1322,7 @@
     {
       "number": 2,
       "filename": "02_pg.png",
-      "title": "Парниковые газы: отчетные данные ГИС ТЭС"
+      "title": "Парниковые газы: отчетные данные ГИС ТЭК"
     },
     {
       "number": 3,
@@ -1395,27 +1332,27 @@
     {
       "number": 4,
       "filename": "04_zv.png",
-      "title": "Загрязняющие вещества: отчетные данные ГИС ТЭС"
+      "title": "Загрязняющие вещества: отчетные данные ГИС ТЭК"
     },
     {
       "number": 5,
       "filename": "09_analysis_pg_with_boilers.png",
-      "title": "Парниковые газы – с котельными, 2024 год"
+      "title": "Парниковые газы – с котельными"
     },
     {
       "number": 6,
       "filename": "10_analysis_pg_without_boilers.png",
-      "title": "Парниковые газы – без котельных, 2024 год"
+      "title": "Парниковые газы – без котельных"
     },
     {
       "number": 7,
       "filename": "11_analysis_zv_with_boilers.png",
-      "title": "Загрязняющие вещества – с котельными, 2024 год"
+      "title": "Загрязняющие вещества – с котельными"
     },
     {
       "number": 8,
       "filename": "12_analysis_zv_without_boilers.png",
-      "title": "Загрязняющие вещества – без котельных, 2024 год"
+      "title": "Загрязняющие вещества – без котельных"
     },
     {
       "number": 9,
@@ -1442,37 +1379,37 @@
     {
       "path": "app/ecology/models/pg_report_gis_tek_model.py",
       "first": 19,
-      "last": 37,
+      "last": 28,
       "label": "Модель отчетных ПГ: уникальность и составной ключ года"
     },
     {
       "path": "app/ecology/models/pg_report_gis_tek_model.py",
       "first": 90,
-      "last": 106,
+      "last": 99,
       "label": "Модель отчетных ПГ: исходные числовые поля"
     },
     {
       "path": "app/ecology/models/zv_param_calc_model.py",
       "first": 76,
-      "last": 95,
+      "last": 85,
       "label": "Выверенные параметры анализа ЗВ: хранимые компоненты"
     },
     {
       "path": "app/ecology/models/fuel_exchange_model.py",
       "first": 9,
-      "last": 21,
+      "last": 18,
       "label": "Модель принятого топливного снимка"
     },
     {
       "path": "app/ecology/services/gis_tek_page_services.py",
-      "first": 115,
-      "last": 121,
+      "first": 126,
+      "last": 135,
       "label": "Проверка права изменения экологических данных"
     },
     {
       "path": "app/ecology/services/ecology_logging_services.py",
       "first": 184,
-      "last": 201,
+      "last": 193,
       "label": "Регистрация просмотра страницы"
     },
     {
@@ -1484,241 +1421,241 @@
     {
       "path": "app/ecology/services/new_tes_page_services.py",
       "first": 275,
-      "last": 291,
+      "last": 284,
       "label": "Разделение безопасного просмотра топлива и инициализации нормативов"
     },
     {
       "path": "app/ecology/services/gis_tes_pg_from_fuel_services.py",
       "first": 790,
-      "last": 810,
+      "last": 799,
       "label": "Инициализация параметров анализа при формировании годовых строк"
     },
     {
       "path": "app/ecology/routes/ecology_routes.py",
-      "first": 141,
-      "last": 149,
+      "first": 140,
+      "last": 148,
       "label": "Маршрут страницы"
     },
     {
       "path": "app/ecology/services/gis_tek_page_services.py",
-      "first": 115,
-      "last": 121,
+      "first": 126,
+      "last": 135,
       "label": "Сервис и расчетная логика"
     },
     {
       "path": "app/templates/ecology/ecology_start.html",
       "first": 9,
-      "last": 42,
+      "last": 18,
       "label": "HTML-шаблон экранной формы"
     },
     {
       "path": "app/ecology/models/pg_report_gis_tek_model.py",
       "first": 11,
       "last": 19,
-      "label": "Модель PGReportGisTek"
+      "label": "Модель «PGReportGisTek»"
     },
     {
       "path": "app/ecology/routes/ecology_routes.py",
-      "first": 219,
-      "last": 222,
+      "first": 216,
+      "last": 219,
       "label": "Маршрут страницы"
     },
     {
       "path": "app/ecology/services/gis_tek_page_services.py",
-      "first": 621,
-      "last": 626,
+      "first": 637,
+      "last": 642,
       "label": "Сервис и расчетная логика"
     },
     {
       "path": "app/templates/ecology/gis_tek_report.html",
       "first": 228,
-      "last": 257,
+      "last": 237,
       "label": "HTML-шаблон экранной формы"
     },
     {
       "path": "app/ecology/services/gis_tek_page_services.py",
       "first": 942,
-      "last": 970,
+      "last": 951,
       "label": "Сервис формирования страницы"
     },
     {
       "path": "app/ecology/routes/ecology_routes.py",
       "first": 80,
-      "last": 91,
+      "last": 89,
       "label": "Общий маршрут вывода отчета"
     },
     {
       "path": "app/ecology/models/zv_report_gis_tek_model.py",
       "first": 11,
       "last": 19,
-      "label": "Модель ZVReportGisTek"
+      "label": "Модель «ZVReportGisTek»"
     },
     {
       "path": "app/ecology/routes/ecology_routes.py",
-      "first": 237,
-      "last": 240,
+      "first": 234,
+      "last": 237,
       "label": "Маршрут страницы"
     },
     {
       "path": "app/ecology/services/gis_tek_page_services.py",
-      "first": 613,
-      "last": 618,
+      "first": 629,
+      "last": 634,
       "label": "Сервис и расчетная логика"
     },
     {
       "path": "app/templates/ecology/gis_tek_report.html",
       "first": 228,
-      "last": 257,
+      "last": 237,
       "label": "HTML-шаблон экранной формы"
     },
     {
       "path": "app/ecology/services/gis_tek_page_services.py",
       "first": 942,
-      "last": 970,
+      "last": 951,
       "label": "Сервис формирования страницы"
     },
     {
       "path": "app/ecology/routes/ecology_routes.py",
       "first": 80,
-      "last": 91,
+      "last": 89,
       "label": "Общий маршрут вывода отчета"
     },
     {
       "path": "app/ecology/models/pg_param_calc_model.py",
       "first": 11,
-      "last": 21,
-      "label": "Модель PGParamCalc"
+      "last": 20,
+      "label": "Модель «PGParamCalc»"
     },
     {
       "path": "app/ecology/routes/gis_tes_fuel_comparison_routes.py",
       "first": 43,
-      "last": 66,
+      "last": 52,
       "label": "Маршрут страницы"
     },
     {
       "path": "app/ecology/services/gis_tes_fuel_comparison_services.py",
       "first": 2028,
-      "last": 2050,
+      "last": 2037,
       "label": "Сервис и расчетная логика"
     },
     {
       "path": "app/templates/ecology/analysis/gis_tes_fuel_comparison.html",
       "first": 588,
-      "last": 610,
+      "last": 597,
       "label": "HTML-шаблон экранной формы"
     },
     {
       "path": "app/ecology/routes/gis_tes_fuel_comparison_routes.py",
       "first": 153,
-      "last": 175,
+      "last": 162,
       "label": "Обновление ячейки анализа"
     },
     {
       "path": "app/ecology/models/pg_param_calc_model.py",
       "first": 11,
-      "last": 21,
-      "label": "Модель PGParamCalc"
+      "last": 20,
+      "label": "Модель «PGParamCalc»"
     },
     {
       "path": "app/ecology/routes/gis_tes_fuel_comparison_routes.py",
       "first": 43,
-      "last": 66,
+      "last": 52,
       "label": "Маршрут страницы"
     },
     {
       "path": "app/ecology/services/gis_tes_fuel_comparison_services.py",
       "first": 2028,
-      "last": 2050,
+      "last": 2037,
       "label": "Сервис и расчетная логика"
     },
     {
       "path": "app/templates/ecology/analysis/gis_tes_fuel_comparison.html",
       "first": 588,
-      "last": 610,
+      "last": 597,
       "label": "HTML-шаблон экранной формы"
     },
     {
       "path": "app/ecology/routes/gis_tes_fuel_comparison_routes.py",
       "first": 153,
-      "last": 175,
+      "last": 162,
       "label": "Обновление ячейки анализа"
     },
     {
       "path": "app/ecology/models/zv_param_calc_model.py",
       "first": 11,
-      "last": 21,
-      "label": "Модель ZVParamCalc"
+      "last": 20,
+      "label": "Модель «ZVParamCalc»"
     },
     {
       "path": "app/ecology/routes/gis_tes_fuel_comparison_routes.py",
       "first": 43,
-      "last": 66,
+      "last": 52,
       "label": "Маршрут страницы"
     },
     {
       "path": "app/ecology/services/gis_tes_fuel_comparison_services.py",
       "first": 2200,
-      "last": 2222,
+      "last": 2209,
       "label": "Сервис и расчетная логика"
     },
     {
       "path": "app/templates/ecology/analysis/gis_tes_fuel_comparison.html",
       "first": 588,
-      "last": 610,
+      "last": 597,
       "label": "HTML-шаблон экранной формы"
     },
     {
       "path": "app/ecology/routes/gis_tes_fuel_comparison_routes.py",
       "first": 153,
-      "last": 175,
+      "last": 162,
       "label": "Обновление ячейки анализа"
     },
     {
       "path": "app/ecology/models/zv_param_calc_model.py",
       "first": 11,
-      "last": 21,
-      "label": "Модель ZVParamCalc"
+      "last": 20,
+      "label": "Модель «ZVParamCalc»"
     },
     {
       "path": "app/ecology/routes/gis_tes_fuel_comparison_routes.py",
       "first": 43,
-      "last": 66,
+      "last": 52,
       "label": "Маршрут страницы"
     },
     {
       "path": "app/ecology/services/gis_tes_fuel_comparison_services.py",
       "first": 2200,
-      "last": 2222,
+      "last": 2209,
       "label": "Сервис и расчетная логика"
     },
     {
       "path": "app/templates/ecology/analysis/gis_tes_fuel_comparison.html",
       "first": 588,
-      "last": 610,
+      "last": 597,
       "label": "HTML-шаблон экранной формы"
     },
     {
       "path": "app/ecology/routes/gis_tes_fuel_comparison_routes.py",
       "first": 153,
-      "last": 175,
+      "last": 162,
       "label": "Обновление ячейки анализа"
     },
     {
       "path": "app/ecology/services/operating_tes_constants.py",
       "first": 20,
-      "last": 47,
+      "last": 29,
       "label": "Каталоги территорий и принадлежностей"
     },
     {
       "path": "app/ecology/models/fuel_exchange_model.py",
       "first": 9,
-      "last": 21,
-      "label": "Модель EcologyFuelSnapshot"
+      "last": 18,
+      "label": "Модель «EcologyFuelSnapshot»"
     },
     {
       "path": "app/ecology/routes/operating_tes_routes.py",
       "first": 61,
-      "last": 77,
+      "last": 70,
       "label": "Маршрут страницы"
     },
     {
@@ -1730,7 +1667,7 @@
     {
       "path": "app/templates/ecology/operating_tes/operating_tes_table.html",
       "first": 787,
-      "last": 820,
+      "last": 796,
       "label": "HTML-шаблон экранной формы"
     },
     {
@@ -1743,114 +1680,114 @@
       "path": "app/ecology/models/operating_tes_fuel_characteristic_model.py",
       "first": 11,
       "last": 14,
-      "label": "Модель OperatingTesFuelCharacteristic"
+      "label": "Модель «OperatingTesFuelCharacteristic»"
     },
     {
       "path": "app/ecology/routes/operating_tes_routes.py",
       "first": 61,
-      "last": 77,
+      "last": 70,
       "label": "Маршрут страницы"
     },
     {
       "path": "app/ecology/services/operating_tes_page_services.py",
-      "first": 383,
-      "last": 399,
+      "first": 421,
+      "last": 430,
       "label": "Сервис и расчетная логика"
     },
     {
       "path": "app/templates/ecology/operating_tes/operating_tes_table.html",
       "first": 548,
-      "last": 584,
+      "last": 557,
       "label": "HTML-шаблон экранной формы"
     },
     {
       "path": "app/ecology/services/operating_tes_page_services.py",
       "first": 881,
-      "last": 906,
+      "last": 890,
       "label": "Формирование выбранного расчетного листа"
     },
     {
       "path": "app/ecology/models/operating_tes_coefficient_model.py",
       "first": 11,
       "last": 14,
-      "label": "Модель OperatingTesCoefficient"
+      "label": "Модель «OperatingTesCoefficient»"
     },
     {
       "path": "app/ecology/routes/operating_tes_routes.py",
       "first": 61,
-      "last": 77,
+      "last": 70,
       "label": "Маршрут страницы"
     },
     {
       "path": "app/ecology/services/operating_tes_page_services.py",
-      "first": 1126,
-      "last": 1148,
+      "first": 1295,
+      "last": 1304,
       "label": "Сервис и расчетная логика"
     },
     {
       "path": "app/templates/ecology/operating_tes/operating_tes_table.html",
       "first": 797,
-      "last": 820,
+      "last": 806,
       "label": "HTML-шаблон экранной формы"
     },
     {
       "path": "app/ecology/services/operating_tes_page_services.py",
       "first": 798,
-      "last": 811,
+      "last": 807,
       "label": "Формирование выбранного расчетного листа"
     },
     {
       "path": "app/ecology/models/operating_tes_fuel_characteristic_model.py",
       "first": 11,
       "last": 14,
-      "label": "Модель OperatingTesFuelCharacteristic"
+      "label": "Модель «OperatingTesFuelCharacteristic»"
     },
     {
       "path": "app/ecology/models/operating_tes_coefficient_model.py",
       "first": 11,
       "last": 14,
-      "label": "Модель OperatingTesCoefficient"
+      "label": "Модель «OperatingTesCoefficient»"
     },
     {
       "path": "app/ecology/routes/operating_tes_routes.py",
       "first": 61,
-      "last": 77,
+      "last": 70,
       "label": "Маршрут страницы"
     },
     {
       "path": "app/ecology/services/operating_tes_calc_services.py",
       "first": 44,
-      "last": 54,
+      "last": 53,
       "label": "Сервис и расчетная логика"
     },
     {
       "path": "app/templates/ecology/operating_tes/operating_tes_table.html",
       "first": 683,
-      "last": 711,
+      "last": 692,
       "label": "HTML-шаблон экранной формы"
     },
     {
       "path": "app/ecology/services/operating_tes_page_services.py",
       "first": 929,
-      "last": 956,
+      "last": 938,
       "label": "Формирование выбранного расчетного листа"
     },
     {
       "path": "app/ecology/models/operating_tes_fuel_characteristic_model.py",
       "first": 11,
       "last": 14,
-      "label": "Модель OperatingTesFuelCharacteristic"
+      "label": "Модель «OperatingTesFuelCharacteristic»"
     },
     {
       "path": "app/ecology/models/operating_tes_coefficient_model.py",
       "first": 11,
       "last": 14,
-      "label": "Модель OperatingTesCoefficient"
+      "label": "Модель «OperatingTesCoefficient»"
     },
     {
       "path": "app/ecology/routes/operating_tes_routes.py",
       "first": 61,
-      "last": 77,
+      "last": 70,
       "label": "Маршрут страницы"
     },
     {
@@ -1862,31 +1799,31 @@
     {
       "path": "app/templates/ecology/operating_tes/operating_tes_table.html",
       "first": 683,
-      "last": 711,
+      "last": 692,
       "label": "HTML-шаблон экранной формы"
     },
     {
       "path": "app/ecology/services/operating_tes_page_services.py",
       "first": 929,
-      "last": 956,
+      "last": 938,
       "label": "Формирование выбранного расчетного листа"
     },
     {
       "path": "app/ecology/models/operating_tes_fuel_characteristic_model.py",
       "first": 11,
       "last": 14,
-      "label": "Модель OperatingTesFuelCharacteristic"
+      "label": "Модель «OperatingTesFuelCharacteristic»"
     },
     {
       "path": "app/ecology/models/operating_tes_coefficient_model.py",
       "first": 11,
       "last": 14,
-      "label": "Модель OperatingTesCoefficient"
+      "label": "Модель «OperatingTesCoefficient»"
     },
     {
       "path": "app/ecology/routes/operating_tes_routes.py",
       "first": 61,
-      "last": 77,
+      "last": 70,
       "label": "Маршрут страницы"
     },
     {
@@ -1898,67 +1835,67 @@
     {
       "path": "app/templates/ecology/operating_tes/operating_tes_table.html",
       "first": 727,
-      "last": 753,
+      "last": 736,
       "label": "HTML-шаблон экранной формы"
     },
     {
       "path": "app/ecology/services/operating_tes_page_services.py",
       "first": 929,
-      "last": 956,
+      "last": 938,
       "label": "Формирование выбранного расчетного листа"
     },
     {
       "path": "app/ecology/models/operating_tes_fuel_characteristic_model.py",
       "first": 11,
       "last": 14,
-      "label": "Модель OperatingTesFuelCharacteristic"
+      "label": "Модель «OperatingTesFuelCharacteristic»"
     },
     {
       "path": "app/ecology/models/operating_tes_coefficient_model.py",
       "first": 11,
       "last": 14,
-      "label": "Модель OperatingTesCoefficient"
+      "label": "Модель «OperatingTesCoefficient»"
     },
     {
       "path": "app/ecology/routes/operating_tes_routes.py",
       "first": 61,
-      "last": 77,
+      "last": 70,
       "label": "Маршрут страницы"
     },
     {
       "path": "app/ecology/services/operating_tes_calc_services.py",
       "first": 77,
-      "last": 91,
+      "last": 86,
       "label": "Сервис и расчетная логика"
     },
     {
       "path": "app/templates/ecology/operating_tes/operating_tes_table.html",
       "first": 683,
-      "last": 711,
+      "last": 692,
       "label": "HTML-шаблон экранной формы"
     },
     {
       "path": "app/ecology/services/operating_tes_page_services.py",
       "first": 929,
-      "last": 956,
+      "last": 938,
       "label": "Формирование выбранного расчетного листа"
     },
     {
       "path": "app/ecology/models/operating_tes_fuel_characteristic_model.py",
       "first": 11,
       "last": 14,
-      "label": "Модель OperatingTesFuelCharacteristic"
+      "label": "Модель «OperatingTesFuelCharacteristic»"
     },
     {
       "path": "app/ecology/models/operating_tes_coefficient_model.py",
       "first": 11,
       "last": 14,
-      "label": "Модель OperatingTesCoefficient"
+      "label": "Модель «OperatingTesCoefficient»"
     },
     {
       "path": "app/ecology/routes/operating_tes_routes.py",
       "first": 61,
-      "last": 77,
+      "last": 70,
       "label": "Маршрут страницы"
     },
     {
@@ -1970,181 +1907,181 @@
     {
       "path": "app/templates/ecology/operating_tes/operating_tes_table.html",
       "first": 727,
-      "last": 753,
+      "last": 736,
       "label": "HTML-шаблон экранной формы"
     },
     {
       "path": "app/ecology/services/operating_tes_page_services.py",
       "first": 929,
-      "last": 956,
+      "last": 938,
       "label": "Формирование выбранного расчетного листа"
     },
     {
       "path": "app/ecology/models/operating_tes_fuel_characteristic_model.py",
       "first": 11,
       "last": 14,
-      "label": "Модель OperatingTesFuelCharacteristic"
+      "label": "Модель «OperatingTesFuelCharacteristic»"
     },
     {
       "path": "app/ecology/models/operating_tes_coefficient_model.py",
       "first": 11,
       "last": 14,
-      "label": "Модель OperatingTesCoefficient"
+      "label": "Модель «OperatingTesCoefficient»"
     },
     {
       "path": "app/ecology/routes/operating_tes_routes.py",
       "first": 61,
-      "last": 77,
+      "last": 70,
       "label": "Маршрут страницы"
     },
     {
       "path": "app/ecology/services/operating_tes_calc_services.py",
       "first": 105,
-      "last": 121,
+      "last": 114,
       "label": "Сервис и расчетная логика"
     },
     {
       "path": "app/templates/ecology/operating_tes/operating_tes_table.html",
       "first": 683,
-      "last": 711,
+      "last": 692,
       "label": "HTML-шаблон экранной формы"
     },
     {
       "path": "app/ecology/services/operating_tes_page_services.py",
       "first": 929,
-      "last": 956,
+      "last": 938,
       "label": "Формирование выбранного расчетного листа"
     },
     {
       "path": "app/ecology/models/operating_tes_input_model.py",
       "first": 11,
       "last": 14,
-      "label": "Модель OperatingTesInputValue"
+      "label": "Модель «OperatingTesInputValue»"
     },
     {
       "path": "app/ecology/models/operating_tes_coefficient_model.py",
       "first": 11,
       "last": 14,
-      "label": "Модель OperatingTesCoefficient"
+      "label": "Модель «OperatingTesCoefficient»"
     },
     {
       "path": "app/ecology/routes/operating_tes_routes.py",
       "first": 61,
-      "last": 77,
+      "last": 70,
       "label": "Маршрут страницы"
     },
     {
       "path": "app/ecology/services/operating_tes_page_services.py",
-      "first": 652,
-      "last": 670,
+      "first": 711,
+      "last": 720,
       "label": "Сервис и расчетная логика"
     },
     {
       "path": "app/templates/ecology/operating_tes/operating_tes_table.html",
       "first": 776,
-      "last": 798,
+      "last": 785,
       "label": "HTML-шаблон экранной формы"
     },
     {
       "path": "app/ecology/services/operating_tes_page_services.py",
       "first": 493,
-      "last": 519,
+      "last": 502,
       "label": "Формирование выбранного расчетного листа"
     },
     {
       "path": "app/ecology/services/fuel_summary_constants.py",
       "first": 3,
-      "last": 14,
+      "last": 12,
       "label": "Категории передачи и их сопоставление с capacity_class"
     },
     {
       "path": "app/ecology/models/new_tes_norm_model.py",
       "first": 11,
       "last": 14,
-      "label": "Модель NewTesNorm"
+      "label": "Модель «NewTesNorm»"
     },
     {
       "path": "app/ecology/models/fuel_exchange_model.py",
       "first": 9,
-      "last": 21,
-      "label": "Модель EcologyFuelSnapshot"
+      "last": 18,
+      "label": "Модель «EcologyFuelSnapshot»"
     },
     {
       "path": "app/ecology/routes/new_tes_routes.py",
       "first": 58,
-      "last": 72,
+      "last": 67,
       "label": "Маршрут страницы"
     },
     {
       "path": "app/ecology/services/fuel_exchange_services.py",
       "first": 44,
-      "last": 50,
+      "last": 52,
       "label": "Сервис и расчетная логика"
     },
     {
       "path": "app/templates/ecology/operating_tes/operating_tes_table.html",
       "first": 66,
-      "last": 82,
+      "last": 75,
       "label": "HTML-шаблон экранной формы"
     },
     {
       "path": "app/ecology/services/new_tes_page_services.py",
       "first": 276,
-      "last": 291,
+      "last": 285,
       "label": "Сервис новых ТЭС"
     },
     {
       "path": "app/ecology/models/new_tes_norm_model.py",
       "first": 11,
       "last": 14,
-      "label": "Модель NewTesNorm"
+      "label": "Модель «NewTesNorm»"
     },
     {
       "path": "app/ecology/models/fuel_exchange_model.py",
       "first": 9,
-      "last": 21,
-      "label": "Модель EcologyFuelSnapshot"
+      "last": 18,
+      "label": "Модель «EcologyFuelSnapshot»"
     },
     {
       "path": "app/ecology/routes/new_tes_routes.py",
       "first": 58,
-      "last": 72,
+      "last": 67,
       "label": "Маршрут страницы"
     },
     {
       "path": "app/ecology/services/new_tes_page_services.py",
       "first": 137,
-      "last": 155,
+      "last": 146,
       "label": "Сервис и расчетная логика"
     },
     {
       "path": "app/templates/ecology/operating_tes/operating_tes_table.html",
       "first": 524,
-      "last": 548,
+      "last": 533,
       "label": "HTML-шаблон экранной формы"
     },
     {
       "path": "app/ecology/services/new_tes_page_services.py",
       "first": 478,
-      "last": 498,
+      "last": 487,
       "label": "Сервис новых ТЭС"
     },
     {
       "path": "app/ecology/models/new_tes_norm_model.py",
       "first": 11,
       "last": 14,
-      "label": "Модель NewTesNorm"
+      "label": "Модель «NewTesNorm»"
     },
     {
       "path": "app/ecology/models/fuel_exchange_model.py",
       "first": 9,
-      "last": 21,
-      "label": "Модель EcologyFuelSnapshot"
+      "last": 18,
+      "label": "Модель «EcologyFuelSnapshot»"
     },
     {
       "path": "app/ecology/routes/new_tes_routes.py",
       "first": 58,
-      "last": 72,
+      "last": 67,
       "label": "Маршрут страницы"
     },
     {
@@ -2162,67 +2099,67 @@
     {
       "path": "app/ecology/services/new_tes_page_services.py",
       "first": 193,
-      "last": 218,
+      "last": 202,
       "label": "Сервис новых ТЭС"
     },
     {
       "path": "app/ecology/models/fuel_exchange_model.py",
       "first": 9,
-      "last": 21,
-      "label": "Модель EcologyFuelSnapshot"
+      "last": 18,
+      "label": "Модель «EcologyFuelSnapshot»"
     },
     {
       "path": "app/ecology/models/new_tes_norm_model.py",
       "first": 11,
       "last": 14,
-      "label": "Модель NewTesNorm"
+      "label": "Модель «NewTesNorm»"
     },
     {
       "path": "app/ecology/routes/calculation_summary_routes.py",
       "first": 34,
-      "last": 54,
+      "last": 43,
       "label": "Маршрут страницы"
     },
     {
       "path": "app/ecology/services/calculation_summary_services.py",
-      "first": 32,
-      "last": 41,
+      "first": 34,
+      "last": 43,
       "label": "Сервис и расчетная логика"
     },
     {
       "path": "app/templates/ecology/operating_tes/operating_tes_table.html",
       "first": 787,
-      "last": 820,
+      "last": 796,
       "label": "HTML-шаблон экранной формы"
     },
     {
       "path": "app/ecology/services/calculation_summary_services.py",
       "first": 185,
-      "last": 196,
+      "last": 194,
       "label": "Сборка сводного контекста"
     },
     {
       "path": "app/ecology/models/fuel_exchange_model.py",
       "first": 9,
-      "last": 21,
-      "label": "Модель EcologyFuelSnapshot"
+      "last": 18,
+      "label": "Модель «EcologyFuelSnapshot»"
     },
     {
       "path": "app/ecology/models/new_tes_norm_model.py",
       "first": 11,
       "last": 14,
-      "label": "Модель NewTesNorm"
+      "label": "Модель «NewTesNorm»"
     },
     {
       "path": "app/ecology/routes/calculation_summary_routes.py",
       "first": 34,
-      "last": 54,
+      "last": 43,
       "label": "Маршрут страницы"
     },
     {
       "path": "app/ecology/services/calculation_summary_services.py",
-      "first": 59,
-      "last": 79,
+      "first": 71,
+      "last": 80,
       "label": "Сервис и расчетная логика"
     },
     {
@@ -2234,37 +2171,37 @@
     {
       "path": "app/ecology/services/calculation_summary_services.py",
       "first": 191,
-      "last": 206,
+      "last": 200,
       "label": "Сборка сводного контекста"
     },
     {
       "path": "app/ecology/models/fuel_exchange_model.py",
       "first": 9,
-      "last": 21,
-      "label": "Модель EcologyFuelSnapshot"
+      "last": 18,
+      "label": "Модель «EcologyFuelSnapshot»"
     },
     {
       "path": "app/ecology/models/new_tes_norm_model.py",
       "first": 11,
       "last": 14,
-      "label": "Модель NewTesNorm"
+      "label": "Модель «NewTesNorm»"
     },
     {
       "path": "app/ecology/routes/calculation_summary_routes.py",
       "first": 34,
-      "last": 54,
+      "last": 43,
       "label": "Маршрут страницы"
     },
     {
       "path": "app/ecology/services/calculation_summary_services.py",
-      "first": 86,
-      "last": 105,
+      "first": 98,
+      "last": 107,
       "label": "Сервис и расчетная логика"
     },
     {
       "path": "app/templates/ecology/operating_tes/operating_tes_table.html",
       "first": 863,
-      "last": 879,
+      "last": 872,
       "label": "HTML-шаблон экранной формы"
     },
     {
@@ -2276,25 +2213,25 @@
     {
       "path": "app/ecology/models/fuel_exchange_model.py",
       "first": 9,
-      "last": 21,
-      "label": "Модель EcologyFuelSnapshot"
+      "last": 18,
+      "label": "Модель «EcologyFuelSnapshot»"
     },
     {
       "path": "app/ecology/models/new_tes_norm_model.py",
       "first": 11,
       "last": 14,
-      "label": "Модель NewTesNorm"
+      "label": "Модель «NewTesNorm»"
     },
     {
       "path": "app/ecology/routes/calculation_summary_routes.py",
       "first": 34,
-      "last": 54,
+      "last": 43,
       "label": "Маршрут страницы"
     },
     {
       "path": "app/ecology/services/calculation_summary_services.py",
-      "first": 108,
-      "last": 120,
+      "first": 120,
+      "last": 129,
       "label": "Сервис и расчетная логика"
     },
     {
@@ -2306,145 +2243,181 @@
     {
       "path": "app/ecology/services/calculation_summary_services.py",
       "first": 108,
-      "last": 134,
+      "last": 117,
+      "label": "Сборка сводного контекста"
+    },
+    {
+      "path": "app/ecology/models/fuel_exchange_model.py",
+      "first": 9,
+      "last": 18,
+      "label": "Модель «EcologyFuelSnapshot»"
+    },
+    {
+      "path": "app/ecology/models/new_tes_norm_model.py",
+      "first": 11,
+      "last": 14,
+      "label": "Модель «NewTesNorm»"
+    },
+    {
+      "path": "app/ecology/routes/calculation_summary_routes.py",
+      "first": 34,
+      "last": 43,
+      "label": "Маршрут страницы"
+    },
+    {
+      "path": "app/ecology/services/calculation_summary_services.py",
+      "first": 120,
+      "last": 129,
+      "label": "Сервис и расчетная логика"
+    },
+    {
+      "path": "app/templates/ecology/operating_tes/operating_tes_table.html",
+      "first": 976,
+      "last": 985,
+      "label": "HTML-шаблон экранной формы"
+    },
+    {
+      "path": "app/ecology/services/calculation_summary_services.py",
+      "first": 108,
+      "last": 117,
       "label": "Сборка сводного контекста"
     },
     {
       "path": "app/ecology/services/gis_tes_fuel_comparison_services.py",
       "first": 3014,
-      "last": 3035,
+      "last": 3023,
       "label": "Суммирование с повторным вычислением производных показателей"
     },
     {
       "path": "app/ecology/models/pg_param_calc_model.py",
       "first": 11,
-      "last": 21,
-      "label": "Модель PGParamCalc"
+      "last": 20,
+      "label": "Модель «PGParamCalc»"
     },
     {
       "path": "app/ecology/routes/ecology_totals_summary_routes.py",
       "first": 64,
-      "last": 80,
+      "last": 73,
       "label": "Маршрут страницы"
     },
     {
       "path": "app/ecology/services/gis_tes_fuel_comparison_services.py",
       "first": 3112,
-      "last": 3134,
+      "last": 3121,
       "label": "Сервис и расчетная логика"
     },
     {
       "path": "app/templates/ecology/totals_summary/ecology_totals_summary.html",
       "first": 91,
-      "last": 118,
+      "last": 100,
       "label": "HTML-шаблон экранной формы"
     },
     {
       "path": "app/ecology/services/ecology_totals_summary_services.py",
       "first": 305,
-      "last": 326,
+      "last": 314,
       "label": "Настройка уровней агрегации"
     },
     {
       "path": "app/ecology/models/pg_param_calc_model.py",
       "first": 11,
-      "last": 21,
-      "label": "Модель PGParamCalc"
+      "last": 20,
+      "label": "Модель «PGParamCalc»"
     },
     {
       "path": "app/ecology/routes/ecology_totals_summary_routes.py",
       "first": 64,
-      "last": 80,
+      "last": 73,
       "label": "Маршрут страницы"
     },
     {
       "path": "app/ecology/services/gis_tes_fuel_comparison_services.py",
       "first": 3112,
-      "last": 3134,
+      "last": 3121,
       "label": "Сервис и расчетная логика"
     },
     {
       "path": "app/templates/ecology/totals_summary/ecology_totals_summary.html",
       "first": 91,
-      "last": 118,
+      "last": 100,
       "label": "HTML-шаблон экранной формы"
     },
     {
       "path": "app/ecology/services/ecology_totals_summary_services.py",
       "first": 305,
-      "last": 326,
+      "last": 314,
       "label": "Настройка уровней агрегации"
     },
     {
       "path": "app/ecology/models/zv_param_calc_model.py",
       "first": 11,
-      "last": 21,
-      "label": "Модель ZVParamCalc"
+      "last": 20,
+      "label": "Модель «ZVParamCalc»"
     },
     {
       "path": "app/ecology/routes/ecology_totals_summary_routes.py",
       "first": 64,
-      "last": 80,
+      "last": 73,
       "label": "Маршрут страницы"
     },
     {
       "path": "app/ecology/services/gis_tes_fuel_comparison_services.py",
       "first": 3112,
-      "last": 3134,
+      "last": 3121,
       "label": "Сервис и расчетная логика"
     },
     {
       "path": "app/templates/ecology/totals_summary/ecology_totals_summary.html",
       "first": 91,
-      "last": 118,
+      "last": 100,
       "label": "HTML-шаблон экранной формы"
     },
     {
       "path": "app/ecology/services/ecology_totals_summary_services.py",
       "first": 305,
-      "last": 326,
+      "last": 314,
       "label": "Настройка уровней агрегации"
     },
     {
       "path": "app/ecology/models/zv_param_calc_model.py",
       "first": 11,
-      "last": 21,
-      "label": "Модель ZVParamCalc"
+      "last": 20,
+      "label": "Модель «ZVParamCalc»"
     },
     {
       "path": "app/ecology/routes/ecology_totals_summary_routes.py",
       "first": 64,
-      "last": 80,
+      "last": 73,
       "label": "Маршрут страницы"
     },
     {
       "path": "app/ecology/services/gis_tes_fuel_comparison_services.py",
       "first": 3112,
-      "last": 3134,
+      "last": 3121,
       "label": "Сервис и расчетная логика"
     },
     {
       "path": "app/templates/ecology/totals_summary/ecology_totals_summary.html",
       "first": 91,
-      "last": 118,
+      "last": 100,
       "label": "HTML-шаблон экранной формы"
     },
     {
       "path": "app/ecology/services/ecology_totals_summary_services.py",
       "first": 305,
-      "last": 326,
+      "last": 314,
       "label": "Настройка уровней агрегации"
     },
     {
       "path": "app/ecology/models/formula_text/operating_tes_formula_text_model.py",
       "first": 11,
-      "last": 25,
-      "label": "Модель OperatingTesFormulaText"
+      "last": 20,
+      "label": "Модель «OperatingTesFormulaText»"
     },
     {
       "path": "app/ecology/routes/ecology_routes.py",
-      "first": 152,
-      "last": 163,
+      "first": 151,
+      "last": 160,
       "label": "Маршрут страницы"
     },
     {
@@ -2456,85 +2429,121 @@
     {
       "path": "app/templates/ecology/operating_tes/operating_tes_formulas.html",
       "first": 203,
-      "last": 228,
+      "last": 212,
       "label": "HTML-шаблон экранной формы"
     },
     {
       "path": "app/ecology/routes/ecology_routes.py",
       "first": 166,
-      "last": 184,
+      "last": 175,
       "label": "Сохранение подсказки"
     },
     {
       "path": "app/ecology/services/formula_text/operating_tes_formula_text_services.py",
       "first": 93,
-      "last": 109,
+      "last": 102,
       "label": "Формирование списка определений"
+    },
+    {
+      "path": "app/ecology/routes/ecology_routes.py",
+      "first": 163,
+      "last": 172,
+      "label": "Сохранение подсказки и проверка права"
+    },
+    {
+      "path": "app/ecology/routes/ecology_routes.py",
+      "first": 193,
+      "last": 202,
+      "label": "Сброс переопределения подсказки"
+    },
+    {
+      "path": "app/ecology/services/formula_text/operating_tes_formula_text_services.py",
+      "first": 112,
+      "last": 118,
+      "label": "Сервис сохранения текста по ключу"
     },
     {
       "path": "app/ecology/models/fuel_exchange_model.py",
       "first": 9,
-      "last": 21,
-      "label": "Модель EcologyFuelSnapshot"
+      "last": 18,
+      "label": "Модель «EcologyFuelSnapshot»"
     },
     {
       "path": "app/ecology/routes/operating_tes_routes.py",
-      "first": 125,
-      "last": 143,
+      "first": 126,
+      "last": 135,
       "label": "Маршрут страницы"
     },
     {
       "path": "app/ecology/services/fuel_exchange_services.py",
-      "first": 95,
-      "last": 115,
+      "first": 97,
+      "last": 106,
       "label": "Сервис и расчетная логика"
     },
     {
       "path": "app/templates/ecology/operating_tes/fuel_review.html",
       "first": 17,
-      "last": 48,
+      "last": 26,
       "label": "HTML-шаблон экранной формы"
+    },
+    {
+      "path": "app/ecology/models/fuel_exchange_model.py",
+      "first": 24,
+      "last": 33,
+      "label": "Модель пакета и поля статуса"
+    },
+    {
+      "path": "app/ecology/routes/operating_tes_routes.py",
+      "first": 126,
+      "last": 135,
+      "label": "Маршрут сравнения и решения по пакету"
+    },
+    {
+      "path": "app/ecology/services/fuel_exchange_services.py",
+      "first": 97,
+      "last": 106,
+      "label": "Сервис проверки статуса и фиксации решения"
     },
     {
       "path": "app/ecology/services/gis_tek_import_services.py",
       "first": 304,
-      "last": 332,
+      "last": 313,
       "label": "Импорт: обязательные колонки, текущая версия и индекс существующих записей"
     },
     {
       "path": "app/ecology/services/gis_tek_import_services.py",
       "first": 435,
-      "last": 445,
+      "last": 444,
       "label": "Первичное заполнение анализа ПГ после импорта отчета"
     },
     {
       "path": "app/ecology/services/analysis_param_services.py",
       "first": 64,
-      "last": 88,
+      "last": 73,
       "label": "Отсутствующие параметры создаются без перезаписи существующих"
     },
     {
       "path": "app/ecology/services/analysis_param_services.py",
       "first": 100,
-      "last": 127,
+      "last": 109,
       "label": "Отдельное хранилище выверенных параметров"
     },
     {
       "path": "app/ecology/services/fuel_exchange_services.py",
-      "first": 62,
-      "last": 88,
+      "first": 64,
+      "last": 73,
       "label": "Отправка пакета без замены принятой базы"
     },
     {
       "path": "app/ecology/services/fuel_exchange_services.py",
-      "first": 95,
-      "last": 115,
+      "first": 97,
+      "last": 106,
       "label": "Акцепт или отклонение пакета"
     },
     {
       "path": "app/fuel/routes/ecology_summary_routes.py",
       "first": 12,
-      "last": 35,
+      "last": 21,
       "label": "Вход передачи из модуля «Топливо»"
     },
     {
@@ -2552,13 +2561,13 @@
     {
       "path": "app/ecology/services/operating_tes_calc_services.py",
       "first": 133,
-      "last": 143,
+      "last": 142,
       "label": "Приведенная энергия расчетных ТЭС"
     },
     {
       "path": "app/ecology/services/gis_tes_fuel_comparison_services.py",
       "first": 1990,
-      "last": 2000,
+      "last": 1999,
       "label": "Приведенная энергия анализа отчетных данных"
     },
     {
@@ -2570,49 +2579,49 @@
     {
       "path": "app/ecology/services/new_tes_calc_services.py",
       "first": 12,
-      "last": 35,
+      "last": 21,
       "label": "Единицы массы в расчетах новых ТЭС"
     },
     {
       "path": "app/ecology/services/tes_excel_export_services.py",
       "first": 23,
-      "last": 31,
+      "last": 32,
       "label": "Excel: расчетные вкладки и годовые блоки"
     },
     {
       "path": "app/templates/ecology/operating_tes/operating_tes_table.html",
       "first": 1068,
-      "last": 1089,
+      "last": 1077,
       "label": "HTML/JavaScript: PATCH разрешенной числовой ячейки"
     },
     {
       "path": "app/templates/ecology/analysis/gis_tes_fuel_comparison.html",
       "first": 1098,
-      "last": 1118,
+      "last": 1107,
       "label": "HTML/JavaScript: сохранение параметра анализа"
     },
     {
       "path": "app/ecology/routes/new_tes_routes.py",
       "first": 101,
-      "last": 126,
+      "last": 110,
       "label": "Проверки сохранения норматива новых ТЭС"
     },
     {
       "path": "app/ecology/routes/ecology_routes.py",
-      "first": 196,
-      "last": 216,
+      "first": 193,
+      "last": 202,
       "label": "Сброс только текста подсказки"
     },
     {
       "path": "app/ecology/services/calculation_summary_services.py",
       "first": 16,
-      "last": 29,
+      "last": 25,
       "label": "Основные и скрытые совместимые вкладки"
     },
     {
       "path": "app/ecology/services/calculation_summary_services.py",
       "first": 162,
-      "last": 196,
+      "last": 171,
       "label": "Выбор источников совместимых сводных представлений"
     }
   ],
@@ -2622,44 +2631,47 @@
     "app/ecology/models/fuel_exchange_model.py": "2962fb0825d81a677ed860819f5f8c81f0b7f7b8967f997b334434fc3a04b0d6",
     "app/ecology/models/new_tes_norm_model.py": "a904ccc5ad65df87098804f0630ce9297586d32723e605dc2dd91986aa2e43aa",
     "app/ecology/models/operating_tes_coefficient_model.py": "07873d19938f8021add6188f32a75795c24d2b8e6bb11dc29b207e82eb1cbc17",
-    "app/ecology/models/operating_tes_fuel_characteristic_model.py": "d241d372bb48135c6ac79c9423953fa65348125a1622c17f9796a5e462514b32",
+    "app/ecology/models/operating_tes_fuel_characteristic_model.py": "9f51b4013e8609278110576fbe63088ad724148eb81b412389c11b41a09f2ee5",
     "app/ecology/models/operating_tes_input_model.py": "95b89cb95a5a0b4cee6db3ed6cdc676c3784c63fa204cee8fb1ff1da25a5e430",
     "app/ecology/models/pg_param_calc_model.py": "14197ae2f90ed7963dfed9eeb6afeb9ab8da66214ccc7f03fe691f02165bd7f4",
     "app/ecology/models/pg_report_gis_tek_model.py": "86f4b330dd991fea8360e80cdb83dcdeef9ea578c61a8a8a456cd42eb41980e5",
     "app/ecology/models/zv_param_calc_model.py": "0d16df471f9724f439e53e2075297530838085023acdd9616b3d600174743abc",
     "app/ecology/models/zv_report_gis_tek_model.py": "715701fc8850eb4e408abd9f4f8e7892566bd46ca2bfe3189bae97179416d73d",
-    "app/ecology/services/gis_tek_page_services.py": "111ef4733415ff3c700d4f9763ad85a781f70aeec2f8dcd43745dcea997b0b1a",
+    "app/ecology/services/gis_tek_page_services.py": "8b5d12cfc8290f5626e72858ee187749250f8350ba8c66612c424572759d907b",
     "app/ecology/services/ecology_logging_services.py": "4a9e7e237009d5f493d1c97b217e701f261f42feb88ce919e410f7ddc4a4212d",
-    "app/ecology/services/operating_tes_page_services.py": "e2cf8a7d9cbfa465eebd4da0c50efaf1a05c4155e9744065ad0928236812fe0b",
+    "app/ecology/services/operating_tes_page_services.py": "dedbbb2255c0be7cd8320fd9c5cc770c78d1f444dbdc0de93a82ca88644cc915",
     "app/ecology/services/new_tes_page_services.py": "fa7abbcb9353eaac5c5cd44b450cfa0c93e6893d1b330d37770237f96a6e2c5e",
     "app/ecology/services/gis_tes_pg_from_fuel_services.py": "9c7d224edfd7ca663a74b1aba7efb830cb03fa37adb7586a99f71f2fa563102d",
-    "app/ecology/routes/ecology_routes.py": "01544791d0592f722294354b05571188ae9f77047ec4de41aafb75a55b9ecab9",
-    "app/templates/ecology/ecology_start.html": "351232ac93a36bf18eacf5f821d06ef908e55f94a11edbc77b6a855341b4c36c",
-    "app/templates/ecology/gis_tek_report.html": "37a082426eb8263196be5bdc2b4a4298aa6e2b30eff5c86073e62631fbbabd79",
+    "app/ecology/routes/ecology_routes.py": "79c405290df5d29c601ede8d5cffbd1c4f161823fb834efde228b7ee22787b35",
+    "app/templates/ecology/ecology_start.html": "fc8f807df5b571c864cea7e5a1a4d65fc8fbba12f60793a57fda88aa14edcfa2",
+    "app/templates/ecology/gis_tek_report.html": "22d99909ab6c13d4b6c57799ced70d5bcff1b3c2611052d92416d3fa3a1efd7c",
     "app/ecology/routes/gis_tes_fuel_comparison_routes.py": "1c68c83a9372bb866a961fe38c361f94cd9d01f68aee75bdad37fcfcf82257ea",
     "app/ecology/services/gis_tes_fuel_comparison_services.py": "6204e4387e8d64074b8592839f83592dce6e3369c1670b1e7184f868535c618b",
-    "app/templates/ecology/analysis/gis_tes_fuel_comparison.html": "e68dac50abfd50c724058149fbd5da0c2a99e1f265538623ffe93bf89f2924a6",
-    "app/ecology/services/operating_tes_constants.py": "665586037f34925bc59757248b1d17fbdf2d34e8210ba59edaad9269fc08b628",
-    "app/ecology/routes/operating_tes_routes.py": "948effffa48f9ea4e0a90c4f355253b3565a429e0b3e9c94a14a3e85b77dda32",
-    "app/ecology/services/fuel_exchange_services.py": "15aaeab4b8b7c53947a0b766145b8752b3a65292af391a786da1df45a5c578d3",
-    "app/templates/ecology/operating_tes/operating_tes_table.html": "c00852afd6a957fc87f015b3f2598fd98151f20131f75ea46ea2d1aecf049d5c",
+    "app/templates/ecology/analysis/gis_tes_fuel_comparison.html": "027d7ebbc4b26e8d4fe014e66ef11d8812f0543f907165f1a036cbae2eb59338",
+    "app/ecology/services/operating_tes_constants.py": "4ffbae22081a236a22d232115284a1d0af82a829ed15a7a1d97c795f35a11ec4",
+    "app/ecology/routes/operating_tes_routes.py": "1706f0eaf6d8da614462f4cd35ea30619ed2073096735d1a138d4a2bcc40e379",
+    "app/ecology/services/fuel_exchange_services.py": "f6c0c8ba6e2aeb8c99d916e99bcb4b945c94e5c534384fc92f113e1a8f4df574",
+    "app/templates/ecology/operating_tes/operating_tes_table.html": "b3b9d6a540ef2dd8102fba9e8e2efcb8c28b0619f5d44a3cdf835d2aca675881",
     "app/ecology/services/operating_tes_calc_services.py": "44077b6c9b7cbe5a37192f0b4444077512361223fb6ba940cc8c5902ee470bd5",
     "app/ecology/services/fuel_summary_constants.py": "5b6cf985f4725cb28502dd5f9c3aa0fdeb35ad135cb59a92d9fef9ca87cd52a4",
     "app/ecology/routes/new_tes_routes.py": "33f8b71ca17a31a5b5112936b21dc0dfe776da7b763d9aa14a7337781278f1b7",
     "app/ecology/services/new_tes_calc_services.py": "24ccd6278f05ce8487e8cb08134b4d73c3e4e9d0c95f3599f9526b36afe7dc93",
-    "app/ecology/routes/calculation_summary_routes.py": "1a270747aebb1d9885bb85be1acec6d282097cff7d69478cd79b6aa63b19a5ca",
-    "app/ecology/services/calculation_summary_services.py": "da307cd67bb484150feae8d55322fec8f676dd402998ffe042a405c91bfdcf24",
-    "app/templates/ecology/operating_tes/_sheet_nav.html": "ca5e85200d83bda05a27519b5905837fa02698a176e422e64ede3c9e6d127775",
+    "app/ecology/routes/calculation_summary_routes.py": "7e47d5704a7e15fd76db12b6f1b68b35a35857dc5cb8d4562ae0636ae9fae207",
+    "app/ecology/services/calculation_summary_services.py": "949681fb1b3e2573d8f52f66f392a99b83dbd3e7f40b9533be13e2325cd4c294",
+    "app/templates/ecology/operating_tes/_sheet_nav.html": "c98663f4e250df3a9a15bdadf8cf53857cff464df82c31c7b91303527a2e3f28",
     "app/ecology/routes/ecology_totals_summary_routes.py": "ab84db97b77e952b694eb0f52a30df35a5d83be99e83be9af99852794e456b7f",
     "app/templates/ecology/totals_summary/ecology_totals_summary.html": "c2e31c9e33c201bc4866c613d6558d2b66c9cb121c23464013a57fc5e0d8cdb9",
     "app/ecology/services/ecology_totals_summary_services.py": "8cd0830fa012f361b2ea831de4a74f3b95ed42163d9b638395fd4cff110c48b2",
     "app/ecology/services/formula_text/operating_tes_formula_text_services.py": "02f27d1fcb46e5aa83109729303d0bf7584a7b5766a828e8c8a0393bd3553194",
-    "app/templates/ecology/operating_tes/operating_tes_formulas.html": "4fc45b0d28c58953d185c9d22e2f9fa25f026bd346d0c0c959412ed7b72c21f1",
-    "app/templates/ecology/operating_tes/fuel_review.html": "1660368df45ad51a9e268093f54c82873e8ec7240e64328fd9336ff815723657",
+    "app/templates/ecology/operating_tes/operating_tes_formulas.html": "339671c3b7f40b642cf15250e0030a6cbcfc09203ce8cfa61368d6b6d0e6e9bb",
+    "app/templates/ecology/operating_tes/fuel_review.html": "c54add9cab29b683ec9e03d8de08beb5ffb352a67d6fbf44a72baeaf660e8e1e",
     "app/ecology/services/gis_tek_import_services.py": "cd37557d108046db185171c73ca715caf48c296ad83c7073a166c0ea94bfbee0",
     "app/ecology/services/analysis_param_services.py": "4a8d6d8f0c8cb26be845418ebd1593692047afc0033bf084911087d500ef4a18",
-    "app/fuel/routes/ecology_summary_routes.py": "05b2f01f34b83883c5e99289be0b1c2af9083f0aae33b5945d42cd3e5648455d",
-    "app/ecology/services/tes_excel_export_services.py": "58e240051ca3cee1c7a6e9649c0ba01f829b1a8fc70a687a1332138591e9ed18"
+    "app/fuel/routes/ecology_summary_routes.py": "11b894e5bf2167675f395cf7a66937dc4b752442aeb582c0d44e3770043772c8",
+    "app/ecology/services/tes_excel_export_services.py": "07d7a230a353a3e93e849a5f189d8360b6c4548d22a2f78f25aa793bbc96e6ee",
+    "app/ecology/routes/__init__.py": "6540ab025f33c05b845702ab48d5e388835ac61d1b22837472b89c3546d1a4aa",
+    "app/ecology/routes/data_refresh_routes.py": "3e72b1af40d17716b78fb20172b02b18ddbfeff49c1be9d8869f8921539aa99c",
+    "app/ecology/routes/ecology_bp.py": "0e1adea324c8fb87c7bd8d250eeadb64c4acde465c30611b8081815fe323638a"
   },
   "front_matter_changes": [
     {
@@ -2671,8 +2683,20 @@
       "after": "Адрес модуля: http://msk-arm-gs01.ntcees.ru/ecology/"
     },
     {
+      "before": "Дата подготовки материалов: 29 октября 2026 года",
+      "after": "Дата подготовки материалов: 26 ноября 2026 года"
+    },
+    {
       "before": "Состав: главная страница, 25 страниц списков, 25 форм добавления, служебные операции и взаимодействия с другими модулями.",
-      "after": "Состав: 30 экранных представлений модуля «Экология», 4 скрытые совместимые вкладки, отчетные данные ПГ и ЗВ, анализ, расчеты действующих и новых ТЭС, сводные расчеты, агрегированные суммы, тексты формул и рассмотрение топливных пакетов."
+      "after": "В документ вошли 31 экранное представление: отчеты по ПГ и ЗВ, анализ, расчетные разделы ТЭС, итоговые таблицы, работа с топливными пакетами и подсказками формул. Еще 4 старые вкладки доступны по сохраненным ссылкам."
+    },
+    {
+      "before": "Документ подготовлен как отдельный файл, предусмотренный пунктом «Исходный текст программы (листинг)» шаблона «Сведения для регистрации программы». Приведены фрагменты, а не полный исходный текст программы.",
+      "after": "Это самостоятельное описание модуля для регистрационных материалов. В листингах приведены отдельные участки исходников, а не полный текст программы."
+    },
+    {
+      "before": "Основание описания: текущие исходные файлы рабочего проекта и экранные формы действующего сайта. Номер релиза серверного приложения отдельно не устанавливался: совпадение серверной сборки со всеми локальными исходными файлами не утверждается.",
+      "after": "Функции, листинги и экранные формы описывают модуль «Экология», развернутый на сервере."
     }
   ]
 }

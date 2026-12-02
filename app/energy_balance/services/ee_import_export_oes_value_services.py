@@ -59,7 +59,7 @@ def recalculate_ee_import_export_oes_values(*, year_number: int, version_id: int
 
     existing = filter_by_explicit_db_version(
         EeImportExportOesValue.query, EeImportExportOesValue, version_id
-    ).filter_by(year_number=year_number).all()
+    ).filter_by(year_number=year_number, sheet_slug="").all()
     existing_by_key = {
         (record.id_union_energy_system, record.id_foreign_border_country): record
         for record in existing

@@ -569,6 +569,17 @@ def _station_energy_zone_number_sql_filter(energy_zone_number_filter):
     return and_(belongs_to_region_zone, station_is_not_tites_energy_system_clause(Station))
 
 
+def _apply_station_equipment_group_type_filter(query, filters):
+    from app.generation.services.station_services.filters_services import (
+        build_station_equipment_group_type_filter,
+    )
+
+    condition = build_station_equipment_group_type_filter(
+        Station, filters.get("equipment_group_type_filter")
+    )
+    return query.filter(condition) if condition is not None else query
+
+
 def _station_energy_unit_sql_filter(energy_unit_filter):
     ids = energy_unit_filter
     if ids is None or ids == "" or ids == []:
@@ -780,6 +791,7 @@ def get_stations_list(
         station_ids_query = station_ids_query.filter(
             Station.id_station_type.in_(filters["station_type_filter"])
         )
+    station_ids_query = _apply_station_equipment_group_type_filter(station_ids_query, filters)
 
     from app.generation.services.station_services.filters_services import apply_station_sign_sql_filter, apply_external_code_sql_filter
     station_ids_query = apply_station_sign_sql_filter(station_ids_query, filters)
@@ -979,6 +991,7 @@ def get_stations_list(
             pgu_station_query = pgu_station_query.filter(
                 Station.id_station_type.in_(filters["station_type_filter"])
             )
+        pgu_station_query = _apply_station_equipment_group_type_filter(pgu_station_query, filters)
         pgu_station_query = apply_station_sign_sql_filter(pgu_station_query, filters)
         pgu_station_query = apply_external_code_sql_filter(pgu_station_query, filters)
         if filters.get("station_name_filter"):
@@ -1083,6 +1096,7 @@ def get_stations_list(
             station_query = station_query.filter(
                 Station.id_station_type.in_(filters["station_type_filter"])
             )
+        station_query = _apply_station_equipment_group_type_filter(station_query, filters)
         station_query = apply_station_sign_sql_filter(station_query, filters)
         if filters.get("regional_district_filter"):
             station_query = station_query.filter(
@@ -1722,6 +1736,7 @@ def get_stations_list_with_pgu_machines(
 
     if filters.get("station_type_filter"):
         station_query = station_query.filter(Station.id_station_type.in_(filters["station_type_filter"]))
+    station_query = _apply_station_equipment_group_type_filter(station_query, filters)
 
     if filters.get("station_name_filter"):
         station_query = station_query.filter(Station.name.ilike(f"%{filters['station_name_filter']}%"))
@@ -2503,6 +2518,7 @@ def get_next_station_info(current_page, per_page, filters):
             station_ids_query = station_ids_query.filter(
                 Station.id_station_type.in_(filters["station_type_filter"])
             )
+        station_ids_query = _apply_station_equipment_group_type_filter(station_ids_query, filters)
         
         if filters.get("station_name_filter"):
             station_ids_query = station_ids_query.filter(
@@ -2783,6 +2799,7 @@ def get_filtered_station_ids(filters):
         station_ids_query = station_ids_query.filter(
             Station.id_station_type.in_(filters["station_type_filter"])
         )
+    station_ids_query = _apply_station_equipment_group_type_filter(station_ids_query, filters)
 
     if filters.get("station_name_filter"):
         station_ids_query = station_ids_query.filter(
@@ -2911,6 +2928,7 @@ def get_filtered_station_ids(filters):
             station_query = station_query.filter(
                 Station.id_station_type.in_(filters["station_type_filter"])
             )
+        station_query = _apply_station_equipment_group_type_filter(station_query, filters)
         if filters.get("regional_district_filter"):
             station_query = station_query.filter(
                 Station.id_regional_district.in_(filters["regional_district_filter"])
@@ -3178,7 +3196,7 @@ def get_station_list_data(
         for station in stations:
             station.machines = station_machines_map.get(station.id, [])
 
-        # Отображаемое название: как на machine_details – MachineName за год версии, иначе machine_name; при отличии в плане – "<текущ.> (<план>)"
+        # Отображаемое название агрегата, включая отличающееся название в плане.
         _apply_machine_display_names(machines)
             
         # Обеспечиваем, что station_totals содержит данные для всех станций
@@ -3221,7 +3239,7 @@ def get_station_list_data(
         for station in stations:
             station.machines = station_machines_map.get(station.id, [])
 
-        # Отображаемое название: как на machine_details – MachineName за год версии, иначе machine_name; при отличии в плане – "<текущ.> (<план>)"
+        # Отображаемое название агрегата, включая отличающееся название в плане.
         _apply_machine_display_names(machines)
             
         # Обеспечиваем, что station_totals содержит данные для всех станций
@@ -3414,6 +3432,16 @@ def get_filtered_station_count(filters):
         **filters,
     )
     return station_data.get("total_count", 0)
+
+
+def _station_type_display_order_key(station_type):
+    display_order = station_type.display_order
+    return (
+        display_order is None,
+        display_order if display_order is not None else 0,
+        (station_type.name or "").strip().casefold(),
+        station_type.id if station_type.id is not None else 0,
+    )
 
 
 def get_station_list_template_context(form, data, rounding_digits, filters, show_all=False, hierarchy_data=None):
@@ -3619,11 +3647,9 @@ def get_station_list_template_context(form, data, rounding_digits, filters, show
     
     station_type_query = StationType.query
     station_type_query = filter_by_db_version(station_type_query, StationType)
-    station_type_names = station_type_query.order_by(
-        StationType.display_order.asc().nullslast(),
-        StationType.name.asc(),
-        StationType.id.asc(),
-    ).all()
+    station_type_names = sorted(
+        station_type_query.all(), key=_station_type_display_order_key
+    )
     station_type_list = {st.id: st.name for st in station_type_names}
 
     # Получаем остальные справочники заново, чтобы избежать DetachedInstanceError
@@ -3668,6 +3694,18 @@ def get_station_list_template_context(form, data, rounding_digits, filters, show
         TesMachineType.id.asc(),
     ).all()
     tes_machine_type_list = {tmt.id: tmt.name for tmt in tes_machine_type_names}
+
+    from app.refdata.models.refdata_for_stations.technologies.equipment_group_model import (
+        EquipmentGroupType,
+    )
+    equipment_group_type_query = filter_by_db_version(
+        EquipmentGroupType.query, EquipmentGroupType
+    )
+    equipment_group_type_names = equipment_group_type_query.order_by(
+        EquipmentGroupType.display_order.asc().nullslast(),
+        EquipmentGroupType.name.asc(),
+        EquipmentGroupType.id.asc(),
+    ).all()
 
     # Типы машин ПГУ-ТЭС
     pgu_tes_machine_type_query = PGUTesMachineType.query
@@ -3760,6 +3798,7 @@ def get_station_list_template_context(form, data, rounding_digits, filters, show
             "tes_machine_type_names": tes_machine_type_names,
             "pgu_tes_machine_type_names": pgu_tes_machine_type_names,
             "pgu_tes_machine_type_list": pgu_tes_machine_type_list,
+            "equipment_group_type_names": equipment_group_type_names,
             "condition_type_filter": filters.get("condition_type_filter"),
             "gen_company_filter": filters.get("gen_company_filter"),
             "station_name_filter": filters.get("station_name_filter"),
@@ -3776,6 +3815,7 @@ def get_station_list_template_context(form, data, rounding_digits, filters, show
             "ved_tes_mismatch_year": get_current_year() - 1,
             "tes_machine_type_filter": filters.get("tes_machine_type_filter"),
             "pgu_tes_machine_type_filter": filters.get("pgu_tes_machine_type_filter"),
+            "equipment_group_type_filter": filters.get("equipment_group_type_filter") or [],
             "energy_system_type_filter": filters.get("energy_system_type_filter"),
             "union_energy_system_filter": filters.get("union_energy_system_filter"),
             "regional_energy_system_filter": filters.get("regional_energy_system_filter"),

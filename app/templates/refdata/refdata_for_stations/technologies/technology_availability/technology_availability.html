@@ -1,260 +1,210 @@
 ﻿{% extends 'base.html' %}
 
-{% block title %}Доступность технологий{% endblock %}
+{% block title %}Технологии{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/refdata/technology_availability.css') }}?v=2">
+<script src="{{ url_for('static', filename='js/refdata/technology_availability_sticky.js') }}?v=1" defer></script>
+{% endblock %}
+
+{% macro technology_availability_header(index, label) -%}
+<th scope="col" data-refdata-filter-key="refdata_column_{{ index }}" data-refdata-filter-options='{{ pagination.refdata_filter_options[index].options|tojson }}'>{{ label }}</th>
+{%- endmacro %}
+
+{% block body_class %}technology-availability-body{% endblock %}
 
 {% block content %}
 {% if current_user.is_authenticated %}
-<div class="container mt-2">
+<div class="container mt-2 technology-availability-page">
+    <div class="technology-availability-scroll">
+        <div class="technology-availability-sticky-stack border-bottom bg-body shadow-sm">
+            <h1 class="text-center mb-4">Список технологий</h1>
 
-    <h1 class="text-center mb-4">Список доступности технологий</h1>
-
-    <form method="GET"
-        action="{{ url_for('refdata_bp.technology_availability_list') }}"
-        class="mb-3"
-        id="filterForm">
-
-        <div class="row g-2 align-items-center">
-            <!-- ЛЕВАЯ СТОРОНА: поиск + кнопки -->
-            <div class="col-12 col-lg-8">
-                <div class="d-flex align-items-center gap-2 flex-wrap flex-lg-nowrap">
-                    <div class="flex-grow-1" style="min-width: 220px;">
-                        {{ form.technology_availability_filter(
-                            class="form-control",
-                            value=technology_availability_filter or '',
-                            placeholder="Поиск по доступности технологий"
-                        ) }}
+            {% set export_args = request.args.to_dict(flat=False) %}
+            {% set _ = export_args.update({'technology_availability_filter': [technology_availability_filter]}) %}
+            <form method="GET"
+                  action="{{ url_for('refdata_bp.technology_availability_list') }}"
+                  class="mb-3"
+                  id="filterForm">
+                <div class="row g-2 align-items-center">
+                    <div class="col-12 col-lg-8">
+                        <div class="d-flex align-items-center gap-2 flex-wrap flex-lg-nowrap">
+                            <div class="flex-grow-1" style="min-width: 220px;">
+                                <input class="form-control" name="technology_availability_filter" value="{{ technology_availability_filter }}" placeholder="Поиск по типу группы оборудования">
+                            </div>
+                            <button type="submit" class="btn btn-outline-primary" onclick="this.form.page.value=1">Поиск</button>
+                            <a href="{{ url_for('refdata_bp.technology_availability_list') }}" class="btn btn-outline-danger" data-no-preloader>Сбросить</a>
+                        </div>
                     </div>
-
-                    <button type="submit"
-                            class="btn btn-outline-primary"
-                            onclick="this.form.page.value=1">
-                            Поиск
-                    </button>
-
-                    <a href="{{ url_for('refdata_bp.technology_availability_list') }}"
-                            class="btn btn-outline-danger"
-                            data-no-preloader>
-                            Сбросить
-                    </a>
+                    <div class="col-12 col-lg-4 text-lg-end">
+                        <a class="btn btn-warning fw-bold"
+                           href="{{ url_for('refdata_bp.export_technology_availability', **export_args) }}"
+                           target="_blank" rel="noopener">Экспорт в Excel</a>
+                        <select name="per_page" class="form-select d-inline-block w-auto"
+                                onchange="this.form.page.value=1; this.form.submit()">
+                            <option value="5" {% if per_page|int == 5 %}selected{% endif %}>5 строк</option>
+                            <option value="10" {% if per_page|int == 10 %}selected{% endif %}>10 строк</option>
+                            <option value="25" {% if per_page|int == 25 %}selected{% endif %}>25 строк</option>
+                            <option value="50" {% if per_page|int == 50 %}selected{% endif %}>50 строк</option>
+                        </select>
+                    </div>
                 </div>
-            </div>
+                <input type="hidden" name="page" value="{{ page }}">
+                {% for key, values in request.args.lists() if key.startswith('refdata_column_') %}
+                {% for value in values %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+                {% endfor %}
+            </form>
 
-            <!-- ПРАВАЯ СТОРОНА: выбор кол-ва строк -->
-            <div class="col-12 col-lg-4 text-lg-end">
-                <!-- Экспорт данных таблицы с фильтрами в Excel-->
-                <a class="btn btn-warning fw-bold"
-                    href="{{ url_for('refdata_bp.export_technology_availability',
-                                        technology_availability_filter=technology_availability_filter or '',
-                                        sort_by=sort_by, sort_dir=sort_dir) }}"
-                    target="_blank" rel="noopener">
-                    Экспорт в Excel
-                </a>
-
-                <select name="per_page"
-                        class="form-select d-inline-block w-auto"
-                        onchange="this.form.page.value=1; this.form.submit()">
-                    <option value="5"  {% if per_page|int == 5 %}selected{% endif %}>5 строк</option>
-                    <option value="10" {% if per_page|int == 10 %}selected{% endif %}>10 строк</option>
-                    <option value="25" {% if per_page|int == 25 %}selected{% endif %}>25 строк</option>
-                    <option value="50" {% if per_page|int == 50 %}selected{% endif %}>50 строк</option>
-                </select>
-            </div>
-        </div>
-
-        {# скрытые параметры для сохранения фильтров/сортировки/страницы #}
-        <input type="hidden" name="page"                    value="{{ pagination.page if pagination else 1 }}">
-        <input type="hidden" name="sort_by"                 value="{{ sort_by }}">
-        <input type="hidden" name="sort_dir"                value="{{ sort_dir }}">
-    </form>
-
-    <!-- Таблица данных -->
-     {% if current_user.has_admin %}
-        <form method="POST" action="{{ url_for('refdata_bp.technology_availability_list') }}">
-            {{ form.csrf_token }}
-            
-            <input type="hidden" name="page"                value="{{ pagination.page }}">
-            <input type="hidden" name="per_page"            value="{{ per_page }}">
-            <input type="hidden" name="sort_by"             value="{{ sort_by }}">
-            <input type="hidden" name="sort_dir"            value="{{ sort_dir }}">
-            <input type="hidden" name="technology_availability_filter"    value="{{ technology_availability_filter }}">
-
-            <!-- Кнопки сохранения изменений и добавления новой записи -->
+            {% if current_user.has_admin %}
             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3 mb-3">
                 <div class="d-flex flex-wrap gap-2 align-items-center">
-                    <!-- Кнопка сохранения изменений -->
-                    <button type="submit" class="btn btn-outline-primary">Сохранить изменения</button>
-                    {% if current_user.has_admin %}<button type="submit" name="all_versions" value="1" class="btn btn-outline-success" title="Применить изменения ко всем версиям БД">Сохранить во всех версиях</button>{% endif %}
+                    <button type="submit" form="technologyAvailabilityEditForm" class="btn btn-outline-primary">Сохранить изменения</button>
                 </div>
-
-                <!-- Кнопка добавления новой записи -->
-                <a href="{{ url_for('refdata_bp.add_technology_availability', 
-                                    page=page,
-                                    per_page=per_page,
-                                    sort_by=sort_by,
-                                    sort_dir=sort_dir,
-                                    technology_availability_filter=technology_availability_filter,
-                                ) }}" class="btn btn-primary">
-                    Добавить новую запись
-                </a>
+                <a href="{{ url_for('refdata_bp.add_equipment_group', return_to='technology_availability') }}" class="btn btn-primary">Добавить Технологию</a>
             </div>
+            {% endif %}
+        </div>
 
-            <div class="table-responsive">
-                <table class="table table-hover table-striped table-bordered">
+        {% if current_user.has_admin %}
+        <form id="technologyAvailabilityEditForm" method="POST" action="{{ url_for('refdata_bp.technology_availability_list') }}">
+            {{ form.csrf_token }}
+            <input type="hidden" name="page" value="{{ page }}">
+            <input type="hidden" name="per_page" value="{{ per_page }}">
+            <input type="hidden" name="technology_availability_filter" value="{{ technology_availability_filter }}">
+            {% for key, values in request.args.lists() if key.startswith('refdata_column_') %}
+            {% for value in values %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+            {% endfor %}
+            <div class="technology-availability-table-wrap">
+                <table class="table table-hover table-striped table-bordered align-middle technology-availability-table">
                     <thead class="table-success">
-                        <tr>
-                            <!-- Шапка таблицы. Столбец "№" -->
-                            <th class="text-center align-middle">
-                                <a href="{{ url_for('refdata_bp.technology_availability_list', 
-                                            page=pagination.page, 
-                                            per_page=per_page, 
-                                            technology_availability_filter=technology_availability_filter,
-                                            sort_by='number', 
-                                            sort_dir='asc' if sort_by != 'number' or sort_dir == 'desc' else 'desc') }}" 
-                                            class="text-black">
-                                    №
-                                    {% if sort_by == 'number' %}
-                                        {% if sort_dir == 'asc' %}
-                                            ▲
-                                        {% else %}
-                                            ▼
-                                        {% endif %}
-                                    {% endif %}
-                                </a>
-                            </th>
-
-                        <!-- Шапка таблицы. Столбец "Доступность технологии" -->
-                        <th class="text-center align-middle">
-                            <a href="{{ url_for('refdata_bp.technology_availability_list', 
-                                        page=pagination.page, 
-                                        per_page=per_page, 
-                                        technology_availability_filter=technology_availability_filter,
-                                        sort_by='name', 
-                                        sort_dir='asc' if sort_by != 'name' or sort_dir == 'desc' else 'desc') }}" 
-                                        class="text-black">
-                                Доступность технологии
-                                {% if sort_by == 'name' %}
-                                    {% if sort_dir == 'asc' %}
-                                        ▲
-                                    {% else %}
-                                        ▼
-                                    {% endif %}
-                                {% endif %}
-                            </a>
-                        </th>
-
-                            <!-- Шапка таблицы. Столбец "Удалить" -->
-                            <th class="text-center align-middle">Удалить</th>
+                        <tr class="text-center align-middle">
+                            {{ technology_availability_header(0, '№') }}
+                            {{ technology_availability_header(1, 'Порядок отображения') }}
+                            {{ technology_availability_header(2, 'Тип группы оборудования') }}
+                            {{ technology_availability_header(3, 'Тип станции') }}
+                            {{ technology_availability_header(4, 'Тип АЭС/ТЭС') }}
+                            {{ technology_availability_header(5, 'Тип блочности') }}
+                            {{ technology_availability_header(6, 'Тип основного топлива') }}
+                            {{ technology_availability_header(7, 'Доступность технологии') }}
                         </tr>
                     </thead>
-
-                    <!-- Данные таблицы-->
                     <tbody>
-                        {% for technology_availability in technology_availability_list %}
-                        <tr>
-                            <!-- Строки таблицы. Столбец "№" -->
-                            <td class="text-center align-middle">
-                                {{ loop.index + (pagination.page - 1) * pagination.per_page }}
-                                <input type="hidden" name="technology_availability_ids[]" value="{{ technology_availability.id }}">
-                            </td>
-
-                            <!-- Строки таблицы. Столбец "Доступность технологии" -->
+                        {% for profile in technology_availability_list %}
+                        <tr class="text-center">
                             <td>
-                                <input type="text" name="technology_availability_names[]" class="form-control" value="{{ technology_availability.name }}">
+                                {{ profile._refdata_display_number }}
+                                <input type="hidden" name="profile_ids[]" value="{{ profile.id }}">
+                                <input type="hidden" name="equipment_group_ids[]" value="{{ profile.equipment_group_type.id if profile.equipment_group_type else '' }}">
+                                <input type="hidden" name="original_equipment_group_names[]" value="{{ profile.equipment_group_type.name if profile.equipment_group_type else '' }}">
+                                <input type="hidden" name="original_station_types[]" value="{{ profile.equipment_group_type.id_station_type if profile.equipment_group_type and profile.equipment_group_type.id_station_type else '' }}">
                             </td>
-
-                            <!-- Строки таблицы. Столбец "Чекмарк для удаления" -->
-                            <td class="text-center align-middle">
-                                <input type="checkbox" name="technology_availability_delete[]" value="{{ technology_availability.id }}" class="form-check-input">
+                            <td><input class="form-control text-center" type="number" min="0" step="1" name="display_orders[]" value="{{ profile.display_order if profile.display_order is not none else '' }}"></td>
+                            <td>
+                                <select class="form-select text-center" name="equipment_group_names[]">
+                                    {% set current_group_name = profile.equipment_group_type.name if profile.equipment_group_type else '' %}
+                                    {% if current_group_name and current_group_name not in equipment_group_names %}
+                                    <option value="{{ current_group_name }}" selected>{{ current_group_name }}</option>
+                                    {% endif %}
+                                    {% for group_name in equipment_group_names %}
+                                    <option value="{{ group_name }}" {% if group_name == current_group_name %}selected{% endif %}>{{ group_name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+                            <td>
+                                <select class="form-select text-center" name="station_types[]">
+                                    <option value="" {% if not profile.equipment_group_type or not profile.equipment_group_type.station_type %}selected{% endif %}>–</option>
+                                    {% for station_type in station_types %}
+                                    <option value="{{ station_type.id }}" {% if profile.equipment_group_type and profile.equipment_group_type.id_station_type == station_type.id %}selected{% endif %}>{{ station_type.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+                            <td>
+                                <select class="form-select text-center" name="tes_types[]">
+                                    <option value="" {% if not profile.tes_type %}selected{% endif %}>–</option>
+                                    {% for value in ('КЭС', 'ТЭЦ', 'АЭС-1200', 'АЭС-600') %}
+                                    <option value="{{ value }}" {% if profile.tes_type == value %}selected{% endif %}>{{ value }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+                            <td>
+                                <select class="form-select text-center" name="technology_block_types[]">
+                                    <option value="" {% if not profile.technology_block_type %}selected{% endif %}>–</option>
+                                    <option value="Блочная" {% if profile.technology_block_type == 'Блочная' %}selected{% endif %}>Блочная</option>
+                                    <option value="Неблочная" {% if profile.technology_block_type == 'Неблочная' %}selected{% endif %}>Неблочная</option>
+                                </select>
+                            </td>
+                            <td>
+                                <select class="form-select text-center" name="main_fuel_types[]">
+                                    <option value="" {% if not profile.main_fuel_type %}selected{% endif %}>–</option>
+                                    {% for value in ('Газ', 'Уголь', 'Прочее') %}
+                                    <option value="{{ value }}" {% if profile.main_fuel_type == value %}selected{% endif %}>{{ value }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+                            <td>
+                                <select class="form-select text-center" name="technology_availability_ids[]" required>
+                                    {% for availability in technology_availabilities if availability.database_version_id == profile.database_version_id %}
+                                    <option value="{{ availability.id }}" {% if availability.id == profile.id_technology_availability %}selected{% endif %}>{{ availability.name }}</option>
+                                    {% endfor %}
+                                </select>
                             </td>
                         </tr>
                         {% else %}
-                        <tr>
-                            <td colspan="3" class="text-center align-middle">Нет данных для отображения</td>
-                        </tr>
+                        <tr><td colspan="8" class="text-center">Нет данных для отображения</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
         </form>
-    {% else %}
-        <!-- Таблица с данными для чтения -->
-        <div class="table-responsive">
-            <table class="table table-hover table-striped table-bordered">
+        {% else %}
+        <div class="technology-availability-table-wrap">
+            <table class="table table-hover table-striped table-bordered align-middle technology-availability-table">
                 <thead class="table-success">
-                    <tr>
-                        <!-- Шапка таблицы. Столбец "№" -->
-                        <th class="text-center align-middle">
-                            <a href="{{ url_for('refdata_bp.technology_availability_list', 
-                                        page=pagination.page, 
-                                        per_page=per_page, 
-                                        technology_availability_filter=technology_availability_filter,
-                                        sort_by='number', 
-                                        sort_dir='asc' if sort_by != 'number' or sort_dir == 'desc' else 'desc') }}" 
-                                        class="text-black">
-                                №
-                                {% if sort_by == 'number' %}
-                                    {% if sort_dir == 'asc' %}
-                                        ▲
-                                    {% else %}
-                                        ▼
-                                    {% endif %}
-                                {% endif %}
-                            </a>
-                        </th>
-
-                        <!-- Шапка таблицы. Столбец "Доступность технологии" -->
-                        <th class="text-center align-middle">
-                            <a href="{{ url_for('refdata_bp.technology_availability_list', 
-                                        page=pagination.page, 
-                                        per_page=per_page, 
-                                        technology_availability_filter=technology_availability_filter,
-                                        sort_by='name', 
-                                        sort_dir='asc' if sort_by != 'name' or sort_dir == 'desc' else 'desc') }}" 
-                                        class="text-black">
-                                Доступность технологии
-                                {% if sort_by == 'name' %}
-                                    {% if sort_dir == 'asc' %}
-                                        ▲
-                                    {% else %}
-                                        ▼
-                                    {% endif %}
-                                {% endif %}
-                            </a>
-                        </th>
+                    <tr class="text-center align-middle">
+                        {{ technology_availability_header(0, '№') }}
+                        {{ technology_availability_header(1, 'Порядок отображения') }}
+                        {{ technology_availability_header(2, 'Тип группы оборудования') }}
+                        {{ technology_availability_header(3, 'Тип станции') }}
+                        {{ technology_availability_header(4, 'Тип АЭС/ТЭС') }}
+                        {{ technology_availability_header(5, 'Тип блочности') }}
+                        {{ technology_availability_header(6, 'Тип основного топлива') }}
+                        {{ technology_availability_header(7, 'Доступность технологии') }}
                     </tr>
                 </thead>
-
-                <!-- Данные таблицы-->
                 <tbody>
-                    {% for technology_availability in technology_availability_list %}
-                    <tr class= "align-middle">
-                        <!-- Строки таблицы. Столбец "№" -->
-                        <td class="text-center">
-                            {{ loop.index + (pagination.page - 1) * pagination.per_page }}
-                        </td>
-
-                        <!-- Строки таблицы. Столбец "Доступность технологии" -->
-                        <td> {{ technology_availability.name }} </td>
+                    {% for profile in technology_availability_list %}
+                    <tr class="text-center">
+                        <td>{{ profile._refdata_display_number }}</td>
+                        <td>{{ profile.display_order if profile.display_order is not none else '–' }}</td>
+                        <td>{{ profile.equipment_group_type.name if profile.equipment_group_type else '–' }}</td>
+                        <td>{{ profile.equipment_group_type.station_type.name if profile.equipment_group_type and profile.equipment_group_type.station_type else '–' }}</td>
+                        <td>{{ profile.tes_type or '–' }}</td>
+                        <td>{{ profile.technology_block_type or '–' }}</td>
+                        <td>{{ profile.main_fuel_type or '–' }}</td>
+                        <td>{{ profile.technology_availability.name if profile.technology_availability else '–' }}</td>
                     </tr>
                     {% else %}
-                    <tr>
-                        <td colspan="3" class="text-center align-middle">Нет данных для отображения</td>
-                    </tr>
+                    <tr><td colspan="8" class="text-center">Нет данных для отображения</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
         </div>
-    {% endif %}
-    
-    <!-- Пагинация -->
-    <div>
-        {% include 'refdata/refdata_for_stations/technologies/technology_availability/technology_availability_pagination.html' %}
+        {% endif %}
+
+        {% if pagination.pages > 1 %}
+        {% set page_args = request.args.to_dict(flat=False) %}
+        <nav aria-label="Страницы">
+            <ul class="pagination justify-content-center">
+                {% for page_number in range(1, pagination.pages + 1) %}
+                {% set _ = page_args.update({'page': [page_number|string], 'per_page': [per_page|string]}) %}
+                <li class="page-item {% if page_number == pagination.page %}active{% endif %}">
+                    <a class="page-link" href="{{ url_for('refdata_bp.technology_availability_list', **page_args) }}">{{ page_number }}</a>
+                </li>
+                {% endfor %}
+            </ul>
+        </nav>
+        {% endif %}
     </div>
-
 </div>
-
-<!-- Скрипт подстройки высоты строк под содержимое ячеек -->
-<script src="{{ url_for('static', filename='js/refdata/textarea_autoresize.js') }}"></script>
-
 {% endif %}
 {% endblock %}

@@ -404,9 +404,9 @@ def _wants_json_response() -> bool:
 
 @refdata_bp.route("/import_fuel", methods=["POST"])
 @login_required
-@roles_required(["admin"])
+@roles_required(["superadmin"])
 def import_fuel():
-    """Импорт состава видов топлива из Excel во все версии БД (только роль admin)."""
+    """Импорт состава видов топлива из Excel во все версии БД (только роль superadmin)."""
 
     user = session.get('username', 'Неизвестный пользователь')
     wants_json = _wants_json_response()

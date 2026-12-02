@@ -18,8 +18,8 @@
     'federal_district_filter', 'regional_district_filter', 'station_fuel_type_filter', 'station_id',
     'per_page',
 ] %}
-{% set allowed_roles = ['generation', 'admin'] %}
-{% set edit_roles = ['admin', 'generation-admin', 'generation-editor'] %}
+{% set allowed_roles = ['generation', 'superadmin'] %}
+{% set edit_roles = ['superadmin', 'generation-admin', 'generation-editor'] %}
 {% set can_edit = current_user.role_names | select('in', edit_roles) | list | length > 0 %}
 {% set can_view_internal_ids = current_user.is_authenticated and (
     current_user.has_admin
@@ -147,7 +147,7 @@
                                         {% set ti_codes = pgu_machine.turbine_technical_characteristics.filter_by(match_status='matched').all() if pgu_machine else [] %}
                                         {% set saved_codes = pgu_machine.technical_inspection_codes.all() if pgu_machine else [] %}
                                         {% set codes = (ti_codes | map(attribute='equipment_code') | list + saved_codes | map(attribute='equipment_code') | list) | unique | list %}
-                                        {% if can_edit %}
+                                        {% if can_edit_technical_inspection_codes is defined and can_edit_technical_inspection_codes() %}
                                             <div class="technical-inspection-codes-editor d-flex flex-wrap align-items-center gap-1" style="width: 100%;"
                                                 data-machine-id="{{ parent_machine.id }}"
                                                 data-pgu-machine-id="{{ pgu_machine.id }}"

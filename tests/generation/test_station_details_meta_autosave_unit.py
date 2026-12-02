@@ -33,7 +33,7 @@ def _request_endpoint(monkeypatch, payload, *, roles):
     user = SimpleNamespace(
         is_authenticated=True,
         role_names=set(roles),
-        is_admin="admin" in roles,
+        is_admin="superadmin" in roles,
     )
     monkeypatch.setattr(routes, "current_user", user)
     monkeypatch.setattr(routes, "get_current_db_version_id", lambda: 4)

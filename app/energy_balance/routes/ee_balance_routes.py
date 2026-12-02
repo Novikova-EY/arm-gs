@@ -17,10 +17,16 @@ from app.energy_balance.services.balance_sheet_note_services import (
     BALANCE_KIND_EE,
     update_balance_sheet_note,
 )
+from app.energy_balance.services.ee_balance_generation_services import (
+    classify_ee_balance_generation_years,
+)
 from app.energy_balance.services.ee_balance_manual_generation_services import (
+    current_ee_balance_generation_years,
     update_ee_balance_manual_generation_value,
 )
 from app.energy_balance.services.ee_balance_page_services import (
+    _is_synchronous_zone_balance_sheet,
+    _severo_zapad_region_sheets,
     build_ee_balance_table_context,
     first_row_active_slug,
     URAL_WITHOUT_TYUMEN_SLUG,
@@ -788,7 +794,12 @@ def ee_balance_note(slug: str):
 @energy_balance_bp.route("/ee_balance/<slug>/import_export_value/", methods=["PATCH"])
 @login_required
 def ee_balance_import_export_value(slug: str):
-    _require_sheet(slug)
+    requested_sheet = get_ee_balance_sheet(slug)
+    is_synchronous_zone = bool(
+        requested_sheet and _is_synchronous_zone_balance_sheet(requested_sheet)
+    )
+    if slug != SEVERO_ZAPAD_CENTER_SLUG:
+        _require_sheet(slug)
     data = request.get_json(silent=True) or {}
     if "year" not in data:
         return jsonify(ok=False, error="Неверный запрос"), 400
@@ -798,9 +809,32 @@ def ee_balance_import_export_value(slug: str):
         year = int(data.get("year"))
     except (TypeError, ValueError):
         return jsonify(ok=False, error="Неверные данные ячейки"), 400
+    sheet_slug = ""
+    if slug == SEVERO_ZAPAD_CENTER_SLUG or slug.startswith("res-"):
+        parent = get_ee_balance_sheet("severo-zapad")
+        if parent:
+            regions = _severo_zapad_region_sheets([parent])
+            if regions and (
+                slug == SEVERO_ZAPAD_CENTER_SLUG or any(region["slug"] == slug for region in regions)
+            ):
+                sheet_slug = slug
+        if slug == SEVERO_ZAPAD_CENTER_SLUG and not sheet_slug:
+            abort(404)
+        if sheet_slug:
+            if ues_id != parent["territory"]["id"]:
+                return jsonify(ok=False, error="ОЭС не соответствует вкладке"), 400
+            _, plan_years = classify_ee_balance_generation_years([year])
+            if year not in plan_years and year not in current_ee_balance_generation_years([year]):
+                return jsonify(ok=False, error="Этот год недоступен для редактирования"), 400
+    elif is_synchronous_zone:
+        sheet_slug = slug
+        _, plan_years = classify_ee_balance_generation_years([year])
+        if year not in plan_years and year not in current_ee_balance_generation_years([year]):
+            return jsonify(ok=False, error="Этот год недоступен для редактирования"), 400
     try:
         saved = update_ee_import_export_value(
             ues_id=ues_id,
+            sheet_slug=sheet_slug,
             country_id=country_id,
             year=year,
             direction=data.get("direction") or "import",

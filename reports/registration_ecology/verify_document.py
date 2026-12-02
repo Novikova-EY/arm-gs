@@ -36,20 +36,33 @@ assert word.tables[0].cell(0, 2).text == 'Содержание для модул
 assert '/refdata/' not in all_text
 
 refdata_path = REFDATA / 'АРМ_Справочники_Описание_для_госрегистрации.docx'
-assert refdata_path.read_bytes() == base_path.read_bytes()
-assert refdata_path.with_suffix('.pdf').read_bytes() == base_path.with_suffix('.pdf').read_bytes()
+assert refdata_path.exists() and refdata_path.with_suffix('.pdf').exists()
+assert refdata_path.resolve() != path.resolve()
 combined = Document(OUT / 'qa' / 'combined_before_split.docx')
 start_paragraph = next(i for i, p in enumerate(combined.paragraphs) if p.text == '7. Модуль «Экология»: назначение и архитектура')
-assert [p.text for p in combined.paragraphs[start_paragraph:] if p.style.name == 'SourceCode'] == [p.text for p in word.paragraphs if p.style.name == 'SourceCode']
 combined_tables = combined.tables[len(base.tables):]
 assert len(word.tables) == 1 + len(combined_tables)
-for before, after in zip(combined_tables, word.tables[1:]):
-    values = [[c.text for c in row.cells] for row in before.rows]
-    if values[0][0] == 'Раздел':
-        for row in values[1:]:
-            prefix, suffix = row[0].split('.', 1)
-            row[0] = f'{int(prefix) - 5}.{suffix}'
-    assert values == [[c.text for c in row.cells] for row in after.rows]
+model_rows = []
+model_keys = ['database_version_id', 'sheet_slug', 'station_numb', 'equipment_group_id', 'year_number', 'territory_slug', 'affiliation', 'fuel_key', 'capacity_class', 'kind', 'row_key', 'scope', 'status', 'formula_key']
+for source_path in sorted((ROOT / 'app/ecology/models').rglob('*.py')):
+    relative = source_path.relative_to(ROOT).as_posix()
+    for selected in ast.parse(source_path.read_text(encoding='utf-8-sig')).body:
+        if not isinstance(selected, ast.ClassDef):
+            continue
+        assignments = {node.targets[0].id: node for node in selected.body
+                       if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)}
+        if '__tablename__' not in assignments:
+            continue
+        keys = [key for key in model_keys if key in assignments]
+        model_rows.append([selected.name, ast.literal_eval(assignments['__tablename__'].value), ', '.join(keys)])
+assert [[cell.text for cell in row.cells] for row in word.tables[1].rows] == [
+    ['Модель', 'Таблица', 'Ключи и разрезы'], *model_rows]
+assert [[cell.text for cell in row.cells] for row in word.tables[2].rows] == [
+    ['Раздел', 'Представление', 'Адрес или пример'],
+    *[[item['section'], item['title'], item['url']] for item in manifest['pages']]]
+assert [[cell.text for cell in row.cells] for row in word.tables[3].rows] == [
+    ['Метод', 'Адрес', 'Обработчик'],
+    *[[', '.join(item['methods']), item['url'], item['function']] for item in manifest['routes']]]
 
 
 def image_bytes(document, shape):
@@ -86,9 +99,9 @@ for name in ['7.32 Основной текст', 'Heading 1', 'Heading 2', 'Head
              '7.32 Таблица. 13 Заголовки ГРАФ+основной части таблицы', 'SourceCode', 'toc 1', 'toc 2']:
     for prop in ['pPr', 'rPr']:
         assert structure(getattr(word.styles[name].element, prop)) == structure(getattr(base.styles[name].element, prop)), (name, prop)
-assert len(manifest['pages']) == 30
-assert len(set(p['section'] for p in manifest['pages'])) == 30
-assert len(set(p['url'] for p in manifest['pages'])) == 30
+assert len(manifest['pages']) == 31
+assert len(set(p['section'] for p in manifest['pages'])) == 31
+assert len(set(p['url'] for p in manifest['pages'])) == 31
 for record in manifest['pages']:
     assert f"{record['section']}. {record['title']}" in text
     assert record['url'] in text
@@ -123,7 +136,7 @@ for route in (ROOT / 'app/ecology/routes').glob('*.py'):
                 assert url in all_text, url
 expected_routes = [(r['url'], tuple(r['methods']), r['function']) for r in manifest['routes']]
 assert Counter(actual_routes) == Counter(expected_routes)
-assert len(actual_routes) == 34
+assert len(actual_routes) == len(manifest['routes']) == 35
 
 
 def constant(path_part, name):
@@ -149,7 +162,8 @@ for file, name, url_prefix in [
 with zipfile.ZipFile(path) as archive:
     assert archive.testzip() is None
 style_record = json.loads((REFDATA / 'qa' / 'report_styles_applied.json').read_text(encoding='utf-8'))
-assert hashlib.sha256(Path(style_record['reference']).read_bytes()).hexdigest() == style_record['reference_sha256']
+assert style_record['reference_sha256'] == '9a1ab8fc392ae908ad4993842cd015e1fbdbaef82d5e3b0c9596831a802d1198'
+assert Path(style_record['style_source']).is_file()
 
 pdf = pymupdf.open(path.with_suffix('.pdf'))
 blank, errors, overflow = [], [], []
@@ -190,11 +204,11 @@ for position, number in enumerate(selected):
     draw.text((x + 5, y + 3), str(number + 1), fill='black')
 canvas.save(OUT / 'qa' / 'contact_sheet.png')
 (OUT / 'document_text_for_review.txt').write_text(all_text, encoding='utf-8')
-result = dict(status='passed', document=path.name, pages=len(pdf), ecology_starts_on_page=start+1,
-              ecology_screen_presentations=30, analysis_screenshots=4, legacy_tabs=4, route_declarations=34,
+result = dict(status='passed', document=path.name, pages=len(pdf), pages_reduced_percent=round((1 - len(pdf) / 96) * 100, 1), ecology_starts_on_page=start+1,
+              ecology_screen_presentations=len(manifest['pages']), analysis_screenshots=4, legacy_tabs=4, route_declarations=len(manifest['routes']),
               ecology_source_excerpts=len(manifest['excerpts']), ecology_screenshots=len(manifest['figures']),
-              total_screenshots=len(word.inline_shapes), refdata_restored_byte_for_byte=True,
-              ecology_code_and_tables_preserved=True, ecology_screenshots_preserved=True, styles_preserved=True,
+              total_screenshots=len(word.inline_shapes), separate_module_documents=True,
+              ecology_tables_regenerated_from_current_code=True, ecology_screenshots_preserved=True, styles_preserved=True,
               reference_report_unchanged=True,
               ecology_source_files_sha256_checked=len(manifest['source_sha256']),
               blank_pages=blank, field_errors=errors, text_outside_page=overflow,

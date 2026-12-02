@@ -4,6 +4,7 @@ from flask_wtf import FlaskForm
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.common.services.database_version_filter import get_current_db_version_id
+from app.rational_structure.access import can_edit_rational_structure, rational_structure_edit_required
 from app.rational_structure.routes import rational_structure_module_bp
 from app.logs.services.logging_service import log_to_db
 from app.rational_structure.services.calculation_workbook_services import load_calculation_context
@@ -18,7 +19,7 @@ from app.rational_structure.services.marginal_price_services import (
 def marginal_price():
     context = build_marginal_price_context(request.args, get_current_db_version_id())
     return render_template("rational_structure/marginal_price.html", **context,
-                           import_form=FlaskForm(), can_import=current_user.has_admin)
+                           import_form=FlaskForm(), can_import=can_edit_rational_structure())
 
 
 @rational_structure_module_bp.route("/marginal_price/export")
@@ -36,9 +37,8 @@ def export_marginal_price_excel():
 
 @rational_structure_module_bp.route("/marginal_price/import", methods=["POST"])
 @login_required
+@rational_structure_edit_required
 def import_marginal_price_excel():
-    if not current_user.has_admin:
-        abort(403)
     target = url_for("rational_structure_module_bp.marginal_price")
     if not FlaskForm().validate_on_submit():
         flash("Не удалось проверить форму. Обновите страницу и повторите загрузку.", "danger")

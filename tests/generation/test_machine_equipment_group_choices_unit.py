@@ -106,3 +106,39 @@ def test_machine_details_keeps_only_matching_legacy_group_when_missing_from_choi
     machine_services._fill_main_form_choices(form, machine, station)
 
     assert form.id_equipment_group.choices == [(0, "не указано"), (317, "Legacy matching group")]
+
+
+def test_machine_details_uses_canonical_equipment_group_types_without_alias_duplicates(monkeypatch):
+    _patch_choices(
+        monkeypatch,
+        [(31, "ТЭЦ-130"), (41, "ТЭЦ-130")],
+    )
+    groups = [
+        SimpleNamespace(
+            id=31,
+            name="ТЭЦ-130",
+            display_order=1,
+            canonical_equipment_group_id=None,
+            station_type=SimpleNamespace(name="ТЭС"),
+        ),
+        SimpleNamespace(
+            id=41,
+            name="ТЭЦ-130",
+            display_order=1,
+            canonical_equipment_group_id=31,
+            station_type=SimpleNamespace(name="ТЭС"),
+        ),
+    ]
+    monkeypatch.setattr(machine_services, "_load_equipment_group_records", lambda _ids: groups)
+    form = _form()
+    form.id_equipment_group.data = 41
+    machine = SimpleNamespace(
+        id_equipment_group=41,
+        equipment_group=groups[1],
+    )
+    station = SimpleNamespace(station_type=SimpleNamespace(name="ТЭС"))
+
+    machine_services._fill_main_form_choices(form, machine, station)
+
+    assert form.id_equipment_group.choices == [(0, "не указано"), (31, "ТЭЦ-130")]
+    assert form.id_equipment_group.data == 31

@@ -499,7 +499,7 @@
     </style>
 
     {% if active_summary == 'oes' %}
-    <div class="modal fade" id="powerDemandOesRowsModal" tabindex="-1" aria-labelledby="powerDemandOesRowsModalLabel" aria-hidden="true">
+    <div class="modal fade pd-summary-rows-modal" id="powerDemandOesRowsModal" tabindex="-1" aria-labelledby="powerDemandOesRowsModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-lg">
             <div class="modal-content">
                 <div class="modal-header">
@@ -569,7 +569,7 @@
     {% endif %}
 
     {% if active_summary == 'fo' %}
-    <div class="modal fade" id="powerDemandFoRowsModal" tabindex="-1" aria-labelledby="powerDemandFoRowsModalLabel" aria-hidden="true">
+    <div class="modal fade pd-summary-rows-modal" id="powerDemandFoRowsModal" tabindex="-1" aria-labelledby="powerDemandFoRowsModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-lg">
             <div class="modal-content">
                 <div class="modal-header">
@@ -619,7 +619,7 @@
     {% endif %}
 
     {% if active_summary == 'ez' %}
-    <div class="modal fade" id="powerDemandEzRowsModal" tabindex="-1" aria-labelledby="powerDemandEzRowsModalLabel" aria-hidden="true">
+    <div class="modal fade pd-summary-rows-modal" id="powerDemandEzRowsModal" tabindex="-1" aria-labelledby="powerDemandEzRowsModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-lg">
             <div class="modal-content">
                 <div class="modal-header">
@@ -678,7 +678,7 @@
     {% set _coeff_mixin_sample_col_w = "7rem" %}
     {% set _coeff_mixin_source_col_w = "10rem" %}
     {# Для coeff ширины числовых колонок не задаем в % – см. комментарий выше. #}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/power_demand_summary_page.css') }}?v=23">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/power_demand_summary_page.css') }}?v=24">
     <style id="pd-summary-col-vars">
     .power-demand-summary-table {
         --pd-summary-entity-col-w: {{ summary_entity_col_w }};
@@ -1909,7 +1909,10 @@
 
 {% if pd_summary_client_render | default(false) %}
 <script type="application/json" id="pd-summary-client-render-config">{{ pd_summary_client_render_config | tojson }}</script>
-<script src="{{ url_for('static', filename='js/power_demand/demand_summary_client_render.js') }}?v=59"></script>
+<script src="{{ url_for('static', filename='js/power_demand/demand_summary_client_render.js') }}?v=61"></script>
+{% if summary_route_variant == 'coeff' %}
+<script src="{{ url_for('static', filename='js/power_demand/demand_summary_coeff_max_power.js') }}?v=3"></script>
+{% endif %}
 {% endif %}
 
 <script src="{{ url_for('static', filename='js/power_demand/demand_summary_page_layout.js') }}?v=17"></script>
@@ -1920,9 +1923,9 @@
 {% endif %}
 <script type="application/json" id="pd-summary-page-config">{"hist_editable_keys": {{ (pd_summary_hist_editable_keys | default([])) | tojson }}, "hist_restricted": {{ (pd_summary_hist_restricted | default(false)) | tojson }}, "csrf_token": {{ csrf_token | tojson }}}</script>
 {% if summary_route_variant == 'coeff' %}
-<script src="{{ url_for('static', filename='js/power_demand/coefficient_period_selection.js') }}?v=11"></script>
+<script src="{{ url_for('static', filename='js/power_demand/coefficient_period_selection.js') }}?v=12"></script>
 {% endif %}
-<script src="{{ url_for('static', filename='js/power_demand/demand_summary_page_main.js') }}?v=19"></script>
+<script src="{{ url_for('static', filename='js/power_demand/demand_summary_page_main.js') }}?v=21"></script>
 {% if active_summary in ('oes', 'fo', 'ez') %}
 <script src="{{ url_for('static', filename='js/power_demand/demand_summary_cascade_common.js') }}"></script>
 {% endif %}

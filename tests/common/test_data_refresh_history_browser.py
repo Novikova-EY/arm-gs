@@ -70,7 +70,7 @@ def test_revision_change_is_only_shown_in_refresh_button(browser, history_server
 
     WebDriverWait(browser, 5).until(detected)
     button = browser.find_element(By.ID, "energyBalanceRefreshButton")
-    assert button.text == "Версия базы данных изменилась. Обновите страницу."
+    assert button.text == "Данные изменились. Обновить данные"
     assert browser.find_element(By.ID, "energyBalanceRefreshStatus").text == ""
     assert not browser.find_elements(By.ID, "dataRefreshHistoryButton")
     assert not browser.find_elements(By.ID, "dataRefreshHistoryDialog")
@@ -188,7 +188,7 @@ def test_refresh_warning_matches_selected_version_history(browser, history_serve
     service._data_revision += 1
     check_status()
     assert "btn-danger" in button.get_attribute("class")
-    assert button.text == "Версия базы данных изменилась. Обновите страницу."
+    assert button.text == "Данные изменились. Обновить данные"
     assert browser.find_element(By.ID, "energyBalanceRefreshStatus").text == ""
     assert browser.find_element(By.ID, "test-value").get_attribute("value") == "999"
 
@@ -198,6 +198,23 @@ def test_refresh_warning_matches_selected_version_history(browser, history_serve
     assert "btn-danger" not in button.get_attribute("class")
     assert button.text == "Обновить данные"
     assert browser.find_element(By.ID, "test-value").get_attribute("value") == "999"
+
+
+def test_switching_database_version_shows_version_warning(browser, history_server):
+    app, url = history_server
+    browser.get(url + "/login")
+    browser.get(url + "/energy_balance/ee_balance/ees-rossii/")
+    app.config["TEST_DB_VERSION"] = 8
+
+    def detected(driver):
+        driver.execute_script("window.dispatchEvent(new Event('focus'))")
+        button = driver.find_element(By.ID, "energyBalanceRefreshButton")
+        return "btn-danger" in button.get_attribute("class")
+
+    WebDriverWait(browser, 5).until(detected)
+    assert browser.find_element(By.ID, "energyBalanceRefreshButton").text == (
+        "Версия базы данных изменилась. Обновите страницу."
+    )
 
 
 @pytest.mark.parametrize("history_available", [False, None])
@@ -223,5 +240,5 @@ def test_revision_still_warns_when_history_cannot_confirm_changes(
 
     WebDriverWait(browser, 5).until(detected)
     button = browser.find_element(By.ID, "energyBalanceRefreshButton")
-    assert button.text == "Версия базы данных изменилась. Обновите страницу."
+    assert button.text == "Данные изменились. Обновить данные"
     assert browser.find_element(By.ID, "energyBalanceRefreshStatus").text == ""

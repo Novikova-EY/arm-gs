@@ -52,8 +52,8 @@ def test_equipment_group_page_template_compiles():
     app.jinja_env.get_template("fuel/equipment_groups/binding_transfer.html")
 
 
-def test_catalog_does_not_embed_transfer_interface_or_script():
+def test_catalog_does_not_embed_transfer_button_interface_or_script():
     html = (TEMPLATES / "fuel/equipment_groups/stations_equipment_groups.html").read_text(encoding="utf-8")
     assert "_binding_transfer.html" not in html
     assert "equipment_group_binding_transfer.js" not in html
-    assert "_binding_transfer_button.html" in html
+    assert "_binding_transfer_button.html" not in html

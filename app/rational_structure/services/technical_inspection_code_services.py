@@ -12,7 +12,8 @@ from app.rational_structure.services.technical_characteristic_matching import _n
 
 
 class TechnicalInspectionCodes:
-    def __init__(self):
+    def __init__(self, audit=None):
+        self._audit = audit
         machines = db.session.execute(
             select(Machine.id, Machine.database_version_id, Machine.external_code,
                    Machine.machine_number, Machine.machine_name, Station.id.label("station_id"),
@@ -187,11 +188,15 @@ class TechnicalInspectionCodes:
                     database_version_id=version, equipment_code=code,
                     machine_id=target[0], pgu_machine_id=target[1], created_by=username,
                 )
+                if self._audit is not None:
+                    self._audit.track(row)
                 db.session.add(row)
                 created.append(row)
                 self._stored[key] = row
             elif override:
                 row = self._stored[key]
+                if self._audit is not None:
+                    self._audit.track(row)
                 row.machine_id, row.pgu_machine_id = target
                 row.modified_by = username
             if sync_characteristics:
@@ -204,6 +209,8 @@ class TechnicalInspectionCodes:
                     if (row.machine_id, row.pgu_machine_id, row.match_status) == (*target, "matched"):
                         continue
                     self._linked_rows += 1
+                    if self._audit is not None:
+                        self._audit.track(row)
                     row.machine_id, row.pgu_machine_id = target
                     row.match_status = "matched"
                     row.match_details = self.match(code, version)["match_details"]
@@ -217,6 +224,8 @@ class TechnicalInspectionCodes:
                 key = (version, old_code)
                 stored = self._stored.get(key)
                 if stored and (stored.machine_id, stored.pgu_machine_id) == target:
+                    if self._audit is not None:
+                        self._audit.track(stored)
                     db.session.delete(stored)
                     del self._stored[key]
                 self._known[key].discard(target)
@@ -229,6 +238,8 @@ class TechnicalInspectionCodes:
                 ))
                 for row in rows:
                     # Код в исходной строке Excel сохраняется, снимается только старая связь.
+                    if self._audit is not None:
+                        self._audit.track(row)
                     row.machine_id = row.pgu_machine_id = None
                     row.match_status = "not_checked"
                     row.match_details = {}

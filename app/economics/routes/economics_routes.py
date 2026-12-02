@@ -833,7 +833,9 @@ def accum_monetary_income():
                 "economics_bp.accum_monetary_income", rounding_digits=rd
             )
         try:
-            updated, skipped = save_accum_monetary_income_from_post(request.form)
+            updated, skipped = save_accum_monetary_income_from_post(
+                request.form, rounding_digits=rd
+            )
             db.session.commit()
             flash(f"Сохранено ячеек: {updated}. Пропущено: {skipped}.", "success")
         except Exception as exc:

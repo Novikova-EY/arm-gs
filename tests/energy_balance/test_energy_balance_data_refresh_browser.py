@@ -50,7 +50,7 @@ def edit(browser, value="999"):
 def wait_for_change(browser):
     def detected(driver):
         driver.execute_script("window.dispatchEvent(new Event('focus'))")
-        return driver.find_element(By.ID, "energyBalanceRefreshButton").text == "Версия базы данных изменилась. Обновите страницу."
+        return driver.find_element(By.ID, "energyBalanceRefreshButton").text == "Данные изменились. Обновить данные"
 
     WebDriverWait(browser, 5).until(detected)
 
@@ -123,7 +123,7 @@ def test_refresh_failure_keeps_entered_values_and_allows_retry(browser, refresh_
     WebDriverWait(browser, 5).until(lambda driver: "503" in driver.find_element(By.ID, "energyBalanceRefreshStatus").text)
     assert browser.find_element(By.ID, "test-value").get_attribute("value") == "999"
     assert browser.find_element(By.ID, "energyBalanceRefreshButton").is_enabled()
-    assert browser.find_element(By.ID, "energyBalanceRefreshButton").text == "Версия базы данных изменилась. Обновите страницу."
+    assert browser.find_element(By.ID, "energyBalanceRefreshButton").text == "Данные изменились. Обновить данные"
     assert "btn-danger" in browser.find_element(By.ID, "energyBalanceRefreshButton").get_attribute("class").split()
     monkeypatch.setitem(app.view_functions, "energy_balance_bp.refresh_data", original)
     app.config["TEST_VALUE"] = "300"

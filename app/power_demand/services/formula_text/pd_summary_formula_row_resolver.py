@@ -114,7 +114,17 @@ def resolve_pd_summary_parameter_formula_base_key(row: dict[str, Any]) -> str | 
     dm = str(row.get("demand_model_name") or "")
     ek = str(row.get("entity_kind") or "")
 
+    if dm == "RegionalEnergySystemDemandParameter" and pk == "max_power":
+        if row.get("pd_coeff_max_power_formula_kind") == "res_subject_combined_on_es":
+            return "coeff_res_max_power_from_subject_combined_on_es"
+
     if dm == "UnionEnergySystemDemandParameter":
+        if (
+            pk == "max_power"
+            and row.get("pd_coeff_max_power_formula_kind")
+            == "oes_res_combined_on_oes"
+        ):
+            return "oes_ues_max_power_from_res_combined_on_oes"
         if pk == "calculated_max_power_mw":
             return "oes_ues_calc_max_oes_mw"
         if pk == "calculated_combined_on_ees_mw":
@@ -164,6 +174,14 @@ def resolve_pd_summary_parameter_formula_base_key(row: dict[str, Any]) -> str | 
             return "oes_ees_russia_calc_max_via_es"
         if pk == "calculated_max_ees_via_ez_mw":
             return "oes_ees_russia_calc_max_via_ez"
+
+    if (
+        dm == "EnergySystemTypeDemandParameter"
+        and pk == "max_power"
+        and row.get("entity_kind") == "oes_top_aggregate"
+        and row.get("pd_coeff_max_power_formula_kind") == "ees_oes_combined_on_ees"
+    ):
+        return "oes_ees_max_power_from_oes_combined_on_ees"
 
     if dm == "EesRussiaDemandParameter" and pk == "calculated_max_power_consumption_mw":
         return "oes_ees_calc_max_power_consumption"

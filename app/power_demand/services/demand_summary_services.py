@@ -8842,6 +8842,157 @@ def _materialize_stored_plan_combined_values_for_aggregation(
         i += block_size
 
 
+def _restore_coeff_max_power_source_values(summary_rows: list[dict[str, Any]]) -> None:
+    for row in summary_rows:
+        if row.get("parameter_key") != "max_power":
+            continue
+        if row.get("pd_max_power_source_year_values"):
+            row["year_values"] = list(row["pd_max_power_source_year_values"])
+            row["year_numeric_tooltips"] = list(
+                row.get("pd_max_power_source_year_tooltips") or []
+            )
+        if row.get("pd_max_power_source_hist_value") is not None:
+            row["hist_value"] = row["pd_max_power_source_hist_value"]
+            row["hist_numeric_tooltip"] = row.get(
+                "pd_max_power_source_hist_tooltip", ""
+            )
+
+
+def _set_coeff_max_power_year(
+    row: dict[str, Any], year_index: int, total: float | None, rounding_digits: int
+) -> None:
+    values = list(row.get("year_values") or [])
+    tooltips = list(row.get("year_numeric_tooltips") or [])
+    while len(values) <= year_index:
+        values.append("–")
+    while len(tooltips) <= year_index:
+        tooltips.append("")
+    if total is None:
+        values[year_index] = "–"
+        tooltips[year_index] = ""
+    else:
+        values[year_index] = _format_numeric(total, rounding_digits)
+        tooltips[year_index] = _format_full_numeric_tooltip(total)
+    row["year_values"] = values
+    row["year_numeric_tooltips"] = tooltips
+
+
+def _apply_coeff_plan_res_max_power(
+    summary_rows: list[dict[str, Any]],
+    years: list[int],
+    year_is_plan: dict[int, bool],
+    rounding_digits: int,
+) -> None:
+    for row in summary_rows:
+        if row.get("pd_coeff_max_power_formula_kind") != "res_subject_combined_on_es":
+            continue
+        totals = row.get("pd_res_subject_combined_on_es_year_values") or []
+        for index, year in enumerate(years):
+            if not year_is_plan.get(year):
+                continue
+            total = (
+                _parse_summary_cell_float(totals[index])
+                if index < len(totals) and totals[index] is not None
+                else None
+            )
+            _set_coeff_max_power_year(row, index, total, rounding_digits)
+
+
+def _apply_coeff_plan_oes_max_power(
+    summary_rows: list[dict[str, Any]],
+    years: list[int],
+    year_is_plan: dict[int, bool],
+    rounding_digits: int,
+) -> None:
+    plan_year = lambda year: bool(year_is_plan.get(year))
+    res_oes_sums = _aggregate_res_combined_on_oes_mw_sum_by_union(
+        summary_rows, years, year_included=plan_year
+    )
+    for row in summary_rows:
+        if row.get("pd_coeff_max_power_formula_kind") != "oes_res_combined_on_oes":
+            continue
+        ues_id = _union_energy_system_id_from_flat_row(row)
+        totals = res_oes_sums.get(ues_id) if ues_id is not None else None
+        for index, year in enumerate(years):
+            if year_is_plan.get(year):
+                total = totals[index] if totals and index < len(totals) else None
+                _set_coeff_max_power_year(row, index, total, rounding_digits)
+
+
+def _apply_coeff_plan_ees_max_power(
+    summary_rows: list[dict[str, Any]],
+    years: list[int],
+    year_is_plan: dict[int, bool],
+    rounding_digits: int,
+) -> None:
+    ues_ids = _union_energy_system_ids_for_energy_system_type(
+        EES_RUSSIA_ENERGY_SYSTEM_TYPE_NAME
+    )
+    plan_year = lambda year: bool(year_is_plan.get(year))
+    for row in summary_rows:
+        if row.get("pd_coeff_max_power_formula_kind") != "ees_oes_combined_on_ees":
+            continue
+        variant = row.get("perimeter_variant_code")
+        variant_group = legacy_nt_group_for_perimeter_code(str(variant)) if variant else None
+        explicit_variant_ids = (
+            _ues_ids_with_explicit_nt_variant_in_summary(summary_rows, variant_group)
+            if variant_group in (CODE_WITH_NT, CODE_WITHOUT_NT)
+            else frozenset()
+        )
+        totals, _ = _sum_ues_parameter_in_summary_rows(
+            summary_rows,
+            years,
+            "combined_on_ees",
+            allowed_ues_ids=ues_ids,
+            year_included=plan_year,
+            ues_perimeter_filter=lambda source, target=variant, explicit=explicit_variant_ids: (
+                _ues_row_included_for_ees_russia_aggregate_variant(
+                    source,
+                    target,
+                    ues_ids_with_explicit_nt_variant=explicit,
+                )
+            ),
+        )
+        for index, year in enumerate(years):
+            if year_is_plan.get(year):
+                total = totals[index] if index < len(totals) else None
+                _set_coeff_max_power_year(row, index, total, rounding_digits)
+
+
+def _apply_coeff_plan_max_power_formulas(
+    summary_rows: list[dict[str, Any]],
+    years: list[int],
+    year_is_plan: dict[int, bool],
+    rounding_digits: int,
+    *,
+    active_summary: str | None,
+) -> None:
+    _restore_coeff_max_power_source_values(summary_rows)
+    _apply_coeff_plan_res_max_power(
+        summary_rows, years, year_is_plan, rounding_digits
+    )
+    _materialize_stored_plan_combined_values_for_aggregation(
+        summary_rows, years, rounding_digits, year_is_plan
+    )
+    if active_summary != "oes":
+        for row in summary_rows:
+            if row.get("pd_coeff_max_power_formula_kind") in (
+                "oes_res_combined_on_oes",
+                "ees_oes_combined_on_ees",
+            ):
+                row["pd_coeff_max_power_formula_kind"] = None
+        return
+    _apply_coeff_plan_oes_max_power(
+        summary_rows, years, year_is_plan, rounding_digits
+    )
+    _materialize_stored_plan_combined_values_for_aggregation(
+        summary_rows, years, rounding_digits, year_is_plan
+    )
+    _apply_coeff_plan_ees_max_power(
+        summary_rows, years, year_is_plan, rounding_digits
+    )
+
+
 def enrich_summary_rows_coeff_k_columns(
     summary_rows: list[dict[str, Any]],
     years: list[int],
@@ -8850,6 +9001,7 @@ def enrich_summary_rows_coeff_k_columns(
     *,
     rounding_digits_k: int | None = None,
     coeff_base_year: int | None = None,
+    active_summary: str | None = None,
 ) -> None:
     """k = значение показателя / макс. мощность того же года (строка max_power в блоке – знаменатель; для самой строки max_power k не считается)."""
     tag_summary_rows_coeff_k_row_visibility(summary_rows)
@@ -8862,8 +9014,12 @@ def enrich_summary_rows_coeff_k_columns(
     res_ees_sum_by_union: dict[int, list[float | None]] = {}
     res_oes_sum_by_union: dict[int, list[float | None]] = {}
     if coeff_base_year is not None:
-        _materialize_stored_plan_combined_values_for_aggregation(
-            summary_rows, years, rounding_digits, year_is_plan
+        _apply_coeff_plan_max_power_formulas(
+            summary_rows,
+            years,
+            year_is_plan,
+            rounding_digits,
+            active_summary=active_summary,
         )
         res_ees_sum_by_union = _aggregate_res_combined_on_ees_mw_sum_by_union_for_medium_years(
             summary_rows, years, coeff_base_year
@@ -9034,9 +9190,13 @@ def enrich_summary_rows_coeff_k_columns(
             # При отсутствии k в плановом году используем СиПР (5 лет), как на клиенте.
             if (
                 coeff_base_year is not None
-                and r.get("demand_model_name") == "RegionalEnergySystemDemandParameter"
+                and r.get("demand_model_name") in (
+                    RegionalEnergySystemDemandParameter.__name__,
+                    RegionalDistrictDemandParameter.__name__,
+                )
                 and pk
                 in (
+                    "combined_on_es",
                     "combined_on_oes",
                     "combined_on_ees",
                     "combined_on_fo",
@@ -9570,7 +9730,17 @@ def _flatten_entity(
     for index, (parameter_key, parameter_label) in enumerate(entity.parameters):
         values = parameter_maps.get(parameter_key, {})
         tt = tooltip_maps.get(parameter_key, {})
+        source_values = dict(values)
+        source_tooltips = dict(tt)
         max_power_sums = None
+        has_coeff_plan_max_power_formula = parameter_key == "max_power" and (
+            entity.res_max_power_from_subject_combined_on_es is not None
+            or entity.demand_model_name == UnionEnergySystemDemandParameter.__name__
+            or (
+                entity.demand_model_name == EnergySystemTypeDemandParameter.__name__
+                and entity.entity_kind == "oes_top_aggregate"
+            )
+        )
         if parameter_key == "max_power":
             if entity.demand_model_name == UnionEnergySystemDemandParameter.__name__:
                 max_power_sums = ues_max_power_sums
@@ -9604,6 +9774,53 @@ def _flatten_entity(
                 "year_values": [values.get(year, "–") for year in years],
                 "hist_numeric_tooltip": tt.get("hist", ""),
                 "year_numeric_tooltips": [tt.get(year, "") for year in years],
+                "pd_max_power_source_hist_value": (
+                    source_values.get("hist", "–")
+                    if has_coeff_plan_max_power_formula
+                    else None
+                ),
+                "pd_max_power_source_hist_tooltip": (
+                    source_tooltips.get("hist", "")
+                    if has_coeff_plan_max_power_formula
+                    else ""
+                ),
+                "pd_max_power_source_year_values": (
+                    [source_values.get(year, "–") for year in years]
+                    if has_coeff_plan_max_power_formula
+                    else []
+                ),
+                "pd_max_power_source_year_tooltips": (
+                    [source_tooltips.get(year, "") for year in years]
+                    if has_coeff_plan_max_power_formula
+                    else []
+                ),
+                "pd_res_subject_combined_on_es_year_values": (
+                    [
+                        str(entity.res_max_power_from_subject_combined_on_es[year])
+                        if entity.res_max_power_from_subject_combined_on_es is not None
+                        and year in entity.res_max_power_from_subject_combined_on_es
+                        else None
+                        for year in years
+                    ]
+                    if parameter_key == "max_power"
+                    and dm_name == RegionalEnergySystemDemandParameter.__name__
+                    and entity.res_max_power_from_subject_combined_on_es is not None
+                    else []
+                ),
+                "pd_coeff_max_power_formula_kind": (
+                    "res_subject_combined_on_es"
+                    if parameter_key == "max_power"
+                    and dm_name == RegionalEnergySystemDemandParameter.__name__
+                    and entity.res_max_power_from_subject_combined_on_es is not None
+                    else "oes_res_combined_on_oes"
+                    if parameter_key == "max_power"
+                    and dm_name == UnionEnergySystemDemandParameter.__name__
+                    else "ees_oes_combined_on_ees"
+                    if parameter_key == "max_power"
+                    and dm_name == EnergySystemTypeDemandParameter.__name__
+                    and entity.entity_kind == "oes_top_aggregate"
+                    else None
+                ),
                 "id_union_energy_system": ues_id_flat,
                 "id_regional_energy_system": getattr(
                     entity, "id_regional_energy_system", None
@@ -10790,7 +11007,34 @@ def _sum_subject_combined_on_es_by_slice(
                     continue
                 slice_key = int(year)
             sums[slice_key] = sums.get(slice_key, Decimal(0)) + Decimal(str(value))
-    return sums or None
+    return sums
+
+
+def get_oes_regional_max_power_year_values(
+    res_id: int, years: list[int]
+) -> dict[int, Decimal]:
+    """Годовые значения строки максимума РЭС на сводке ОЭС, без округления."""
+    query = dps.filter_parents_by_version(RegionalEnergySystem.query, RegionalEnergySystem)
+    res = query.filter_by(id=res_id).one_or_none()
+    if res is None:
+        return {}
+
+    stored = _indexed_demand_rows_by_slice(
+        dps.get_demand_rows(
+            RegionalEnergySystemDemandParameter, "id_regional_energy_system", res.id
+        )
+    )
+    totals = _sum_subject_combined_on_es_by_slice(
+        _filter_valid_items(res.regional_districts)
+    ) or {}
+    values = {}
+    for year in years:
+        value = totals.get(year)
+        if value is None and year in stored:
+            value = stored[year].max_power_consumption_mw
+        if value is not None:
+            values[year] = Decimal(str(value))
+    return values
 
 
 def _build_regional_energy_system_entity(
@@ -10807,11 +11051,7 @@ def _build_regional_energy_system_entity(
     res_depth = ues_depth + 1
     rd_depth = ues_depth + 2
     eu_depth = ues_depth + 2
-    regional_districts = [
-        regional_district
-        for regional_district in sorted(res.regional_districts, key=_sort_by_name)
-        if _is_valid_named_item(regional_district)
-    ]
+    regional_districts = _filter_valid_items(res.regional_districts)
     # Один субъект в РЭС: строки субъекта в дереве не дублируем (сразу ЭУ), но id субъекта нужен
     # для фильтров сводки ds_rd и для согласованного матчинга листьев при ds_res+ds_rd.
     single_rd_id: int | None = regional_districts[0].id if len(regional_districts) == 1 else None
